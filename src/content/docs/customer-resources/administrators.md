@@ -139,7 +139,7 @@ Each act of the tool (code replaced, setup finished, claim code minted, role gra
 | `portal.cors.allowedOrigins` | platform-wide | `[]` | other origins a portal may call `/system` from |
 | `portal.customCapabilities` | platform-wide | `[]` | from 2.0.0-rc.93: the platform's own capability names (`x-<name>`, 1 to 40 of `a-z 0-9 -`, at most 50) offered in the portal context after the built-in ones, to gate the platform's own portal modules; an invalid list stops the boot |
 
-Boot and `bin/check-config.js` check these keys (`portal.site` must name a configured hosted site and is not set together with `portal.url`). The portal signs in with the app id `pryv-platform-portal`: `auth.trustedApps` must accept it from the portal's origin. The install wizard adds `pryv-platform-portal@<portal origin>` when it writes a `portal.site` entry; with `portal.url`, add it yourself, or the portal's sign-in is refused.
+Boot and `bin/check-config.js` check these keys (`portal.site` must name a configured hosted site and is not set together with `portal.url`). How the portal is exposed and upgraded: [Serving the portal](/customer-resources/portal-serving/). The portal signs in with the app id `pryv-platform-portal`: `auth.trustedApps` must accept it from the portal's origin. The install wizard adds `pryv-platform-portal@<portal origin>` when it writes a `portal.site` entry; with `portal.url`, add it yourself, or the portal's sign-in is refused.
 
 ## Moving the platform store between engines
 

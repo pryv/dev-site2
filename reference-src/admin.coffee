@@ -1773,7 +1773,7 @@ module.exports = exports =
     id: "portal"
     title: "Portal"
     description: """
-                 What the administration portal reads.
+                 What the [platform portal](/customer-resources/portal/) reads. How a core exposes it: [Serving the portal](/customer-resources/portal-serving/).
                  """
     sections: [
       id: "portal-settings"
@@ -1827,7 +1827,7 @@ module.exports = exports =
           key: "portalContext"
           type: "object"
           description: """
-                       `core` (`id`, `url` with a trailing slash, an empty string when the core knows no address), `setup` (`state`), `subject` (`kind`: `key`, `session` or `setup`; `userId`, `permissions`, `denied`), `capabilities` (the capabilities this core offers, without those its lockdown hides; from 2.0.0-rc.93 followed by the platform's own names of `portal.customCapabilities`, `x-<name>`, which gate the platform's own portal modules and no server route), `portal` (`url`, `setupPageUrl`), `adminSession` (`ttlMinutes`, `stepUpMinutes`, `mfaRequired`), and when they say something, `lockdown` (`capabilities`: `{ <capability>: readonly | hidden }`, `platformConfig.readonly`) and `localPolicy`.
+                       `core` (`id`, `url` with a trailing slash, an empty string when the core knows no address), `setup` (`state`), `subject` (`kind`: `key`, `session` or `setup`; `userId`, `permissions`, `denied`), `capabilities` (the capabilities this core offers, without those its lockdown hides; from 2.0.0-rc.93 followed by the platform's own names of `portal.customCapabilities`, `x-<name>`, which gate the platform's own portal modules and no server route: see [custom capabilities](/customer-resources/portal-modules/#custom-capabilities)), `portal` (`url`, `setupPageUrl`), `adminSession` (`ttlMinutes`, `stepUpMinutes`, `mfaRequired`), and when they say something, `lockdown` (`capabilities`: `{ <capability>: readonly | hidden }`, `platformConfig.readonly`) and `localPolicy`.
                        """
         ]
     ]

@@ -123,6 +123,6 @@ A rejected submission leaves the live version serving; if its content was applie
 
 ## The platform portal's developer space
 
-A platform that exposes the platform portal offers the same acts in its **developer space** (`developer/` under the portal's address): *My apps* (create, credentials shown once, drafts with their changes against the live app, submit as read, testers, trail, deletion), *Publisher* (validation request, terms), *App team* and *Review thread*. It works when the core's portal settings say `delegated`; otherwise each page says the feature is not available on the platform.
+A platform that exposes the [platform portal](/customer-resources/portal/) offers the same acts in its **developer space** (`developer/` under the portal's address): *My apps* (create, credentials shown once, drafts with their changes against the live app, submit as read, testers, trail, deletion), *Publisher* (validation request, terms), *App team* and *Review thread*. It works when the core's portal settings say `delegated`; otherwise each page says the feature is not available on the platform.
 
 **Known limit:** the portal acts on the signed-in account only. A group account's delegates and members cannot act for it from the portal yet: sign in as the group account itself, or call the API above with a delegate's token.
