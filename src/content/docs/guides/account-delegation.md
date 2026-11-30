@@ -117,7 +117,7 @@ await caregiverConn.api([{ method: 'delegations.listControlled' }]);
 // { controlled: [ { relId, controlled: { username, hostSlug }, status, requestedAt, activatedAt, origin } ] }
 ```
 
-`origin` (from the open-pryv.io release after 2.0.0-rc.92) tells how the relationship was made: `created` when the delegate created the account ([create a controlled account](#create-a-controlled-account)), `attached` when the account invited the delegate, whatever the `status`. It is read-only and set by the platform; a relationship made by an earlier release gets the value from its history.
+`origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `created` when the delegate created the account ([create a controlled account](#create-a-controlled-account)), `attached` when the account invited the delegate, whatever the `status`. It is read-only and set by the platform; a relationship made by an earlier release gets the value from its history.
 
 A pending invite can be withdrawn by the controlled account with `delegations.cancelInvite` (this is subject to the same genuine-login rule as detach, below).
 
@@ -513,7 +513,7 @@ Lists the accounts that control this account. Token values, control endpoints, a
   "origin": "attached" } ] }
 ```
 
-`origin` is `created` (the delegate created this account) or `attached` (this account invited the delegate), from the open-pryv.io release after 2.0.0-rc.92.
+`origin` is `created` (the delegate created this account) or `attached` (this account invited the delegate), from open-pryv.io 2.0.0-rc.93.
 
 ### List accounts I manage
 
@@ -533,7 +533,7 @@ Lists the accounts this account controls. A row's `status` may be `invite`, `act
   "status": "active", "requestedAt": 1789000000, "activatedAt": 1789000100, "origin": "created" } ] }
 ```
 
-`origin` is `created` (this account created the controlled account) or `attached` (the controlled account invited this account), from the open-pryv.io release after 2.0.0-rc.92.
+`origin` is `created` (this account created the controlled account) or `attached` (the controlled account invited this account), from open-pryv.io 2.0.0-rc.93.
 
 ### Get a delegate token
 

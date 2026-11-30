@@ -16,6 +16,8 @@ A single emitter inside the core builds every datapoint from a compile-time voca
 
 Configuration is cluster-wide, stored in PlatformDB, and managed with `bin/observability.js`. Credentials are encrypted at rest. Changes require a rolling restart of your cores: workers receive the resolved configuration from the master process when they start.
 
+From open-pryv.io 2.0.0-rc.93 the settings other than the OTLP headers (enabled, endpoint, reporting interval, application name, log level) can also be changed from an administrator session, and so from the administration portal: [`PUT /system/admin/observability`](/reference-admin/#set-the-observability-settings) (`observability:write`, a grant at scope `platform`, a recent second factor). The OTLP headers, the backend's credential, stay with `bin/observability.js set-header`: the API never answers nor accepts them. A new endpoint while headers are stored needs `clearHeaders: true`, so that the old backend's credential never reaches a new one. If a core sets OTLP headers in its own files without an endpoint, set the endpoint there too: otherwise, after its restart, its headers go to whatever endpoint the platform store holds. Telemetry sends no longer follow HTTP redirects (from 2.0.0-rc.93): a configured endpoint answering with a redirect cannot relay the credential headers to another host.
+
 ## What is sent
 
 This is the complete list. There is no "and other diagnostic data".

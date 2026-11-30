@@ -4,7 +4,7 @@ description: "Which Pryv.io settings live in each core's files and which can be 
 ---
 
 
-A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From the release after open-pryv.io 2.0.0-rc.91, a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
+A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
 
 To see what a core actually runs with, and where each value comes from, read its [effective configuration](/reference-system/#get-the-effective-configuration).
 
@@ -14,7 +14,7 @@ To see what a core actually runs with, and where each value comes from, read its
 |---|---|---|
 | each core's files and environment | everything, as before; a key with no value in the platform store reads them exactly as before | editing the files, then a restart |
 | the platform store (replicated to every core) | the keys listed [below](#keys-the-platform-store-holds), once a value is written there | `/system/admin/platform-config`, `bin/platform-config.js` |
-| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`, `portal.site`, `portal.url`), hosted sites, data stores | editing the files, then a restart |
+| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`, `portal.site`, `portal.url`), hosted sites, data stores | editing the files, then a restart |
 
 **An upgrade writes nothing to the store and changes no value.** A key moves to the store only by an explicit write, and goes back to the files when its row is deleted.
 
@@ -28,7 +28,7 @@ A store value is checked against the key's schema when it is written; a row that
 
 ## Keys the platform store holds
 
-In this release, the service information shown in `/service/info`:
+From 2.0.0-rc.92, the service information shown in `/service/info`:
 
 | Key | Value | Applies | Write needs |
 |---|---|---|---|
@@ -45,6 +45,35 @@ The URLs carry no credentials, quotes, angle brackets, backslashes or spaces, an
 
 **Deployments with `serviceInfoUrl`:** when the service information it serves holds `assets.definitions`, that value is now the one served (before, the built-in default `https://pryv.github.io/assets-pryv.me/index.json` hid it). Check that the URL it gives answers before upgrading.
 
+From 2.0.0-rc.93, the OAuth registration policy and what the administration portal shows, all applied at once (read at each use):
+
+| Key | Value | Write needs |
+|---|---|---|
+| `oauth.clientRegistration.mode` | `curated` or `delegated` | `config:write` and `oauthClients:write` from grants at scope `platform` (an owner), step-up for a session |
+| `oauth.clientRegistration.whoMayRegister` | `validatedPublishers` or `anyAccount` | the same |
+| `oauth.clientRegistration.levels.<level>.consent` | `allow`, `testers` or `refuse` (`<level>`: `nonValidated`, `publisherValidated`, `appValidated`) | the same |
+| `oauth.clientRegistration.levels.<level>.scopeTemplate` | a scope, 1 to 2000 characters | the same |
+| `oauth.clientRegistration.levels.<level>.maxGrants` | 1 to 100 000 | the same |
+| `portal.spaces` | a non-empty list of `admin`, `developer` | `config:write` |
+| `portal.modules.disabled`, `portal.modules.order` | module ids, at most 100 | `config:write` |
+
+The registration policy keys are of capability `oauthClients`: a write needs `oauthClients:write` besides `config:write`, both from grants at scope `platform` (a grant at a region gives `oauthClients:write` for that region's clients only, which does not count here), and a recent second factor; without it, `403 forbidden` with `data.permission`. `oauth.clientRegistration.mode: delegated` held in the store does not apply on a core without an OAuth extension: that core stays `curated` and lists the value as not applied. What a policy means: [OAuth control levels](/customer-resources/oauth-app-review/#per-level-policies). The registration limits, the developer terms and the audiences offered to developers (`oauth.clientRegistration.limits`, `oauth.developerTerms`, `oauth.clientRegistration.audiences`) stay in the configuration files.
+
+## Pinning keys to a core's files: `platform.configStore`
+
+From 2.0.0-rc.93 a core can refuse what the store holds, in its own configuration file (never in the store):
+
+```yaml
+platform:
+  configStore:
+    ignore: false                         # true: this core applies no stored value
+    localOnly: [oauth.clientRegistration] # keys, or key prefixes, this core takes from its files
+```
+
+- `ignore: true` is the escape hatch for a harmful stored value: the core reads its files only.
+- `localOnly` pins keys, for example `oauth.clientRegistration` on a core under a stricter regulation. A write of a pinned key through that core answers `403 platform-config-pinned`; write it through another core. Removing the row stays possible through any core, the pinning one included: it gives no added power, and the pin still protects what that core reads. A removal sends the other cores back to their own files, which may be laxer than the removed value.
+- The list route of a core answers its switch (`configStore`), and per key `pinnedLocal` and, for a stored value it does not apply, `notApplied` (why).
+
 ## Editing over HTTP
 
 | Route | Permission |
@@ -56,7 +85,11 @@ The URLs carry no credentials, quotes, angle brackets, backslashes or spaces, an
 
 `config:write` is a platform-wide write: only a grant at scope `platform` gives it (roles `owner` and `operator`). The admin key in scope `full` works too (these routes are not break-glass). A value the schema refuses answers 400 with the errors; a key the store cannot hold answers 404.
 
-For each key, the list answers the stored value (if any) with when and by whom it was written, where the value comes from (`source`: `platform-db` or `local`), `effective` (what this core reads), `localOverride` (the local value a store value hides on this core), `appliesAt` (`live` or `restart`), `stepUp`, `capability` and `locked` (this core's [lockdown](#lockdown) refuses its writes). It also answers the store's revision `rev` and `coresBehind`.
+For each key, the list answers the stored value (if any) with when and by whom it was written, where the value comes from (`source`: `platform-db` or `local`), `effective` (what this core reads), `localOverride` (the local value a store value hides on this core), `appliesAt` (`live` or `restart`), `stepUp`, `capability` and `locked` (this core's [lockdown](#lockdown) refuses its writes); from 2.0.0-rc.93 also `pinnedLocal` and `notApplied` ([pinning](#pinning-keys-to-a-cores-files-platformconfigstore)). It also answers the store's revision `rev`, `coresBehind` and, from 2.0.0-rc.93, `configStore` (this core's switch).
+
+**Conditional writes** (from 2.0.0-rc.93): `PUT` (in the body) and `DELETE` (in the query) take `ifRev`, the `rev` read before; the write is made only while the platform revision is still that one, else `409 platform-config-rev-moved` with the current `rev`. A tool that edits from what it read (the portal does) sends it, so that two administrators do not overwrite each other unseen.
+
+A row of a key this release does not know (left by a newer release, or stale) is removed with `config:write` and a recent second factor.
 
 Every write and deletion is recorded in the [platform trail](/customer-resources/admin-audit/) of the core that served it, with the key and the values before and after. The reads are not recorded.
 
@@ -82,7 +115,7 @@ Shell access to a core is the operator's proof: the tool does not ask for a seco
 
 The process that writes reloads at once and tells the other workers of its core. Every other process checks the store's revision every `platform.configPollSeconds` (default 15, from 1 to 3600) and reloads when it moved. A key that `appliesAt: restart` (`service.eventTypes`) is read again at the core's next start.
 
-`coresBehind` in the list answer names the cores whose processes have not loaded the latest revision yet, by the last process of each core that reported: it says which cores to wait for or restart, not that every process of a core has reloaded.
+`coresBehind` in the list answer names the cores whose processes have not loaded the latest revision yet, by the last process of each core that reported: it says which cores to wait for or restart, not that every process of a core has reloaded. A core that ignores the store or pins a key records its revision too, so it reads as up to date although it does not apply that key: ask its own list route (`configStore`, `pinnedLocal`, `notApplied`).
 
 ## Lockdown
 
@@ -111,7 +144,7 @@ The capability names: `setup`, `roles`, `claimCodes`, `users`, `invitations`, `c
 
 ### Profiles
 
-Ready to copy from `config/lockdown-profiles/` of the release into a core's `override-config.yml`, then restart the core:
+Ready to copy from `config/lockdown-profiles/` of the release into a core's `override-config.yml`, then restart the core. From 2.0.0-rc.93 the install wizard writes one for you: `node bin/init.js --lockdown-profile=<name>` (answer key `lockdown.profile`; an unknown name is refused before any prompt), and `--inside-paas` writes `dokku` unless `--lockdown-profile=none`.
 
 | Profile | Assumes | Locks |
 |---|---|---|

@@ -193,7 +193,7 @@ App accounts are **curated**: an operator registers your application on the plat
 
 Operators: registration and rotation are done with the `bin/oauth-client.js` CLI: see the [OAuth2 operator guide](https://github.com/pryv/open-pryv.io/blob/master/docs/oauth2.md).
 
-**Validation level.** From open-pryv.io 2.0.0-rc.91 every registry client has a validation level the core decides (`appValidated` for a client the operator registered, `publisherValidated` or `nonValidated` otherwise), answered to the consent screen in `client.validation` of `POST /oauth2/authorize/offer` and shown as a badge; the operator can restrict what a client of each level may do. An account app lists the current level of the apps an account granted with [`POST /oauth2/clients/validation`](/reference/#methods-accesses-oauth2-clientsValidation) (from the release after 2.0.0-rc.91). Operators: [OAuth control levels and app review](/customer-resources/oauth-app-review/).
+**Validation level.** From open-pryv.io 2.0.0-rc.91 every registry client has a validation level the core decides (`appValidated` for a client the operator registered, `publisherValidated` or `nonValidated` otherwise), answered to the consent screen in `client.validation` of `POST /oauth2/authorize/offer` and shown as a badge; the operator can restrict what a client of each level may do. An account app lists the current level of the apps an account granted with [`POST /oauth2/clients/validation`](/reference/#methods-accesses-oauth2-clientsValidation) (from 2.0.0-rc.92). Operators: [OAuth control levels and app review](/customer-resources/oauth-app-review/).
 
 ## Using lib-js
 

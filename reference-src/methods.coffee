@@ -2377,7 +2377,7 @@ module.exports = exports =
       http: "POST /oauth2/clients/validation"
       httpOnly: true
       description: """
-                   From the release after open-pryv.io 2.0.0-rc.91. For an account app's list of connected apps: for each OAuth app the account granted, the badge the consent screen would show now (see [OAuth control levels](/customer-resources/oauth-app-review/#validation-levels-and-badges)), and whether the app is still served. An app may have lost its review, or been suspended, since the consent stamped its level on the grant (`clientData.oauth.client.validation.level`).
+                   From open-pryv.io 2.0.0-rc.92. For an account app's list of connected apps: for each OAuth app the account granted, the badge the consent screen would show now (see [OAuth control levels](/customer-resources/oauth-app-review/#validation-levels-and-badges)), and whether the app is still served. An app may have lost its review, or been suspended, since the consent stamped its level on the grant (`clientData.oauth.client.validation.level`).
 
                    Called with the account's **personal** token, in the `Authorization` header or as `userToken` in the body; `username` is always in the body. An app or shared access, and a token obtained through [account delegation](/guides/account-delegation/), are refused. Served by the core that hosts the account. Same CORS as the rest of the OAuth endpoints. Not audited; answered with `Cache-Control: no-store`.
 
@@ -4840,7 +4840,7 @@ module.exports = exports =
           type: "array of objects"
           description: """
                        One entry per delegate: `relId`, `delegate` (`{ username, hostSlug }`), `status` (`"invite"` | `"active"` | `"stale"`), `requestedAt`, `activatedAt`, `lastTokenIssuedAt` and `origin`.
-                       `origin` (from the open-pryv.io release after 2.0.0-rc.92) tells how the relationship was made: `"created"` (the delegate created this account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (this account invited an existing delegate, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
+                       `origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `"created"` (the delegate created this account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (this account invited an existing delegate, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
                        """
         ]
       examples: [
@@ -4876,7 +4876,7 @@ module.exports = exports =
           type: "array of objects"
           description: """
                        One entry per controlled account: `relId`, `controlled` (`{ username, hostSlug }`), `status` (`"invite"` | `"active"` | `"stale"`), `requestedAt`, `activatedAt` and `origin`.
-                       `origin` (from the open-pryv.io release after 2.0.0-rc.92) tells how the relationship was made: `"created"` (this account created the controlled account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (the controlled account invited this account, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
+                       `origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `"created"` (this account created the controlled account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (the controlled account invited this account, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
                        """
         ]
       examples: [

@@ -82,7 +82,7 @@ module.exports = exports =
         httpOnly: true
         server: "core"
         description: """
-                    Get the list of all users registered on the platform. An administrator session needs `users:read`. From the release after 2.0.0-rc.91 the list can be read in pages, and the call is recorded in the core's [platform trail](/customer-resources/admin-audit/) (a `search` as its keyed hash).
+                    Get the list of all users registered on the platform. An administrator session needs `users:read`. From 2.0.0-rc.92 the list can be read in pages, and the call is recorded in the core's [platform trail](/customer-resources/admin-audit/) (a `search` as its keyed hash).
                     """
         params:
           properties: [
@@ -92,7 +92,7 @@ module.exports = exports =
             http:
               text: "query parameter"
             description: """
-                        From the release after 2.0.0-rc.91: the page size, 1 to 1000. Without `limit`, `skip` and `search`, every user, as before.
+                        From 2.0.0-rc.92: the page size, 1 to 1000. Without `limit`, `skip` and `search`, every user, as before.
                         """
           ,
             key: "skip"
@@ -101,7 +101,7 @@ module.exports = exports =
             http:
               text: "query parameter"
             description: """
-                        From the release after 2.0.0-rc.91: the users to skip.
+                        From 2.0.0-rc.92: the users to skip.
                         """
           ,
             key: "search"
@@ -110,7 +110,7 @@ module.exports = exports =
             http:
               text: "query parameter"
             description: """
-                        From the release after 2.0.0-rc.91: a username prefix, at most 64 characters.
+                        From 2.0.0-rc.92: a username prefix, at most 64 characters.
                         """
           ]
         result:
@@ -866,7 +866,7 @@ module.exports = exports =
         httpOnly: true
         server: "core"
         description: """
-                    The configuration the answering core runs with (from open-pryv.io 2.0.0-rc.90), one entry per key with the layer that set it, secrets redacted. For a record of processing activities or an impact assessment (the technical measures in force), a configuration baseline, or comparing cores. It shows configured values, not that a control works. Per core and per API worker: call each core (see `GET /system/admin/cores`); values only the master process sets are not in it. Audited without a user, logged, never cached (`Cache-Control: no-store`). An administrator session needs `configEffective:read`. From the release after 2.0.0-rc.91, a value held in the [platform store](/customer-resources/platform-configuration/) is reported with source `platform-db`.
+                    The configuration the answering core runs with (from open-pryv.io 2.0.0-rc.90), one entry per key with the layer that set it, secrets redacted. For a record of processing activities or an impact assessment (the technical measures in force), a configuration baseline, or comparing cores. It shows configured values, not that a control works. Per core and per API worker: call each core (see `GET /system/admin/cores`); values only the master process sets are not in it. Audited without a user, logged, never cached (`Cache-Control: no-store`). An administrator session needs `configEffective:read`. From 2.0.0-rc.92, a value held in the [platform store](/customer-resources/platform-configuration/) is reported with source `platform-db`.
 
                     **Entries.** `keys` maps each dotted path (`http.port`, `oauth.signingKeys.0.kid`; a `.` inside a name is written `\\.`) to `{ value, source, scope }`, sorted. `source` is the layer that set the value: `default-file`, `base-file` (the `--config` or `NODE_ENV` file), `override-file`, `bootstrap-file`, `env`, `argv`, `derived` (computed at boot), `service-info`, `shipped-plugin`, `built-in`, or `platform-db` for an observability value a platform setting decides. `scope` is `platform` when every core of the platform is expected to hold the same value, `core` when it differs by design (host, ports, paths, local credentials, local tuning). Only the sections of the shipped `default-config.yml` (plus `service`, `serviceInfoUrl`, `accessState`) are reported: other environment variables and command-line flags never are, and unknown top-level keys of the configuration files are listed by name in `configMeta.unknownTopLevelKeys`.
 
@@ -1463,7 +1463,7 @@ module.exports = exports =
         httpOnly: true
         server: "register"
         description: """
-                    Get the username of a Pryv.io account according to the given email. This API method can be disabled in the [platform configuration](https://pryv.github.io/reference-admin/#platform-settings).
+                    Get the username of a Pryv.io account according to the given email. No setting turns it off: the lookups of an address are counted per client address, with the other public email lookups (`check_email`, `uid`, `/reg/cores?email=`, the registration email challenge), 30 a minute, past which the call answers `429` with `Retry-After`.
 
                     On multi-node platforms that store identifiers pseudonymised, a node that does not host the requested account answers with a `307` redirect to the account's home node — the home node URL is also returned in a `{ "server": "<url>" }` JSON body for clients that do not follow redirects automatically. The home node resolves and returns the username. Clients that follow redirects (including the official libraries) handle this transparently; single-node platforms answer directly without a redirect.
                     """
@@ -2094,7 +2094,7 @@ module.exports = exports =
             key: "records"
             type: "object"
             description: """
-                        The DNS records to set (e.g. `{ "TXT": "challenge-value" }`).
+                        The DNS records to set: keys `a`, `aaaa`, `txt` (a string or a list of strings, at most 32 values per key) and `cname`, in lower case (e.g. `{ "txt": ["challenge-value"] }`).
                         """
           ]
         result:

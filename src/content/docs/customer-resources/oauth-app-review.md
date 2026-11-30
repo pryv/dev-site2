@@ -6,7 +6,7 @@ description: "How a Pryv.io operator controls which OAuth apps may ask users for
 
 On a self-hosted platform the operator's policy is the trust anchor for which apps may ask users for consent: the operator chooses who may register apps, what an unreviewed app may do, and who reviews. This page is for operators; the OAuth flow itself is described in [OAuth2 app authorization](/customer-resources/auth-oauth2/), and every configuration key in the [OAuth2 operator guide](https://github.com/pryv/open-pryv.io/blob/master/docs/oauth2.md#clientregistration-registration-mode-and-validation-levels).
 
-The registration modes, the validation levels, the per-level policies and the badges come with open-pryv.io 2.0.0-rc.91. The review over HTTP and the current validation of granted apps come with the release after 2.0.0-rc.91.
+The registration modes, the validation levels, the per-level policies and the badges come with open-pryv.io 2.0.0-rc.91. The review over HTTP and the current validation of granted apps come with 2.0.0-rc.92.
 
 ## Registration modes
 
@@ -15,6 +15,8 @@ The registration modes, the validation levels, the per-level policies and the ba
 - **`curated`** (the default): the operator registers every client with `bin/oauth-client.js`. An upgraded platform with an unchanged configuration behaves as before. A client a developer registered (`origin: developer`, left from a `delegated` period) is **not served** while the mode is `curated`: `/oauth2/authorize` redirects back with `unauthorized_client`, the consent answers `403 access_denied` with `reason: developer-clients-not-served`, and its refresh is refused. Its row and grants are kept: switching back to `delegated` serves it again.
 - **`delegated`**: Pryv.io accounts may also register registry clients (`origin: developer`, owned by the registering account), under the operator's policy below. The core refuses to boot with it when no OAuth extension is installed. The registration by a developer comes with the developer API of a later release: today no command creates a developer's client.
 - **`oauth.clientRegistration.whoMayRegister`** (`delegated` only): `validatedPublishers` (the default: only accounts whose publisher the operator validated) or `anyAccount` (the boot logs a warning).
+
+From open-pryv.io 2.0.0-rc.93, `mode`, `whoMayRegister` and each `levels.<level>.<setting>` below can also be set once for every core in the [platform store](/customer-resources/platform-configuration/#keys-the-platform-store-holds) (an owner, with a recent second factor); a store value applies at once and replaces each core's file value, except on a core that pins it (`platform.configStore.localOnly`).
 
 Anonymous dynamic client registration (RFC 7591, `POST /oauth2/register`) is not offered: `mode: open`, and any other value, is refused at boot and by `bin/check-config.js`.
 

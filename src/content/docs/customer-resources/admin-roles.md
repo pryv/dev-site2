@@ -8,7 +8,7 @@ An administrator's power is a set of **grants** stored in the platform store und
 
 How administrators sign in and how the first one gets a role: [First boot and administrators](/customer-resources/administrators/).
 
-From open-pryv.io 2.0.0-rc.91 there is one role, `owner`, at scope `platform`. The other five roles, the narrower scopes, the local policy and role management over HTTP come with the release after 2.0.0-rc.91. With an unchanged configuration, an existing `owner` at `platform` keeps every permission on every core.
+From open-pryv.io 2.0.0-rc.91 there is one role, `owner`, at scope `platform`. The other five roles, the narrower scopes, the local policy and role management over HTTP come with 2.0.0-rc.92. With an unchanged configuration, an existing `owner` at `platform` keeps every permission on every core.
 
 ## Permissions
 
@@ -25,12 +25,15 @@ A permission is named `<capability>:<action>`. The list is a public contract: a 
 | `users:write` | create an account, reserve or update an account's platform fields |
 | `users:delete` | delete an account's platform fields (step-up) |
 | `users:resetMfa` | turn off an account's second factor |
+| `invitations:read`, `invitations:write` | list, create and delete [invitation tokens](/reference-admin/#invitation-tokens) (from 2.0.0-rc.93) |
 | `cores:read` | list the cores |
 | `config:read`, `config:write` | read and write the [platform configuration](/customer-resources/platform-configuration/) held in the platform store |
 | `configEffective:read` | read a core's [effective configuration](/reference-system/#get-the-effective-configuration) |
 | `certs:read`, `certs:write` | list certificates, force a renewal |
+| `dns:read`, `dns:write` | list and change the runtime [DNS records](/reference-admin/#dns-records) (from 2.0.0-rc.93) |
 | `mail:read`, `mail:write` | read and change mail templates, send a test mail |
-| `observability:read` | read the event-types and audit status |
+| `observability:read` | read the event-types and audit status, and from 2.0.0-rc.93 the [observability settings](/reference-admin/#observability-settings) |
+| `observability:write` | change the observability settings (from 2.0.0-rc.93) |
 | `migrations:read` | read the storage migrations status |
 | `integrity:read` | run the platform integrity check |
 | `audit:read` | read the [administration audit trail](/customer-resources/admin-audit/) |
@@ -39,9 +42,10 @@ A permission is named `<capability>:<action>`. The list is a public contract: a 
 | `autoDeletion:clear` | [stop a pending deletion](/reference-system/#stop-a-pending-deletion) |
 | `delegation:write` | the calls between cores of account delegation (admin key only) |
 | `oauthClients:read`, `oauthClients:review` | read OAuth clients, review them ([OAuth app review](/customer-resources/oauth-app-review/)) |
+| `oauthClients:write` | from 2.0.0-rc.93, with `config:write`: write the OAuth registration policy keys of the [platform configuration](/customer-resources/platform-configuration/#keys-the-platform-store-holds) (from a grant at scope `platform` only) |
 | `publishers:read`, `publishers:review` | read and decide about app publishers |
 
-Also defined, for administration surfaces that no route of this release serves with a session yet: `invitations:read`, `invitations:write`, `cores:write`, `dns:read`, `dns:write`, `observability:write`, `oauthClients:write`, `bootstrap:issue`.
+Also defined, for administration surfaces that no route serves with a session yet: `cores:write`, `bootstrap:issue`. (`invitations:*`, `dns:*` and `observability:write` had no route before 2.0.0-rc.93.)
 
 ## Roles
 
@@ -74,7 +78,7 @@ Boot and `bin/check-config.js` refuse a `hostings` hierarchy in which a zone key
 
 What a grant gives on a core:
 
-1. **Platform-wide writes** (`roles:grant`, `claimCodes:mint`, `setup:write`, `config:write`, `dns:write`, `mail:write`, `observability:write`, `extId:write`, `cores:write`, `bootstrap:issue`, `delegation:write`) come only from grants at scope `platform`. So only a platform owner manages roles and mints claim codes.
+1. **Platform-wide writes** (`roles:grant`, `claimCodes:mint`, `setup:write`, `config:write`, `dns:write`, `mail:write`, `observability:write`, `invitations:write` (from 2.0.0-rc.93: a token registers on any core), `extId:write`, `cores:write`, `bootstrap:issue`, `delegation:write`) come only from grants at scope `platform`. So only a platform owner manages roles and mints claim codes, and a `support` grant scoped to a region, zone, hosting or core (or a local grant) no longer creates invitation tokens.
 2. **OAuth client and publisher permissions** (`oauthClients:*`, `publishers:*`) come only from grants at scope `platform` or `region:<r>`. A region grant reaches only the clients and publishers whose `regions` are all `r` (see [OAuth app review](/customer-resources/oauth-app-review/#review-over-http)).
 3. **Every other permission** comes from a grant whose scope covers the core serving the call.
 

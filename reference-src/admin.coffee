@@ -16,7 +16,8 @@ keyOnly = (breakGlass) ->
   return "**Credential:** the admin key only#{extra}."
 
 sinceSetup = "From open-pryv.io 2.0.0-rc.91."
-sinceNext = "From the release after open-pryv.io 2.0.0-rc.91."
+since92 = "From open-pryv.io 2.0.0-rc.92."
+since93 = "From open-pryv.io 2.0.0-rc.93."
 
 homeCore = "A personal token is accepted on its account's home core only: elsewhere the call answers `400 invalid-operation` with `data.homeCoreUrl`, the URL of the core to send it to."
 
@@ -276,7 +277,7 @@ module.exports = exports =
           key: "adminSession"
           type: "object"
           description: """
-                       `token` (use it as `Authorization: AdminSession <token>`), `expiresAt`, `userId`, `homeCore`, `mfaAt` (when the second factor was passed, or `null`), `stepUpFresh`, `permissions` (held on this core) and `denied` (from the release after 2.0.0-rc.91: `[{ permission, reason }]`, the permissions of the account's roles not held on this core, `reason` `scope` or `local-policy`).
+                       `token` (use it as `Authorization: AdminSession <token>`), `expiresAt`, `userId`, `homeCore`, `mfaAt` (when the second factor was passed, or `null`), `stepUpFresh`, `permissions` (held on this core) and `denied` (from 2.0.0-rc.92: `[{ permission, reason }]`, the permissions of the account's roles not held on this core, `reason` `scope` or `local-policy`).
                        """
         ]
       errors: [
@@ -296,6 +297,12 @@ module.exports = exports =
         http: "400"
         description: """
                      Setup is not finished, or the account's home core is another one (`data.homeCoreUrl`).
+                     """
+      ,
+        key: "too-many-requests"
+        http: "429"
+        description: """
+                     From 2.0.0-rc.92: more than 10 refused requests in 15 minutes for this account, with `Retry-After`. From 2.0.0-rc.93 only the refusals of an account that holds no administrator grant are counted: an account with a grant always gets its own answer (`403` for the second factor, `400` while setup is pending), then its session.
                      """
       ]
     ,
@@ -406,7 +413,7 @@ module.exports = exports =
     id: "roles"
     title: "Roles and claim codes"
     description: """
-                 Roles `owner`, `operator`, `support`, `auditor`, `app-reviewer` and `viewer` at a scope `platform`, `region:<id>`, `zone:<id>`, `hosting:<id>` or `core:<id>` (an id is 1 to 128 of `A-Z a-z 0-9 . _ -`). See [Roles, scopes and local policy](/customer-resources/admin-roles/). Role rows name accounts by id only. Claim codes, the role list and revocation come with open-pryv.io 2.0.0-rc.91 (role `owner` at `platform` only); the other roles and scopes, the one-account reads and the grant route with the release after 2.0.0-rc.91.
+                 Roles `owner`, `operator`, `support`, `auditor`, `app-reviewer` and `viewer` at a scope `platform`, `region:<id>`, `zone:<id>`, `hosting:<id>` or `core:<id>` (an id is 1 to 128 of `A-Z a-z 0-9 . _ -`). See [Roles, scopes and local policy](/customer-resources/admin-roles/). Role rows name accounts by id only. Claim codes, the role list and revocation come with open-pryv.io 2.0.0-rc.91 (role `owner` at `platform` only); the other roles and scopes, the one-account reads and the grant route with 2.0.0-rc.92.
                  """
     sections: [
       id: "claim-codes-create"
@@ -534,7 +541,7 @@ module.exports = exports =
       title: "Get an account's roles"
       http: "GET /system/admin/roles/{userId}"
       description: """
-                   #{sinceNext} One account's grants. Not audited.
+                   #{since92} One account's grants. Not audited.
 
                    #{credential("roles:read", true)}
                    """
@@ -570,7 +577,7 @@ module.exports = exports =
       title: "Get an account's roles by username"
       http: "GET /system/admin/roles/by-username/{username}"
       description: """
-                   #{sinceNext} The same answer, by username: how a username becomes the account id a grant needs. Answered by the account's home core only. Not audited.
+                   #{since92} The same answer, by username: how a username becomes the account id a grant needs. Answered by the account's home core only. Not audited.
 
                    #{credential("roles:read", false)}
                    """
@@ -612,7 +619,7 @@ module.exports = exports =
       title: "Grant a role"
       http: "PUT /system/admin/roles/{userId}"
       description: """
-                   #{sinceNext} Grants a role at a scope to an account, or replaces the account's grant of that role and scope (to change its expiry, for example). Recorded as `via: grant` (`admin-key` with the key). Replacing the last lasting owner grant (`owner` at `platform`, no expiry) with an expiring one is refused.
+                   #{since92} Grants a role at a scope to an account, or replaces the account's grant of that role and scope (to change its expiry, for example). Recorded as `via: grant` (`admin-key` with the key). Replacing the last lasting owner grant (`owner` at `platform`, no expiry) with an expiring one is refused.
 
                    #{credential("roles:grant", false)} #{stepUp}
                    """
@@ -732,7 +739,7 @@ module.exports = exports =
     id: "audit"
     title: "Administration audit"
     description: """
-                 #{sinceNext} Each core stores the records of the administration acts it serves in its platform trail. See [Administration audit trail](/customer-resources/admin-audit/).
+                 #{since92} Each core stores the records of the administration acts it serves in its platform trail. See [Administration audit trail](/customer-resources/admin-audit/).
                  """
     sections: [
       id: "audit-get"
@@ -791,6 +798,15 @@ module.exports = exports =
             text: "query parameter"
           description: """
                        Only the acts that name this value as their object: an account id, a username hash, a namespace...
+                       """
+        ,
+          key: "targetUsername"
+          type: "string"
+          optional: true
+          http:
+            text: "query parameter"
+          description: """
+                       From 2.0.0-rc.92: only the acts on the account of this username, matched by the keyed hash of the name (1 to 256 characters). The name is neither stored nor answered, and request logs leave it out (from 2.0.0-rc.93). From 2.0.0-rc.93 an administrator session also needs `users:read` on this core for it (a local policy may withhold it with `admin.localPolicy.requireLocalScope`): search by the account id with `target` otherwise.
                        """
         ,
           key: "limit"
@@ -859,10 +875,16 @@ module.exports = exports =
                      A malformed parameter, or another parameter.
                      """
       ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.93: `targetUsername` from a session that does not hold `users:read` on this core (`data.permission: "users:read"`).
+                     """
+      ,
         key: "api-unavailable"
         http: "503"
         description: """
-                     Audit is off on this core, or its audit storage does not keep the platform trail.
+                     Audit is off on this core, or its audit storage does not keep the platform trail; with `targetUsername`, the core has no key to hash the name with.
                      """
       ]
     ]
@@ -870,7 +892,11 @@ module.exports = exports =
     id: "platform-config"
     title: "Platform configuration"
     description: """
-                 #{sinceNext} The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.
+                 #{since92} The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.
+
+                 Keys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93).
+
+                 From 2.0.0-rc.93: a write of a key of another capability than `config` also needs that capability's `:write` permission from a grant at scope `platform` (`oauthClients:write`: in practice an owner); a key this core pins to its own files (`platform.configStore.localOnly`) is not written through this core; `ifRev` makes a write conditional on the platform revision.
                  """
     sections: [
       id: "platform-config-list"
@@ -894,13 +920,19 @@ module.exports = exports =
           key: "entries"
           type: "array of objects"
           description: """
-                       Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live` or `restart`), `sensitive`, `stepUp`, `capability`, `locked` (this core's lockdown refuses its writes); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and `localOverride` (`{ value }`, this core's own value the store hides).
+                       Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live` or `restart`), `sensitive`, `stepUp`, `capability`, `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; `source` is then `local`).
                        """
         ,
           key: "coresBehind"
           type: "array of objects"
           description: """
-                       `[{ coreId, rev }]`: the cores whose last reporting process has not loaded the latest revision (`rev`: the revision it loaded, or `null`).
+                       `[{ coreId, rev }]`: the cores whose last reporting process has not loaded the latest revision (`rev`: the revision it loaded, or `null`). A core that ignores the store or pins a key records its revision too: it is not listed although it does not apply that key (its own list route tells).
+                       """
+        ,
+          key: "configStore"
+          type: "object"
+          description: """
+                       From 2.0.0-rc.93: this core's own switch (`platform.configStore` in its files): `ignore` (`true`: it applies no stored value) and `localOnly` (the keys or key prefixes it takes from its files).
                        """
         ]
     ,
@@ -945,7 +977,7 @@ module.exports = exports =
       description: """
                    Writes the value for every core. The core that served the call reads it at once, the others within `platform.configPollSeconds` (15); a key with `appliesAt: restart` is read again at each core's next start.
 
-                   #{credential("config:write", false)} For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`), a session needs a recent second factor ([step-up](#step-up)).
+                   #{credential("config:write", false)} For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`.
                    """
       params:
         properties: [
@@ -961,6 +993,13 @@ module.exports = exports =
           type: "any type"
           description: """
                        The value, checked against the key's schema.
+                       """
+        ,
+          key: "ifRev"
+          type: "number"
+          optional: true
+          description: """
+                       From 2.0.0-rc.93: write only while the platform revision is this one (the `rev` read before), else `409 platform-config-rev-moved`.
                        """
         ]
       result:
@@ -988,13 +1027,13 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     The body is not `{ "value": ... }`, or the value does not match the key's schema (`data.errors`).
+                     The body is not `{ "value": ... }` (with an optional `ifRev`), or the value does not match the key's schema (`data.errors`).
                      """
       ,
         key: "forbidden"
         http: "403"
         description: """
-                     A session without a recent second factor (`data.stepUp: true`).
+                     A session without a recent second factor (`data.stepUp: true`), or, from 2.0.0-rc.93, without the key's capability permission from a grant at scope `platform` (`data.permission`, for example `oauthClients:write`).
                      """
       ,
         key: "admin-lockdown-key"
@@ -1003,10 +1042,22 @@ module.exports = exports =
                      This core's lockdown makes the key read-only (`admin-lockdown-capability` when its capability is locked).
                      """
       ,
+        key: "platform-config-pinned"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.93: this core takes the key from its own files (`platform.configStore.localOnly`, `data.key`): write it through another core.
+                     """
+      ,
         key: "unknown-resource"
         http: "404"
         description: """
                      Not a key the platform store may hold.
+                     """
+      ,
+        key: "platform-config-rev-moved"
+        http: "409"
+        description: """
+                     From 2.0.0-rc.93: the platform revision is no longer `ifRev` (`data.rev`, the current one): read again, then repeat.
                      """
       ]
     ,
@@ -1015,9 +1066,9 @@ module.exports = exports =
       title: "Delete a platform configuration key"
       http: "DELETE /system/admin/platform-config/{key}"
       description: """
-                   Removes the stored value: each core reads its configuration files again. A key this release does not know (a row left by a newer release) can be deleted too, and is treated as needing a second factor.
+                   Removes the stored value: each core reads its configuration files again. A key this release does not know (a row left by a newer release) can be deleted too, and is treated as needing a second factor. A key this core pins can be removed through it (from 2.0.0-rc.93): it gives no added power, and the pin still protects what this core reads; the other cores then read their own files, which may be laxer than the removed value.
 
-                   #{credential("config:write", false)}
+                   #{credential("config:write", false)} The same step-up and capability rules as for a write.
                    """
       params:
         properties: [
@@ -1027,6 +1078,15 @@ module.exports = exports =
             text: "set in request path"
           description: """
                        The dotted key.
+                       """
+        ,
+          key: "ifRev"
+          type: "number"
+          optional: true
+          http:
+            text: "query parameter"
+          description: """
+                       From 2.0.0-rc.93: delete only while the platform revision is this one, else `409 platform-config-rev-moved`.
                        """
         ]
       result:
@@ -1060,7 +1120,7 @@ module.exports = exports =
         key: "forbidden"
         http: "403"
         description: """
-                     A session without a recent second factor (`data.stepUp: true`).
+                     A session without a recent second factor (`data.stepUp: true`), or without the key's capability permission (`data.permission`).
                      """
       ,
         key: "admin-lockdown-key"
@@ -1068,13 +1128,19 @@ module.exports = exports =
         description: """
                      This core's lockdown makes the key read-only.
                      """
+      ,
+        key: "platform-config-rev-moved"
+        http: "409"
+        description: """
+                     From 2.0.0-rc.93: the platform revision is no longer `ifRev` (`data.rev`).
+                     """
       ]
     ]
   ,
     id: "oauth-review"
     title: "OAuth app review"
     description: """
-                 #{sinceNext} The review acts of `bin/oauth-client.js` and the decisions about app publishers, over HTTP. None asks for a second factor; none is break-glass. These permissions come only from grants at scope `platform` or `region:<r>`, and each route keeps to the rows the caller's grants cover by region: a row out of reach answers 404, as a missing one. See [OAuth control levels and app review](/customer-resources/oauth-app-review/#review-over-http). Answers carry `Cache-Control: no-store`, never a secret hash, and mask a capability URL's token. The acts are recorded in the platform trail, in the acting administrator's trail and in the client owner's or publisher's trail; the reads are not audited.
+                 #{since92} The review acts of `bin/oauth-client.js` and the decisions about app publishers, over HTTP. None asks for a second factor; none is break-glass. These permissions come only from grants at scope `platform` or `region:<r>`, and each route keeps to the rows the caller's grants cover by region: a row out of reach answers 404, as a missing one. See [OAuth control levels and app review](/customer-resources/oauth-app-review/#review-over-http). Answers carry `Cache-Control: no-store`, never a secret hash, and mask a capability URL's token. The acts are recorded in the platform trail, in the acting administrator's trail and in the client owner's or publisher's trail; the reads are not audited.
                  """
     sections: [
       id: "oauth-clients-list"
@@ -1469,7 +1535,7 @@ module.exports = exports =
       title: "Get the portal settings"
       http: "GET /system/portal/settings"
       description: """
-                   #{sinceNext} What the portal shows on this platform, from `portal.*`. No credential, nothing secret. A call with an `Origin` follows the origin rule.
+                   #{since92} What the portal shows on this platform, from `portal.*`. No credential, nothing secret. A call with an `Origin` follows the origin rule.
                    """
       result:
         http: "200 OK"
@@ -1508,7 +1574,7 @@ module.exports = exports =
           key: "portalContext"
           type: "object"
           description: """
-                       `core` (`id`, `url` with a trailing slash, an empty string when the core knows no address), `setup` (`state`), `subject` (`kind`: `key`, `session` or `setup`; `userId`, `permissions`, `denied`), `capabilities` (the capabilities this core offers, without those its lockdown hides), `portal` (`url`, `setupPageUrl`), `adminSession` (`ttlMinutes`, `stepUpMinutes`, `mfaRequired`), and when they say something, `lockdown` (`capabilities`: `{ <capability>: readonly | hidden }`, `platformConfig.readonly`) and `localPolicy`.
+                       `core` (`id`, `url` with a trailing slash, an empty string when the core knows no address), `setup` (`state`), `subject` (`kind`: `key`, `session` or `setup`; `userId`, `permissions`, `denied`), `capabilities` (the capabilities this core offers, without those its lockdown hides; from 2.0.0-rc.93 followed by the platform's own names of `portal.customCapabilities`, `x-<name>`, which gate the platform's own portal modules and no server route), `portal` (`url`, `setupPageUrl`), `adminSession` (`ttlMinutes`, `stepUpMinutes`, `mfaRequired`), and when they say something, `lockdown` (`capabilities`: `{ <capability>: readonly | hidden }`, `platformConfig.readonly`) and `localPolicy`.
                        """
         ]
     ]
@@ -1619,10 +1685,370 @@ module.exports = exports =
       ]
     ]
   ,
+    id: "invitations"
+    title: "Invitation tokens"
+    description: """
+                 #{since93} The invitation tokens that registration may require (see `invitationTokens`), from an administrator session. Never under `break-glass`: the admin key reaches them in scope `full` only. `/reg/admin/invitations` and `/reg/admin/invitations/post` stay the admin-key routes, unchanged. The writes are recorded in the platform trail (how many tokens, never a token nor its description) and in the acting administrator's trail; the reads are not audited.
+                 """
+    sections: [
+      id: "invitations-list"
+      type: "method"
+      title: "List invitation tokens"
+      http: "GET /system/admin/invitations"
+      description: """
+                   #{credential("invitations:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "invitations"
+          type: "array of objects"
+          description: """
+                       Oldest first: `id` (the token's SHA-256, never the token), `createdAt`, `createdBy`, `description`, `consumed`, `consumedAt`, and `consumedBy` (the account that used it) only to the admin key or a grant at scope `platform`. A still unused token seeded from `invitationTokens` of the configuration (a token a person chose) is listed under a keyed id instead of its SHA-256, or with `id: null` when the core has no key to compute one (it cannot be deleted here then).
+                       """
+        ]
+    ,
+      id: "invitations-create"
+      type: "method"
+      title: "Create invitation tokens"
+      http: "POST /system/admin/invitations"
+      description: """
+                   New tokens, each answered once. `invitations:write` is a platform-wide write: only a grant at scope `platform` gives it (a token registers on any core).
+
+                   #{credential("invitations:write", false)}
+                   """
+      params:
+        properties: [
+          key: "count"
+          type: "number"
+          optional: true
+          description: """
+                       How many, 1 to 100. Defaults to 1.
+                       """
+        ,
+          key: "description"
+          type: "string"
+          optional: true
+          description: """
+                       At most 500 characters.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "invitations"
+          type: "array of objects"
+          description: """
+                       `token` (answered only here), `id` (what the list and the deletion use), `createdAt`, `createdBy`, `description`.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     `count` or `description` out of range, or another parameter.
+                     """
+      ]
+    ,
+      id: "invitations-delete"
+      type: "method"
+      title: "Delete an invitation token"
+      http: "DELETE /system/admin/invitations/{id}"
+      description: """
+                   #{credential("invitations:write", false)}
+                   """
+      params:
+        properties: [
+          key: "id"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The id the list answers.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "id"
+          type: "string"
+          description: """
+                       The id.
+                       """
+        ,
+          key: "deleted"
+          type: "boolean"
+          description: """
+                       `true`.
+                       """
+        ]
+      errors: [
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No token listed under that id.
+                     """
+      ,
+        key: "invitations-last-token"
+        http: "409"
+        description: """
+                     The last stored token: without it registration would fall back to `invitationTokens` of the configuration (open to anyone when it is not set). Create another token first, or set `invitationTokens: []` to keep registration closed.
+                     """
+      ]
+    ]
+  ,
+    id: "observability"
+    title: "Observability settings"
+    description: """
+                 #{since93} The telemetry settings held in the platform store, as `bin/observability.js` writes them (see [Observability](/customer-resources/observability/)). The OTLP headers (the telemetry backend's credential) are never answered nor accepted here: `bin/observability.js set-header` on a core's shell. A change applies at the next restart of each core. Never under `break-glass`. The writes are recorded in the platform trail (the fields and the values written, the headers by their removal only) and in the acting administrator's trail.
+                 """
+    sections: [
+      id: "observability-get"
+      type: "method"
+      title: "Get the observability settings"
+      http: "GET /system/admin/observability"
+      description: """
+                   #{credential("observability:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "observability"
+          type: "object"
+          description: """
+                       `enabled`, `endpoint` (without a user part or query, `null` when none), `flushIntervalSeconds`, `appName`, `logLevel`, `headersSet` (whether OTLP headers are set; never their names or values), `origins` (per field and for the headers: `local`, `db` or `default`, where the value this core resolves comes from), `appliesAt: "restart"`.
+                       """
+        ]
+    ,
+      id: "observability-set"
+      type: "method"
+      title: "Set the observability settings"
+      http: "PUT /system/admin/observability"
+      description: """
+                   Writes the given fields for every core (`null` removes a stored value). `observability:write` is a platform-wide write (grant at scope `platform`).
+
+                   A new endpoint must not receive the credential of the old one: while OTLP headers are stored in the platform store, a new endpoint needs `clearHeaders: true` (then set the new backend's headers with `bin/observability.js set-header`). It is refused while this core's own files set OTLP headers without an endpoint. **Another core whose files set headers without an endpoint would send them to the new endpoint after its restart: set the endpoint in that core's files too.**
+
+                   #{credential("observability:write", false)} #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "enabled"
+          type: "boolean"
+          optional: true
+          description: """
+                       Telemetry on or off.
+                       """
+        ,
+          key: "endpoint"
+          type: "string"
+          optional: true
+          description: """
+                       The OTLP endpoint, at most 2048 characters, without user information, query or fragment (the OTLP paths are appended to it).
+                       """
+        ,
+          key: "flushIntervalSeconds"
+          type: "number"
+          optional: true
+          description: """
+                       60 to 3600.
+                       """
+        ,
+          key: "appName"
+          type: "string"
+          optional: true
+          description: """
+                       1 to 128 characters, no control character.
+                       """
+        ,
+          key: "logLevel"
+          type: "string"
+          optional: true
+          description: """
+                       `error`, `warn`, `info` or `debug`.
+                       """
+        ,
+          key: "clearHeaders"
+          type: "boolean"
+          optional: true
+          description: """
+                       `true` removes the OTLP headers stored in the platform store.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "observability"
+          type: "object"
+          description: """
+                       The settings after the write, as [Get the observability settings](#get-the-observability-settings) answers them.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A value out of range, no field given, or `headers` / `otlp` sent (the headers are set with `bin/observability.js set-header` only).
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`).
+                     """
+      ,
+        key: "observability-headers-bound"
+        http: "409"
+        description: """
+                     A new endpoint while OTLP headers are stored: repeat with `clearHeaders: true`.
+                     """
+      ,
+        key: "observability-headers-local"
+        http: "409"
+        description: """
+                     A new endpoint while this core's files set OTLP headers without an endpoint: set the endpoint in the same files instead.
+                     """
+      ]
+    ]
+  ,
+    id: "dns-records"
+    title: "DNS records"
+    description: """
+                 #{since93} The runtime DNS records the platform's embedded DNS serves, held in the platform store (see [DNS configuration](/customer-resources/dns-config/)), from an administrator session. Never under `break-glass`. `/reg/records` stays the admin-key route, unchanged, and `bin/dns-records.js` the shell tool: use them for the records these routes refuse (below). The writes are recorded in the platform trail (the name and the kinds of record, never their values) and in the acting administrator's trail.
+                 """
+    sections: [
+      id: "dns-records-list"
+      type: "method"
+      title: "List DNS records"
+      http: "GET /system/admin/dns/records"
+      description: """
+                   #{credential("dns:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "dnsRecords"
+          type: "array of objects"
+          description: """
+                       Sorted by name: `{ subdomain, records }`. ACME challenge records (`_acme-challenge[.<name>]`) are listed too.
+                       """
+        ]
+    ,
+      id: "dns-records-set"
+      type: "method"
+      title: "Set a DNS record"
+      http: "POST /system/admin/dns/records"
+      description: """
+                   Adds or replaces the records of one name. Refused, before any second factor is asked for: a **new** record under a name the platform answers itself (a core id, `reg`, `access`, `mfa`, `lsc`, a hosted-site name, a static entry, the OAuth issuer label), and any ACME challenge record. `dns:write` is a platform-wide write (grant at scope `platform`).
+
+                   #{credential("dns:write", false)} #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "subdomain"
+          type: "string"
+          description: """
+                       The name, under the platform's domain: lower-case letters, digits, `-` or `_` (labels of at most 63, at most 253 in all).
+                       """
+        ,
+          key: "records"
+          type: "object"
+          description: """
+                       The records of that name, as for `/reg/records`: keys `a`, `aaaa`, `txt` (a string or a list of strings) and `cname` (for example `{ "a": ["203.0.113.10"] }`).
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "dnsRecord"
+          type: "object"
+          description: """
+                       `{ subdomain, records }`.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A malformed name or record set.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`).
+                     """
+      ,
+        key: "dns-name-reserved"
+        http: "409"
+        description: """
+                     A new record under a name the platform answers itself, or an ACME challenge record (`data.subdomain`): use `bin/dns-records.js` or `/reg/records`.
+                     """
+      ,
+        key: "item-already-exists"
+        http: "409"
+        description: """
+                     An account holds the name: a record under it would take that account's host.
+                     """
+      ]
+    ,
+      id: "dns-records-delete"
+      type: "method"
+      title: "Delete a DNS record"
+      http: "DELETE /system/admin/dns/records/{subdomain}"
+      description: """
+                   #{credential("dns:write", false)} #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "subdomain"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The name.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "subdomain"
+          type: "string"
+          description: """
+                       The name.
+                       """
+        ,
+          key: "deleted"
+          type: "boolean"
+          description: """
+                       `true`.
+                       """
+        ]
+      errors: [
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`).
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No record under that name.
+                     """
+      ,
+        key: "dns-name-reserved"
+        http: "409"
+        description: """
+                     An ACME challenge record: removed by the certificate renewal, or with `bin/dns-records.js` / `/reg/records`.
+                     """
+      ]
+    ]
+  ,
     id: "users"
     title: "Users"
     description: """
-                 Since an administrator session may hold its permission through a grant covering this core only, these routes keep to this core for a session (from the release after 2.0.0-rc.91): see each one. The admin key keeps the platform-wide behaviour.
+                 Since an administrator session may hold its permission through a grant covering this core only, these routes keep to this core for a session (from 2.0.0-rc.92): see each one. The admin key keeps the platform-wide behaviour.
                  """
     sections: [
       id: "list-users"
@@ -1642,7 +2068,7 @@ module.exports = exports =
           http:
             text: "query parameter"
           description: """
-                       From the release after 2.0.0-rc.91: page size, 1 to 1000.
+                       From 2.0.0-rc.92: page size, 1 to 1000.
                        """
         ,
           key: "skip"
@@ -1651,7 +2077,7 @@ module.exports = exports =
           http:
             text: "query parameter"
           description: """
-                       From the release after 2.0.0-rc.91: users to skip.
+                       From 2.0.0-rc.92: users to skip.
                        """
         ,
           key: "search"
@@ -1660,7 +2086,7 @@ module.exports = exports =
           http:
             text: "query parameter"
           description: """
-                       From the release after 2.0.0-rc.91: a username prefix, at most 64 characters.
+                       From 2.0.0-rc.92: a username prefix, at most 64 characters.
                        """
         ]
       result:
@@ -1717,7 +2143,7 @@ module.exports = exports =
       title: "Get user info"
       http: "GET /system/user-info/{username}"
       description: """
-                   Per-user usage statistics and storage. From the release after 2.0.0-rc.91 recorded in the platform trail and in the read account's own trail (`account.readByAdmin`).
+                   Per-user usage statistics and storage. From 2.0.0-rc.92 recorded in the platform trail and in the read account's own trail (`account.readByAdmin`).
 
                    #{credential("users:read", false)}
                    """
@@ -2080,7 +2506,7 @@ module.exports = exports =
       title: "Event-types dictionary status"
       http: "GET /system/event-types-status"
       description: """
-                   Whether the published event-types dictionary has loaded. While it has never loaded the core runs `degraded` on its embedded dictionary and refuses unknown event types: alert on `degraded: true`. From the release after 2.0.0-rc.91, `lastError` of a failed download gives the HTTP status class only (`HTTP 4xx`).
+                   Whether the published event-types dictionary has loaded. While it has never loaded the core runs `degraded` on its embedded dictionary and refuses unknown event types: alert on `degraded: true`. From 2.0.0-rc.92, `lastError` of a failed download gives the HTTP status class only (`HTTP 4xx`).
 
                    #{credential("observability:read", true)}
                    """
@@ -2119,11 +2545,11 @@ module.exports = exports =
     description: """
                  The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:
 
-                 - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail`. See [First boot and administrators](/customer-resources/administrators/#binadminjs).
+                 - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
                  - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
                  - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.
-                 - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`.
-                 - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`.
+                 - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse.
+                 - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.
                  - **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.
                  - **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`.
                  - **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.

@@ -6,7 +6,7 @@ description: "How a new Pryv.io platform gets its first administrator (setup cod
 
 A Pryv.io platform is administered by **administrators**: accounts of the platform that hold an administrator **role**. This page covers the first boot of a new platform, how an administrator signs in to the administration API, how more administrators get a role, and what the admin key (`auth.adminAccessKey`) still does. Roles, their scopes and each core's local policy are in [Roles, scopes and local policy](/customer-resources/admin-roles/); what administrators do is recorded in the [administration audit trail](/customer-resources/admin-audit/). Every route is in the [Admin API reference](/reference-admin/).
 
-The setup step, administrator sessions, the `owner` role, claim codes and the break-glass key scope come with open-pryv.io 2.0.0-rc.91. The other roles, the grant scopes and role management over HTTP come with the release after 2.0.0-rc.91.
+The setup step, administrator sessions, the `owner` role, claim codes and the break-glass key scope come with open-pryv.io 2.0.0-rc.91. The other roles, the grant scopes and role management over HTTP come with 2.0.0-rc.92.
 
 ## Setup state
 
@@ -62,6 +62,8 @@ A session opens for any account that holds an active grant, even a grant that gi
 
 **Second factor.** With `services.mfa` on and `admin.session.requireMfa: true` (the default), the sign-in behind the personal token must have passed its second factor. The home core records the account's latest second-factor sign-in in its local memory (one entry per account, lost at a restart: the administrator then signs in again). Without it the session is refused (403, `data.mfaRequired: true`).
 
+**Refused requests are limited.** Any account's personal token can ask for a session, so refused requests are counted: 10 per 15 minutes per account, then `429` with `Retry-After` (from 2.0.0-rc.92). From 2.0.0-rc.93 only the refusals of an account that holds no administrator grant are counted: an administrator refused for its second factor or while setup is pending always gets that answer, then its session.
+
 **Step-up.** Granting or revoking roles, minting claim codes and deleting accounts (`roles:grant`, `claimCodes:mint`, `users:delete`), and writing some [platform configuration](/customer-resources/platform-configuration/) keys, need a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers 403 with `data.stepUp: true`. The administrator signs in again and sends that new personal token to `POST /system/admin/session/step-up`, then repeats the call. A core accepts a second factor stamped up to 60 seconds in its future (the clock difference with the home core).
 
 **Ending sessions.** Deleting the account's role row, or `node bin/admin.js sessions revoke <userId|username>`, stops every session of the account at its next request, on every core. A session opened before the account's role row was deleted stays refused if the account gets a role again.
@@ -109,12 +111,14 @@ node bin/admin.js roles list
 node bin/admin.js roles grant <userId|username> --role <role> --scope <scope> [--expires 90m|12h|30d|<ISO date>] [--force]
 node bin/admin.js roles revoke <userId|username> [--role <role>] [--scope <scope>] [--force]
 node bin/admin.js sessions revoke <userId|username>
-node bin/admin.js audit tail [--method <id>] [--since 90m|12h|30d|<ISO date>] [--limit <n>]
+node bin/admin.js audit tail [--method <id>] [--account <userId> | --username <name|->] [--since 90m|12h|30d|<ISO date>] [--limit <n>]
 ```
 
-`setup-code` without option prints the setup state and the pending code's times; `--new` replaces the code and prints it once; `--hash` prints a code and its SHA-256 for `setup.codeHash` (no store access). `roles grant`, `roles list` and `audit tail` come with the release after 2.0.0-rc.91. `--config <file>` layers a host configuration file, as for `bin/master.js`. A username is looked up on the core the tool runs on: give the user id for an account of another core. A code is printed once: keep the output out of shared logs.
+`setup-code` without option prints the setup state and the pending code's times; `--new` replaces the code and prints it once; `--hash` prints a code and its SHA-256 for `setup.codeHash` (no store access). `roles grant`, `roles list` and `audit tail` come with 2.0.0-rc.92, `audit tail --account` and `--username -` with 2.0.0-rc.93. `--config <file>` layers a host configuration file, as for `bin/master.js`. A username is looked up on the core the tool runs on: give the user id for an account of another core. A name given on the command line lands in the shell history: prefer `--account <userId>`, or `--username -`, which reads the name from the standard input. A code is printed once: keep the output out of shared logs.
 
 Each act of the tool (code replaced, setup finished, claim code minted, role granted or revoked, sessions revoked) is recorded in the core's [platform trail](/customer-resources/admin-audit/) and, when `audit.syslog.active`, written as one line to the audit syslog channel: the act, the role and scope, the target account id, the operating-system user and the core id, never a code.
+
+**Run it as the server's user.** From 2.0.0-rc.93 an act whose platform-trail record the tool cannot write (the trail belongs to another operating-system user or is not writable, as with `docker exec` as root) is refused before it is done, with a message naming the fix: `docker exec -u node <container> node bin/admin.js ...` in the image.
 
 ## Configuration
 
@@ -133,6 +137,7 @@ Each act of the tool (code replaced, setup finished, claim code minted, role gra
 | `portal.site` | platform-wide | `null` | the hosted site that is the administration portal (the install wizard writes `admin`) |
 | `portal.url` | platform-wide | `null` | address of a portal hosted outside the platform (instead of `portal.site`) |
 | `portal.cors.allowedOrigins` | platform-wide | `[]` | other origins a portal may call `/system` from |
+| `portal.customCapabilities` | platform-wide | `[]` | from 2.0.0-rc.93: the platform's own capability names (`x-<name>`, 1 to 40 of `a-z 0-9 -`, at most 50) offered in the portal context after the built-in ones, to gate the platform's own portal modules; an invalid list stops the boot |
 
 Boot and `bin/check-config.js` check these keys (`portal.site` must name a configured hosted site and is not set together with `portal.url`). The portal signs in with the app id `pryv-platform-portal`: `auth.trustedApps` must accept it from the portal's origin. The install wizard adds `pryv-platform-portal@<portal origin>` when it writes a `portal.site` entry; with `portal.url`, add it yourself, or the portal's sign-in is refused.
 
