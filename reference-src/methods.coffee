@@ -2443,6 +2443,511 @@ module.exports = exports =
       examples: []
     ]
   ,
+    id: "oauth-apps"
+    title: "OAuth apps (developer API)"
+    description: """
+                 From open-pryv.io 2.0.0-rc.94 (upcoming). An account registers and manages its own OAuth applications: registry clients of origin `developer`, owned by the account (its publisher). How to use them, from the draft to the review: [Publish an app](/guides/publish-an-app/); what operators decide: [Review apps and publishers](/customer-resources/oauth-review/).
+
+                 - **Who may call:** the account's personal token, or the token of one of its [delegates](/guides/account-delegation/), on the account's home core. An app token or a shared token (a group membership included) answers `403 forbidden`. A group account's team members draft with plain events instead (below).
+                 - **When:** every method answers `451 unavailable-method` unless the platform's registration mode in force is `delegated` (`oauth.clientRegistration.mode`, read at each call).
+                 - **Audit:** the acts are recorded in the account's trail, naming their target (`query.clientId`, and for `submit` the `draftEventId`, `draftModified` and `requestReview`), never a registration, a draft's content nor a secret; a delegate's act names the delegate. The three reads are not recorded. In the access [usage counters](##{dataStructure.getDocId("access")}), `submit` and `withdraw` count as writes.
+                 - **Errors:** a malformed parameter answers `400 invalid-parameters` (this id, not `invalid-parameters-format`); an application not of this account `404 unknown-resource`; a row that kept changing under the act `409 concurrent-update` (retry); each method lists its own refusals below.
+                 - **Limits:** `429 too-many-attempts` with `Retry-After`, the error's `data.id` saying which: `too-many-apps` (applications held, `oauth.clientRegistration.limits.appsPerAccount`, default 20), `too-many-creations` (`creationsPerDay`, default 5), `too-many-rotations` (10 secret rotations a day per client), `too-many-requests` (10 publisher requests a day that change the row).
+                 - **An application** (`app`) is answered as its owner sees it: `clientId`, `kind`, the registration fields below, `regions`, `status` (`active`, `suspended` or `review`), `statusLog` (`{ at, from, to, reason, note?, fields? }`, without the reviewers' ids), `testers`, `pending` (a submission waiting: `{ digest, submittedAt, by, eventId, eventModified }`), `hasSecret`, `previousSecretExpiresAt` (while a replaced secret is still accepted), `digest` (its review digest), `reviewStands`, `validation` (the badge the consent screen shows: `{ level, publisher?, validatedAt? }`), `appStreamId` (`:_cmc:apps:pryv-platform-portal:<clientId>`, its stream in the account), `registeredAt`, `updatedAt`. Never a secret hash.
+                 - **The registration** (`create`, and a draft's content): `name` (required), `description`, `logoUri`, `clientUri`, `policyUri`, `tosUri`, `contacts`, `softwareId`, `redirectUris` (1 to 20: an absolute `https` URL, or plain `http` on a loopback host; no fragment, no user information, none listed twice, at most 2048 characters; `javascript:`, `data:`, `file:` and private-use schemes are refused), `scope` (the widest scope set, in the installed OAuth extension's grammar), `allowedAudiences` (at least one, each an entry of the platform's `oauth.clientRegistration.audiences` as written, which [get the publisher](#methods-oauth-apps-oauthPublisher-get) answers), `grantTypes` (`authorization_code`, `refresh_token`; both by default), `applicationType`, `subjectType`, `tokenEndpointAuthMethod` (`none` by default, `client_secret_basic`, or `private_key_jwt` with `jwks` or `jwksUri` and `tokenEndpointAuthSigningAlgs`). Any other field is refused (`400 invalid-registration`): the id, the kind, the owner, the regions (copied from the publisher row at creation), the status, the review, the testers and every exception the operator grants its own clients.
+                 """
+    sections: [
+      id: "oauthApps.list"
+      type: "method"
+      title: "List my OAuth apps"
+      http: "GET /oauth-apps"
+      description: """
+                   The account's applications.
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "apps"
+          type: "array of objects"
+          description: """
+                       The applications (see the section above).
+                       """
+        ]
+      errors: [
+        key: "unavailable-method"
+        http: "451"
+        description: """
+                     The registration mode in force is not `delegated`.
+                     """
+      ]
+      examples: []
+    ,
+      id: "oauthApps.get"
+      type: "method"
+      title: "Get one OAuth app"
+      http: "GET /oauth-apps/{clientId}"
+      description: """
+                   One of the account's applications. The state of a review is here (`statusLog` with the reviewer's note, `pending`, `validation`), not in the decision events of the app's stream.
+                   """
+      params:
+        properties: [
+          key: "clientId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The client id.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "app"
+          type: "object"
+          description: """
+                       The application.
+                       """
+        ]
+      errors: [
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     Not an application of this account.
+                     """
+      ]
+      examples: []
+    ,
+      id: "oauthApps.create"
+      type: "method"
+      title: "Create an OAuth app"
+      http: "POST /oauth-apps"
+      description: """
+                   Registers an application, at once `active`, at the level its publisher gives (Non-Validated, or Publisher Validated once the publisher is validated): it is usable under that level's policy. A `client_secret_basic` application gets a secret, answered **once** in `clientSecret` (only its hash is stored). Its id is the server's (`dev-<random>`).
+                   """
+      params:
+        description: """
+                     The registration (see the section above).
+                     """
+      result:
+        http: "201 Created"
+        properties: [
+          key: "app"
+          type: "object"
+          description: """
+                       The application.
+                       """
+        ,
+          key: "clientSecret"
+          type: "string"
+          optional: true
+          description: """
+                       The secret of a `client_secret_basic` application, answered only here.
+                       """
+        ]
+      errors: [
+        key: "invalid-registration"
+        http: "400"
+        description: """
+                     A field refused (`data` lists the problems), an audience the platform does not offer included.
+                     """
+      ,
+        key: "publisher-suspended"
+        http: "403"
+        description: """
+                     The account's publisher is suspended.
+                     """
+      ,
+        key: "publisher-not-validated"
+        http: "403"
+        description: """
+                     Under `whoMayRegister: validatedPublishers` (the default), until a reviewer validates the account's publisher row: ask with [request a publisher validation](#methods-oauth-apps-oauthPublisher-request).
+                     """
+      ,
+        key: "developer-terms-not-accepted"
+        http: "403"
+        description: """
+                     The platform sets developer terms the account has not accepted in their current version (`data`: their `url` and `version`).
+                     """
+      ,
+        key: "too-many-attempts"
+        http: "429"
+        description: """
+                     `data.id` `too-many-apps` or `too-many-creations`, with `Retry-After`.
+                     """
+      ]
+      examples: []
+    ,
+      id: "oauthApps.submit"
+      type: "method"
+      title: "Submit a draft"
+      http: "POST /oauth-apps/{clientId}/submit"
+      description: """
+                   Submits a draft of the application (an `oauth-app/draft` event of the app's stream, its content a registration) for the live row and for an app review.
+
+                   - **An App Validated application** (its review stands): nothing is applied; the row gets `pending`, for a reviewer (a second submit replaces it). A draft that leaves the review digest unchanged (only fields the review does not cover, such as `contacts`) is applied at once without `pending`.
+                   - **Otherwise** (Non-Validated, Publisher Validated, a withdrawn review): the draft is applied at once, its status unchanged, and `pending` asks for an app review (`requestReview: false` applies only). A `suspended` application or one under `review` is never changed by a submit: it only gets `pending`.
+
+                   An applied change adds a `statusLog` entry (`reason: developer-submit`, the reviewed `fields` changed). Never taken from a draft: the secret, the owner, the origin, the kind, the regions; a draft may not switch to or from `client_secret_basic`. Refused for a suspended publisher and without the current developer terms.
+                   """
+      params:
+        properties: [
+          key: "clientId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The client id.
+                       """
+        ,
+          key: "draftEventId"
+          type: "string"
+          description: """
+                       The draft event, on the app's stream, not trashed.
+                       """
+        ,
+          key: "draftModified"
+          type: "number"
+          description: """
+                       The draft's `modified` time as the submitter read it: a draft changed since is refused, so what is applied is what the owner or delegate saw.
+                       """
+        ,
+          key: "requestReview"
+          type: "boolean"
+          optional: true
+          description: """
+                       `false`: apply without asking for a review (refused for an App Validated application). Default `true`.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "app"
+          type: "object"
+          description: """
+                       The application after the submit.
+                       """
+        ,
+          key: "applied"
+          type: "boolean"
+          description: """
+                       Whether the draft was applied to the live row.
+                       """
+        ,
+          key: "pending"
+          type: "object"
+          nullable: true
+          description: """
+                       The submission waiting for a reviewer, or `null`.
+                       """
+        ]
+      errors: [
+        key: "invalid-draft"
+        http: "400"
+        description: """
+                     Not an `oauth-app/draft` event of the app's stream, or its content refused as a registration.
+                     """
+      ,
+        key: "unknown-draft"
+        http: "404"
+        description: """
+                     No such event, or trashed.
+                     """
+      ,
+        key: "draft-changed"
+        http: "409"
+        description: """
+                     The draft was modified since `draftModified` (`data.modified`, the current value): read it again.
+                     """
+      ,
+        key: "not-applicable"
+        http: "400"
+        description: """
+                     `requestReview: false` for an App Validated application.
+                     """
+      ,
+        key: "publisher-suspended"
+        http: "403"
+        description: """
+                     The account's publisher is suspended.
+                     """
+      ,
+        key: "developer-terms-not-accepted"
+        http: "403"
+        description: """
+                     New developer terms to accept first.
+                     """
+      ]
+      examples: []
+    ,
+      id: "oauthApps.withdraw"
+      type: "method"
+      title: "Withdraw a submission"
+      http: "POST /oauth-apps/{clientId}/withdraw"
+      description: """
+                   Clears the waiting submission (`pending`), nothing else: nothing is rolled back. To remove the application, delete it.
+                   """
+      params:
+        properties: [
+          key: "clientId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The client id.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "app"
+          type: "object"
+          description: """
+                       The application.
+                       """
+        ,
+          key: "withdrawn"
+          type: "boolean"
+          description: """
+                       `false` when no submission was waiting.
+                       """
+        ]
+      examples: []
+    ,
+      id: "oauthApps.delete"
+      type: "method"
+      title: "Delete an OAuth app"
+      http: "DELETE /oauth-apps/{clientId}"
+      description: """
+                   Removes the application and writes its revoke tombstone: every code, refresh token and session of the client is void on every core. Its grants on accounts stay as dead accesses until the operator purges them.
+                   """
+      params:
+        properties: [
+          key: "clientId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The client id.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "deleted"
+          type: "object"
+          description: """
+                       `{ clientId, deleted: true }`.
+                       """
+        ]
+      examples: []
+    ,
+      id: "oauthApps.rotateSecret"
+      type: "method"
+      title: "Replace an app's secret"
+      http: "POST /oauth-apps/{clientId}/rotate-secret"
+      description: """
+                   A new secret for a `client_secret_basic` application, answered **once**. At most 10 a day per client. A rotation keeps the app's review and badge.
+                   """
+      params:
+        properties: [
+          key: "clientId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The client id.
+                       """
+        ,
+          key: "keepPreviousSeconds"
+          type: "number"
+          optional: true
+          description: """
+                       How long the replaced secret stays accepted, 0 to 30 days in seconds. Default 0.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "app"
+          type: "object"
+          description: """
+                       The application.
+                       """
+        ,
+          key: "clientSecret"
+          type: "string"
+          description: """
+                       The new secret, answered only here.
+                       """
+        ]
+      errors: [
+        key: "not-applicable"
+        http: "400"
+        description: """
+                     The application has no client secret (its `tokenEndpointAuthMethod` is not `client_secret_basic`).
+                     """
+      ,
+        key: "too-many-attempts"
+        http: "429"
+        description: """
+                     `data.id` `too-many-rotations`, with `Retry-After`.
+                     """
+      ]
+      examples: []
+    ,
+      id: "oauthApps.setTesters"
+      type: "method"
+      title: "Set an app's testers"
+      http: "PUT /oauth-apps/{clientId}/testers"
+      description: """
+                   Replaces the whole list of testers: the accounts that may consent while the application's level policy is `consent: testers` (the owner always may), on every core. Tester proposals written by team members are never acted on by the server. A username change moves the name in every list ([change username](#methods-account-account-changeUsername) reports a failure as the warning step `oauth-testers`); a deleted account leaves every list.
+                   """
+      params:
+        properties: [
+          key: "clientId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The client id.
+                       """
+        ,
+          key: "testers"
+          type: "array of strings"
+          description: """
+                       At most 50 usernames of the platform (lower-cased; duplicates and the owner's own name dropped).
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "app"
+          type: "object"
+          description: """
+                       The application, with `testers`.
+                       """
+        ]
+      errors: [
+        key: "unknown-testers"
+        http: "400"
+        description: """
+                     Names that are not accounts of the platform (listed in `data`).
+                     """
+      ,
+        key: "publisher-suspended"
+        http: "403"
+        description: """
+                     The account's publisher is suspended.
+                     """
+      ]
+      examples: []
+    ,
+      id: "oauthPublisher.get"
+      type: "method"
+      title: "Get my publisher"
+      http: "GET /oauth-publisher"
+      description: """
+                   The account as a publisher of applications, and the platform's developer policy.
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "publisher"
+          type: "object"
+          description: """
+                       `status` (`none`, `pending`, `validated` or `suspended`), `displayName`, `regions`, `agreement` (`{ version, acceptedAt }`, the developer terms accepted), `decisions` (`{ at, from, to, reason }`, without the reviewers' ids).
+                       """
+        ,
+          key: "terms"
+          type: "object"
+          nullable: true
+          description: """
+                       The developer terms in force, `{ url, version }`, or `null`.
+                       """
+        ,
+          key: "policy"
+          type: "object"
+          description: """
+                       `registration` and `whoMayRegister`.
+                       """
+        ,
+          key: "limits"
+          type: "object"
+          description: """
+                       `appsPerAccount`, `creationsPerDay`.
+                       """
+        ,
+          key: "audiences"
+          type: "array of strings"
+          description: """
+                       The audiences an application may list, exactly as the platform configures them (`oauth.clientRegistration.audiences`), the per-account form `https://{username}.<host>/...` included; `[]` when none or invalid.
+                       """
+        ]
+      errors: [
+        key: "publisher-row-unreadable"
+        http: "409"
+        description: """
+                     The account's publisher row cannot be read: a reviewer must set it again.
+                     """
+      ]
+      examples: []
+    ,
+      id: "oauthPublisher.request"
+      type: "method"
+      title: "Request a publisher validation"
+      http: "POST /oauth-publisher/request"
+      description: """
+                   Asks the platform's reviewers to validate the account as a publisher, and accepts the developer terms. The row becomes `pending` (from absent, `none` or `pending`) or stays `validated`. A request that changes nothing writes nothing; the row keeps the account's last 10 requests. When a terms version is accepted for the first time, the account also gets an `oauth-publisher/agreement` event on its developer space stream (`:_cmc:apps:pryv-platform-portal`). A new version of the terms is accepted again before the next create or submit.
+                   """
+      params:
+        properties: [
+          key: "displayName"
+          type: "string"
+          optional: true
+          description: """
+                       The name asked for (at most 128 characters), while the publisher is not validated; a validated publisher's name is the reviewers'.
+                       """
+        ,
+          key: "termsVersion"
+          type: "string"
+          optional: true
+          description: """
+                       With developer terms set: their current version, which the account accepts.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        description: """
+                     As [get my publisher](#methods-oauth-apps-oauthPublisher-get).
+                     """
+      errors: [
+        key: "publisher-name-locked"
+        http: "400"
+        description: """
+                     A `displayName` for a validated publisher.
+                     """
+      ,
+        key: "developer-terms-version-mismatch"
+        http: "400"
+        description: """
+                     `termsVersion` is not the current version.
+                     """
+      ,
+        key: "publisher-suspended"
+        http: "403"
+        description: """
+                     The account's publisher is suspended.
+                     """
+      ,
+        key: "too-many-attempts"
+        http: "429"
+        description: """
+                     `data.id` `too-many-requests`: more than 10 requests a day that change the row.
+                     """
+      ]
+      examples: []
+    ]
+  ,
 
     id: "getAccessInfo"
     type: "method"
@@ -3566,9 +4071,9 @@ module.exports = exports =
                        """
           properties: [
             key: "step"
-            type: "`access-index`|`hf-series`|`webhooks`"
+            type: "`access-index`|`hf-series`|`webhooks`|`oauth-testers`"
             description: """
-                         `access-index`: the breach-scope index rows of the accesses still name the former username (repaired by the next resync of that index). `hf-series`: high-frequency series kept under a former username could not be moved (they are moved at the next username change, or by the operator). `webhooks`: the webhooks could not be moved to the new username (they run under it again at the next start of the webhooks service).
+                         `access-index`: the breach-scope index rows of the accesses still name the former username (repaired by the next resync of that index). `hf-series`: high-frequency series kept under a former username could not be moved (they are moved at the next username change, or by the operator). `webhooks`: the webhooks could not be moved to the new username (they run under it again at the next start of the webhooks service). `oauth-testers` (from open-pryv.io 2.0.0-rc.94, upcoming): the new name could not replace the former one in the tester lists of OAuth applications ([set an app's testers](#methods-oauth-apps-oauthApps-setTesters)); their owners list it again (the former name stays an alias of the account, so no other account can take it).
                          """
           ,
             key: "message"
