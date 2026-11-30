@@ -39,6 +39,8 @@ const TYPE_TABLE: Record<string, () => Schema> = {
 	array: () => arrayOf({}),
 	'any type': () => ({}),
 	'object or array': () => ({ oneOf: [{ type: 'object' }, arrayOf({})] }),
+	// A text, or a map of texts by language code.
+	'string or language map': () => ({ oneOf: [{ type: 'string' }, { type: 'object', additionalProperties: { type: 'string' } }] }),
 	'`true`': () => ({ type: 'boolean', enum: [true] }),
 	'[identifier](#data-structure-identifier)': () => ref('identifier'),
 	// Non-breaking spaces around the bar, as in the reference source. Both alternatives are

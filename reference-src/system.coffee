@@ -1680,6 +1680,13 @@ module.exports = exports =
                         The id of the app requesting access.
                         """
           ,
+            key: "requesterDisplay"
+            type: "object"
+            optional: true
+            description: """
+                        How the auth page names the app: `{ name, logoUri?, purpose? }`. `name` and `purpose` are a text or a map of texts by language code (1 to 32 languages), `name` 1 to 64 characters, `purpose` 1 to 140, no newline, control, zero-width or bidi-override character; `logoUri` an https URL of at most 2048 characters without user information or fragment. Self-declared and unverified: the auth page shows the name with a fixed "not verified" note and the raw `requestingAppId`, and prefers the platform's app catalog entry when there is one (see the [auth request](/reference/#auth-request)). A malformed value is a `400 invalid-parameters` naming the key, never the value; `null` is the same as not sending it; unknown keys inside are ignored. With `access.requesterDisplay: off` (default `declared`) a well-formed value is accepted and ignored. A `logoUri` whose host (`host` or `host:port`) is not in `access.logoHosts` (default empty) is dropped. The request's size ceiling (`access:maxRequestBytes`) still applies. Not kept on the created access. Requires the open-pryv.io release after 2.0.0-rc.94.
+                        """
+          ,
             key: "requestedPermissions"
             type: "array of permission objects"
             description: """
@@ -1787,6 +1794,13 @@ module.exports = exports =
             description: """
                         Echoed as `true` only when the request carried `actAsManagedOnly: true` and the server understood it. The `NEED_SIGNIN` poll carries it too, for the auth page.
                         """
+          ,
+            key: "requesterDisplay"
+            type: "object"
+            optional: true
+            description: """
+                        Echoed as stored (texts trimmed and normalised, without a `logoUri` dropped for its host) only when the request carried it and the server stored it. Absent from an older core and when `access.requesterDisplay` is `off`. The `NEED_SIGNIN` poll carries the same value for the auth page.
+                        """
           ]
 
       ,
@@ -1868,6 +1882,13 @@ module.exports = exports =
             optional: true
             description: """
                         (When `NEED_SIGNIN`) `true` when the request asked that the access be granted for an account the user manages only. Absent otherwise, and never on `ACCEPTED`.
+                        """
+          ,
+            key: "requesterDisplay"
+            type: "object"
+            optional: true
+            description: """
+                        (When `NEED_SIGNIN`) The request's stored `requesterDisplay` (`name`, `logoUri` when its host is allowed, `purpose`), for the auth page. Absent when the request carried none or the server did not store it, and never on `ACCEPTED` or `REFUSED`. The auth page's acceptance or refusal cannot set or change it.
                         """
           ,
             key: "reasonId"

@@ -577,6 +577,40 @@ module.exports = exports =
                        Your app's identifier.
                        """
         ,
+          key: "requesterDisplay"
+          type: "object"
+          optional: true
+          description: """
+                       How the authentication page names your app to the user: a display name, a logo and a one-line purpose. Without it, an app the platform's app catalog does not know is shown by its raw `requestingAppId`. See [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page).
+
+                       An auth request is not authenticated, so these values are a claim, and the page shows them as one: the declared name always comes with the fixed note "Name and logo provided by the app, not verified. Identifier: `<requestingAppId>`". When the catalog knows your `requestingAppId`, its name and icon are shown and the declared name and logo are ignored. A declared name equal to the catalog name of another app is not shown either: the page falls back to the raw identifier.
+
+                       A malformed value fails the request with `invalid-parameters` (HTTP 400), the message naming the key (`requesterDisplay.name`, ...), never the value: not an object, a missing or empty `name`, a text too long, a newline, a control, zero-width or bidi-override character, a `logoUri` that is not https or carries user information or a fragment. `null` is the same as not sending it, and unknown keys inside the object are ignored. A platform may switch the feature off (`access.requesterDisplay: off`): a well-formed value is then accepted and ignored. A `logoUri` whose host the platform does not list (`access.logoHosts`, empty by default) is dropped and the request still succeeds.
+
+                       The result below echoes `requesterDisplay` as stored (texts trimmed and normalised, without a dropped `logoUri`), which is how you detect support and what was kept; an older core drops the field and echoes nothing. It is not kept on the created access. Requires the open-pryv.io release after 2.0.0-rc.94.
+                       """
+          properties: [
+            key: "name"
+            type: "string or language map"
+            description: """
+                         Your app's display name: a text, or a map of texts by language code (`en`, `fr`, `de-CH`, 1 to 32 languages), each 1 to 64 characters after trimming. The page picks the user's language, then `en`, then the first entry.
+                         """
+          ,
+            key: "logoUri"
+            type: "string"
+            optional: true
+            description: """
+                         An https URL of your logo, at most 2048 characters, without user information or fragment. Shown only when its host (`host` or `host:port`) is listed in the platform's `access.logoHosts`; the user's browser fetches it from there.
+                         """
+          ,
+            key: "purpose"
+            type: "string or language map"
+            optional: true
+            description: """
+                         One line saying what your app will do with the access: a text or a map of texts by language code, each 1 to 140 characters, no newline. The page shows it as plain text (never as a link or markup) in a fixed, attributed frame, "{app} says: “{purpose}”", under the sign-in prompt and in the consent panel.
+                         """
+          ]
+        ,
           key: "requestedPermissions"
           type: "array of permission request objects"
           description: """
@@ -915,6 +949,13 @@ module.exports = exports =
                        Present ONLY when the request carried an `externalId` and this core understood it: `{ namespace, mode }` in the creation answer (never the value); `{ namespace, label, blindedValue, mode }` in the `NEED_SIGNIN` poll, where `label` is the namespace's display label. The poll is the one place the blinded value goes back, for the authentication page to look the id up and link it; it is readable by whoever holds the poll key, like the rest of the request.
                        """
         ,
+          key: "requesterDisplay"
+          type: "object"
+          optional: true
+          description: """
+                       The `requesterDisplay` provided during the auth request, as stored: texts trimmed and normalised, `logoUri` left out when its host is not in the platform's `access.logoHosts`. Present, in the creation answer and in the `NEED_SIGNIN` poll, ONLY when the request carried it and this core stored it (absent from an older core, or when the platform switched the feature off). Never on `ACCEPTED` or `REFUSED`.
+                       """
+        ,
           key: "serviceInfo"
           type: "string"
           optional: true
@@ -933,6 +974,10 @@ module.exports = exports =
 
                  {
                    "requestingAppId": "test-app-id",
+                   "requesterDisplay": {
+                     "name": { "en": "Test App", "fr": "App de test" },
+                     "purpose": "Keeps your journal and your positions in one place."
+                   },
                    "requestedPermissions": [
                      {
                        "streamId": "diary",
@@ -956,6 +1001,10 @@ module.exports = exports =
           poll: 'https://access.pryv.me/access/6CInm4R2TLaoqtl4',
           poll_rate_ms: 1000,
           requestingAppId: 'test-app-id',
+          requesterDisplay: {
+              name: { en: 'Test App', fr: 'App de test' },
+              purpose: 'Keeps your journal and your positions in one place.'
+          },
           requestedPermissions: [
               {
                   streamId: 'diary',

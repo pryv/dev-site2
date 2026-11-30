@@ -107,6 +107,32 @@ The optional `consent` object, sent beside `requestedPermissions`, says how each
 This requires a core that supports the `consent` object. Check the response to your auth request, as described above, rather than assuming availability.
 :::
 
+#### How your app is named on the sign-in page
+
+Informed consent starts with the user knowing who asks. The authentication page names your app in one of three ways, in this order:
+
+1. **From the platform's app catalog.** When the operator lists your `requestingAppId` in the catalog of the account app, the page shows the catalog's name and icon, with no note. This is the only identity the platform vouches for: ask the operator to list your app.
+2. **As your app declares it.** Otherwise, the optional `requesterDisplay` object of the [auth request](/reference/#auth-request) gives a display name, a logo and a one-line purpose. An auth request is not authenticated, so the page shows that name as a claim: right under it, the fixed note "Name and logo provided by the app, not verified. Identifier: `my-app`". A declared name equal to the catalog name of another app is not shown, and the logo appears only when the operator lists its host (`access.logoHosts`, empty by default).
+3. **By its raw identifier**, the `requestingAppId`, when neither applies.
+
+```json
+{
+    "requestingAppId": "my-app",
+    "requesterDisplay": {
+        "name": { "en": "My App", "fr": "Mon app" },
+        "logoUri": "https://cdn.example.com/my-app/logo.png",
+        "purpose": "Tracks your diary and weight to suggest a weekly plan."
+    },
+    "requestedPermissions": [
+        { "streamId": "diary", "defaultName": "Journal", "level": "read" }
+    ]
+}
+```
+
+The `purpose` line, when given, is shown in every case as plain text in a fixed frame, "My App says: “...”", under the sign-in prompt and in the consent panel; it complements your consent message, it does not replace it. The headings, buttons, the sign-in sentence and the permission list stay the platform's.
+
+The response to the auth request echoes `requesterDisplay` as the core stored it, without a logo whose host is not allowed. No echo means an older core, or a platform that switched the feature off (`access.requesterDisplay: off`): your app is then shown by its catalog entry or its identifier, as before. The declared name is not kept on the access the user creates. Requires the open-pryv.io release after 2.0.0-rc.94 and an authentication page that supports it; an older page shows the identifier.
+
 - **4** Once the auth request has been sent, the web page will prompt the user to sign in using his Pryv.io credentials (or to create an account if he doesn't have one).
 
 <p align="center">
