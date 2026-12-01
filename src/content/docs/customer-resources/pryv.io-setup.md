@@ -114,11 +114,13 @@ access:
 - A mobile app may register a custom scheme as `<scheme>://<host>` (e.g. `mobile-app@myapp://callback`); write the host exactly as the app sends it (its case counts).
 - Migration: list each app with the origins it is served from (apps built on `lib-js` return to their own page, so the app's origin is the value), including development origins such as `http://localhost:*`; add a `*@...` entry only once every app id in use is covered.
 
-This is redirect hygiene, not client authentication: whoever creates a request can still read its outcome by polling, whatever the `returnURL`. Apps that need their redirect bound to the client should use the [OAuth2 flow](/customer-resources/auth-oauth2/).
+This is redirect hygiene, not client authentication: whoever creates a request can still read its outcome by polling, whatever the `returnURL`. `access.returnOrigins` restricts where a request may send the user back; it does not prove who created it, and it plays no part in the name the auth page shows (the account app's catalog `origins` do, see below). Apps that need their redirect bound to the client should use the [OAuth2 flow](/customer-resources/auth-oauth2/).
 
 ### Names and logos that apps declare (optional)
 
-An access request may carry a `requesterDisplay` object (name, logo, one-line purpose) that the auth page uses to name an app your account app's catalog does not list (the catalog names apps listed in its `apps` and `partnerApps` lists). The request is not authenticated, so the page always shows that name as unverified, next to the raw app id, and a catalog entry wins over it, purpose line included (see [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page)). Two per-core keys control it:
+The account app's catalog names apps listed in its `apps` and `partnerApps` lists. On the auth page it vouches for an entry only when the entry lists `origins` (exact `https://host[:port]` values, or `https://*.example.com` for any subdomain) and the user arrived from one of them; list only origins the app fully controls. An entry without `origins` is shown by its identifier there (it still names the app on the OAuth2 consent page).
+
+An access request may carry a `requesterDisplay` object (name, logo, one-line purpose) that the auth page uses to name an app the catalog does not vouch for. The request is not authenticated, so the page always shows that name as unverified, next to the raw app id, and a vouched catalog entry wins over it, purpose line included (see [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page)). Two per-core keys control it:
 
 ```yaml
 access:
