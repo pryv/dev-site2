@@ -6,7 +6,7 @@ description: "How a new Pryv.io platform gets its first administrator (setup cod
 
 A Pryv.io platform is administered by **administrators**: accounts of the platform that hold an administrator **role**. This page covers the first boot of a new platform, how an administrator signs in to the administration API, how more administrators get a role, and what the admin key (`auth.adminAccessKey`) still does. Roles, their scopes and each core's local policy are in [Roles, scopes and local policy](/customer-resources/admin-roles/); what administrators do is recorded in the [administration audit trail](/customer-resources/admin-audit/). Every route is in the [Admin API reference](/reference-admin/).
 
-The setup step, administrator sessions, the `owner` role, claim codes and the break-glass key scope come with open-pryv.io 2.0.0-rc.91. The other roles, the grant scopes and role management over HTTP come with 2.0.0-rc.92.
+The setup step, administrator sessions, the `owner` role, claim codes and the break-glass key scope come with open-pryv.io 2.0.0-rc.91. The other roles, the grant scopes and role management over HTTP come with 2.0.0-rc.92. The refusal of delegate tokens and of accounts that have a delegate comes with 2.0.0-rc.95, the erasure of an account from an administrator session with 2.0.0-rc.96.
 
 ## Setup state
 
@@ -58,13 +58,13 @@ An administrator authenticates to the `/system` routes with an **administrator s
 3. Calls carry `Authorization: AdminSession <token>`. On each request the core that serves it reads the account's role row and computes the permissions the account holds **on that core** (see [Roles, scopes and local policy](/customer-resources/admin-roles/)).
 4. `POST /system/admin/session/renew` with `{ "personalToken": "..." }` extends the session; `DELETE /system/admin/session` ends it.
 
-A session opens for any account that holds an active grant, even a grant that gives no permission on this core. The answer lists what the session holds here (`permissions`) and the permissions of its roles it does not hold here, with the reason (`denied`: `scope` or `local-policy`). An app access or a shared access of an administrator opens nothing: only a personal access does. A personal token is accepted on its account's home core only: elsewhere these routes answer an error with the home core's URL (`data.homeCoreUrl`).
+A session opens for any account that holds an active grant, even a grant that gives no permission on this core. The answer lists what the session holds here (`permissions`) and the permissions of its roles it does not hold here, with the reason (`denied`: `scope` or `local-policy`). An app access or a shared access of an administrator opens nothing: only a personal access from a sign-in of the account itself does. From 2.0.0-rc.95 a delegate token of the account ([account delegation](/guides/account-delegation/)) is personal but refused too (404, as a wrong token), on every route that takes a personal token (session, renewal, step-up, claim, first administrator): the delegate acts on the account's data, never as its administrator. A personal token is accepted on its account's home core only: elsewhere these routes answer an error with the home core's URL (`data.homeCoreUrl`).
 
 **Second factor.** With `services.mfa` on and `admin.session.requireMfa: true` (the default), the sign-in behind the personal token must have passed its second factor. The home core records the account's latest second-factor sign-in in its local memory (one entry per account, lost at a restart: the administrator then signs in again). Without it the session is refused (403, `data.mfaRequired: true`).
 
 **Refused requests are limited.** Any account's personal token can ask for a session, so refused requests are counted: 10 per 15 minutes per account, then `429` with `Retry-After` (from 2.0.0-rc.92). From 2.0.0-rc.93 only the refusals of an account that holds no administrator grant are counted: an administrator refused for its second factor or while setup is pending always gets that answer, then its session.
 
-**Step-up.** Granting or revoking roles, minting claim codes and deleting accounts (`roles:grant`, `claimCodes:mint`, `users:delete`), and writing some [platform configuration](/customer-resources/platform-configuration/) keys, need a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers 403 with `data.stepUp: true`. The administrator signs in again and sends that new personal token to `POST /system/admin/session/step-up`, then repeats the call. A core accepts a second factor stamped up to 60 seconds in its future (the clock difference with the home core).
+**Step-up.** Granting or revoking roles, minting claim codes, deleting and erasing accounts (`roles:grant`, `claimCodes:mint`, `users:delete`, and from 2.0.0-rc.96 `users:erase`), and writing some [platform configuration](/customer-resources/platform-configuration/) keys, need a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers 403 with `data.stepUp: true`. The administrator signs in again and sends that new personal token to `POST /system/admin/session/step-up`, then repeats the call. A core accepts a second factor stamped up to 60 seconds in its future (the clock difference with the home core).
 
 **Ending sessions.** Deleting the account's role row, or `node bin/admin.js sessions revoke <userId|username>`, stops every session of the account at its next request, on every core. A session opened before the account's role row was deleted stays refused if the account gets a role again.
 
@@ -73,6 +73,18 @@ A session opens for any account that holds an active grant, even a grant that gi
 **dnsLess and other hosted sites.** In dnsLess every hosted site is served on the API's origin, the portal's too, and the portal keeps the administrator session in that origin's `sessionStorage`: a page of another hosted site can read it. Host there only sites you would trust with an administrator session, or use the DNS topology, where each site has its own origin. `bin/check-config.js` warns when the portal shares its origin this way.
 
 **Refusals.** A refused credential (no credential, an unknown or ended session, a permission not held, the admin key outside its scope) answers `404 unknown-resource`, as an unknown route does.
+
+## No administration while delegated
+
+From open-pryv.io 2.0.0-rc.95. A delegate acts as the account's owner on its data, and can reach a sign-in of it (it can change the account's email, then reset its password). So an account that has a delegate, as the controlled side of a [delegation](/guides/account-delegation/) relationship in any status (a pending request, an active or a stale relationship, until it is detached), is not used for administration:
+
+- with the account's own sign-in, `POST /system/admin/session`, `.../session/renew`, `.../session/step-up`, `POST /system/admin/roles/claim` and `POST /system/setup/first-admin` answer `400 invalid-operation` with `data.id: account-has-delegate`: detach the delegates, or cancel the pending request, first (a wrong or delegate token still gets the uniform 404, so nothing is told to anyone but the account itself);
+- [`PUT /system/admin/roles/{userId}`](/reference-admin/#grant-a-role) for such an account answers the same 400, nothing written;
+- an account holding an active administrator grant cannot ask for a delegate: `POST /{username}/delegations/attach-request` answers `400 invalid-operation` with `data.id: account-holds-admin-role` (revoke its role first).
+
+The relationship is read on the account's own core, which is where these routes run. An administrator session opened before the account had a delegate stays valid until it expires (`admin.session.ttlMinutes`) but is not renewed; `node bin/admin.js sessions revoke` stops it at once. `bin/admin.js roles grant` (the operator's tool, on a core's shell) does not check delegation.
+
+Before 2.0.0-rc.95 (from 2.0.0-rc.91), a delegate token was accepted on these routes: an accepted delegate of an account holding an administrator grant (or able to claim one) could open or renew that account's administrator session, claim a role for it or make it the first administrator. The acts gated by step-up stayed out of its reach.
 
 ## Claim codes
 
@@ -84,9 +96,34 @@ A **claim code** gives a role to the account that redeems it: same format as the
 
 This is also how an upgraded platform, or one finished by automation, gets its first administrator: mint an `owner` code on a core's shell and hand it to that person.
 
-Roles are stored in the platform store under the account id, never a username or an email; no credential is in them. **The last lasting owner grant** (`owner` at scope `platform`, without expiry) cannot be revoked nor replaced by an expiring one: the call answers `400 invalid-operation` with `data.id: last-owner`. `node bin/admin.js roles revoke --force` does it anyway, after which the platform is administered with the admin key and a claim code. Two revocations racing to remove the last two owners both fail.
+Roles are stored in the platform store under the account id, never a username or an email; no credential is in them. From 2.0.0-rc.95 a role is granted to an account of the core that answers only: any other id answers `404 unknown-resource` and nothing is written, so on a multi-core platform send the grant to the account's home core (`GET /system/admin/roles/by-username/{username}` names it when asked elsewhere). `bin/admin.js roles grant` takes the same rule; a stray row written before is still revoked with `DELETE` (or `roles revoke`). **The last lasting owner grant** (`owner` at scope `platform`, without expiry) cannot be revoked nor replaced by an expiring one: the call answers `400 invalid-operation` with `data.id: last-owner`. `node bin/admin.js roles revoke --force` does it anyway, after which the platform is administered with the admin key and a claim code. Two revocations racing to remove the last two owners both fail.
 
 Deleting an account deletes its role row (its sessions stop). The holder of the last lasting owner grant cannot delete that account with its own token (`400 invalid-operation`, `data.id: last-owner`); a deletion with the admin key goes through.
+
+## Erasing an account
+
+From open-pryv.io 2.0.0-rc.96, an administrator session erases an account for good (GDPR Art. 17 handled by the operator) with [`POST /system/admin/users/erase`](/reference-admin/#erase-an-account) `{ username, userId?, dryRun? }`: its data, attachments, series, its own audit trail (unless `audit.onUserDelete: keep`), its platform rows, its relationships with other accounts (delegations, consent grants, apps), then the erasure ledger row. It is the same erasure as `DELETE /users/{username}` with the admin key, resumed by the core when it stops midway. Before, a session reached only the registry-only `DELETE /system/users/{username}?onlyReg=true`, and a full erasure needed the admin key, which `break-glass` takes away.
+
+| | `DELETE /system/users/{username}?onlyReg=true` | `POST /system/admin/users/erase` | `DELETE /users/{username}` (admin key) |
+|---|---|---|---|
+| Permission | `users:delete` (`support`, `owner`) | `users:erase` (`owner` only) | admin key, full scope |
+| Second factor | recent (step-up), checked by the gate | recent (step-up), checked by the method | none |
+| What goes | the account's unique and indexed platform rows only: the account stays hosted and usable | everything, ledger row with trigger `admin` | everything, ledger row with trigger `admin` |
+| Core | the core holding the account | the account's home core only (elsewhere 400 with `data.homeCoreUrl`) | the core holding the account |
+| Deletion guards (last owner, a controlled account left without a way in) | not run | run strict: an objection, a guard that fails or one that cannot decide refuses, also for the admin key; no override | logged, the erasure goes on |
+| An administrator's account (an active role grant) | its platform rows only | only by a subject holding `roles:grant` (a platform owner) or the admin key; its roles are revoked | erased, its roles revoked |
+| `auth.adminAccessKeyScope: break-glass` | key refused | key refused, a session still erases | key refused |
+| `admin.lockdown`, capability `users` not editable | refused | refused (`403 admin-lockdown-capability`), key included | refused |
+| `user-account.delete` without `adminToken` | not read | refused (403, `data.setting: user-account.delete`) | refused |
+
+- **Dry run first.** `dryRun: true` runs every check (second factor, home core, the account exists, an administrator's account, an erasure already in progress, the deletion guards) and erases nothing. Both answer `{ erasure: { userId, username, dryRun, roleGrants } }`: the account's id and canonical name (a former name or an alias resolves to it) and its active role grants. Send the dry run's `userId` with the erasure: when the name resolves to another account by then, the erasure is refused (`400 invalid-operation`, `data.id: account-changed`). A done erasure adds `userDeletion: { username }`.
+- **Lifting a guard's objection** (`400 invalid-operation` with the guard's `data` and `guard`; there is no override on this route): `id: last-owner`, grant `owner` at scope `platform` to another account first; `controlledAccountsWithoutEmail`, set an email on those accounts (or erase them first); `unavailable: true` (a guard failed, or a controlled account's core did not answer: `uncheckedRelationships`), try again later. With the admin key in full scope, `DELETE /users/{username}` still erases despite an objection, logged.
+- **An administrator's account**: `400 invalid-operation` with `data.id: administrator-account` when the caller cannot revoke roles (an owner scoped to a core, or a local owner grant). A platform owner erases it, or revokes its roles first.
+- **Scope.** `users:erase` is not a platform-only write: an `owner` grant scoped to a core, or a local `owner` grant of that core, gives it on that core, for the accounts that hold no role. `admin.localPolicy.requireLocalScope: [users:erase]` keeps it from replicated grants.
+- **Audit.** Each call, done or refused by the route's method, is recorded in the [platform trail](/customer-resources/admin-audit/) (method `system.users.erase`) with the administrator, the account's id and the keyed hash of its name (never the name), `dryRun` and the role grants revoked (`result.rolesRevoked`); a done erasure also in the acting administrator's own trail when that account is on this core. The gate's 404 and the lockdown's 403 come first and are not recorded. The erasure ledger row remains the proof of the erasure.
+- **Two owners erased at the same moment** (each other, or each its own account) may both pass the last-owner check: the platform is then left without a lasting owner. Recover with the admin key and a claim code (`node bin/admin.js claim-code --role owner`).
+
+From the same release, a deletion guard that fails and is checked fail-closed (the auto-deletion sweep, this route) answers `the deletion check "<guard>" could not be done (see the server log)`, without the error text.
 
 ## The admin key: `auth.adminAccessKeyScope`
 

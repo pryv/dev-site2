@@ -2090,6 +2090,8 @@ module.exports = exports =
       description: """
                    Creates a new access. You can only create accesses whose permissions are a subset of those granted to your own access token.
 
+                   A created access holds no capability its creator lacks on a stream: `create-only` writes without reading. From open-pryv.io 2.0.0-rc.96 an app access holding `create-only` on a stream can create a shared access with `create-only` (or `none`) on that stream; asking `read`, `contribute` or `manage` there answers `403 forbidden`. Before, an app access could create no access at all on a stream it held at `create-only`.
+
                    **v2 behaviour change** (Pryv.io ≥ 2.0.0-pre.X): when an `app` access creates a `shared` access scoped under it, the new shared's `expires` (resolved from `expireAfter` if provided) cannot exceed the managing app's `expires`. Violations return `invalid-operation` with `data: { parentExpires, requestedExpires }`. A shared access created by an expiring `app` without `expireAfter` takes the app's `expires`, so it never outlives it. Personal-issued accesses are not subject to this check (personal accesses typically have no `expires`).
                    """
       params:
@@ -5141,6 +5143,8 @@ module.exports = exports =
       http: "POST /delegations/attach-request"
       description: """
                    Called by a controlled account to invite another account to become its delegate. Creates a pending invite the delegate can accept with [accept a delegation](##{_getDocId("delegations", "delegations.acceptAttach")}). Requires a personal access token.
+
+                   From open-pryv.io 2.0.0-rc.95, an account holding an active administrator role cannot ask for a delegate (`400 invalid-operation`, `data.id: account-holds-admin-role`): its role is revoked first. An account that has a delegate is never an administrator (see [First boot and administrators](/customer-resources/administrators/#no-administration-while-delegated)).
                    """
       params:
         properties: [
@@ -5181,7 +5185,13 @@ module.exports = exports =
         key: "delegation-delivery-failed"
         http: "503"
         description: """
-                     The invite could not be delivered to the delegate's core.
+                     The invite could not be delivered to the delegate's core. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
+                     """
+      ,
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     From 2.0.0-rc.95: `data.id: account-holds-admin-role`, the account holds an active administrator role.
                      """
       ]
       examples: [
@@ -5242,7 +5252,7 @@ module.exports = exports =
         key: "delegation-delivery-failed"
         http: "503"
         description: """
-                     The controlled account's core could not be reached to confirm activation.
+                     The controlled account's core could not be reached to confirm activation. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
                      """
       ]
       examples: [
@@ -5482,7 +5492,7 @@ module.exports = exports =
         key: "delegation-creation-failed"
         http: "502"
         description: """
-                     The target core could not create the account.
+                     The target core could not create the account. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log).
                      """
       ]
       examples: [
@@ -5508,6 +5518,8 @@ module.exports = exports =
       http: "POST /delegations/controlled/{username}/token"
       description: """
                    Called by a delegate to obtain a delegate access token for an active controlled account `{username}`. The returned token is a personal-class token over the controlled account, and its `apiEndpoint` points at the controlled account's core so the delegate's client talks to that core directly. Re-issuing while the session is alive returns the same token. Requires a personal access token.
+
+                   The token is the delegate's session on the account, shared by every client of the same delegate: a client must not call `auth/logout` with it (that ends it for the delegate's other clients too) and asks for a token again when a call answers `invalid-access-token`. From open-pryv.io 2.0.0-rc.95 a token asked for after that session ended (a logout, the idle expiry) works, on the same delegate access, and `apiEndpoint` always carries the answered token; two clients asking at once get the same live token. On 2.0.0-rc.93 and rc.94 such a token was refused by every route until the delegate was detached and attached again.
                    """
       params:
         properties: [
@@ -5550,7 +5562,7 @@ module.exports = exports =
         key: "delegation-delivery-failed"
         http: "503"
         description: """
-                     The controlled account's core could not be reached to issue a token.
+                     The controlled account's core could not be reached to issue a token. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
                      """
       ]
       examples: [

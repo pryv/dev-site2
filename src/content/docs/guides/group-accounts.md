@@ -135,7 +135,7 @@ Once the patient has accepted, the member asks the group's core for an access by
 |---|---|
 | `counterparty` | The patient. Required. |
 | `scopeStreamId` | Optional. The scope of the patient's relationship: the stream the event is written on or a stream under it. Without it, the relationship on the event's own stream is taken first, and the newest one under it only when there is none (from open-pryv.io 2.0.0-rc.90). |
-| `permissions` | Optional. Stream permissions only, each on exactly a stream id the group's invite offered the patient outside `:_cmc:` (a stream under an offered one is refused), at a level no higher than the offered one. Never `*`, never a `:_cmc:` stream. Default: the offered streams at `read`. |
+| `permissions` | Optional. Stream permissions only, each on exactly a stream id the group's invite offered the patient outside `:_cmc:` (a stream under an offered one is refused), at a level no higher than the offered one. Never `*`, never a `:_cmc:` stream. Default (from open-pryv.io 2.0.0-rc.96): each offered stream at `read` where the offer reads it, at `create-only` where it offers only that, and the offer's `none` entries skipped. Before, every offered stream was asked at `read`, which a `create-only` or `none` entry made fail with `cmc-member-access-permissions-not-subset`; a grant offering a stream at `create-only` can now be minted. |
 | `expireAfter` | Optional, in seconds. Default 24 hours, at least 60 seconds, at most 7 days (per-core settings), and never beyond the grant's own expiry or the membership's (see below). |
 
 There is no name field: the server names the access.

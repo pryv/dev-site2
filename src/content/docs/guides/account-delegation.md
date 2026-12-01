@@ -138,6 +138,10 @@ await kidConn.api([{ method: 'events.get', params: { limit: 20 } }]);
 
 The delegate token is a **personal-class token**: it can do everything the account owner could do. It is minted freshly each time and follows the same lifetime as a normal login session; calling `getToken` again re-issues it. The control channel that authorizes minting never leaves the delegate's core; only the delegate token and the controlled account's endpoint are returned to the client.
 
+The token is the delegate's session on the account, **shared by every client of the same delegate**: while that session lives, `getToken` answers the same token to each of them. A client must not call `auth/logout` with it (that ends it for the delegate's other clients too); it calls `getToken` again when a call answers `invalid-access-token`. From open-pryv.io 2.0.0-rc.95 the token answered after the session ended (a logout, the idle expiry) works, on the same delegate access, and `apiEndpoint` always carries the answered token; on 2.0.0-rc.93 and rc.94 such a token was refused by every route until the account detached and attached the delegate again.
+
+**A delegate is not an administrator of the account.** From 2.0.0-rc.95 the administration routes refuse a delegate token, and an account that has a delegate (in any status, until it is detached) opens no administrator session and is granted no role; an account holding an administrator role cannot invite a delegate (`400 invalid-operation`, `data.id: account-holds-admin-role`). See [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated).
+
 When a delegate token calls [`access-info`](/reference/#access-info), the result carries an additive `delegation` field so the client knows it is operating a delegated account (see [Recognising a delegated token](#recognising-a-delegated-token)).
 
 The delegate token is meant for the delegate's own, trusted apps (such as the platform's account app). A third-party app never receives it: to let such an app work on a controlled account, the delegate grants it an ordinary app access on that account, as described next.
@@ -436,7 +440,10 @@ Requests attachment of a delegate. Creates a pending `invite` relationship and d
 | 400 | `delegation-self-not-allowed` | An account cannot delegate to itself. |
 | 409 | `delegation-already-exists` | A pending or active relationship to this delegate already exists. |
 | 503 | `delegation-delivery-failed` | The delegate's core could not be reached; the request leaves no trace. |
+| 400 | `invalid-operation` | From 2.0.0-rc.95, `data.id: account-holds-admin-role`: the account holds an active administrator role (revoke it first). |
 | 403 | `forbidden` | A non-personal (app or shared) token was used; a personal token is required. |
+
+From open-pryv.io 2.0.0-rc.96 the `delegation-delivery-failed` (503) and `delegation-creation-failed` (502) answers of every delegation method carry no `data.cause` (the internal error message): the detail is in the core's log. A 503 for a peer that answered with an error status still carries `data.peerStatus`.
 
 ### Accept a delegate invite
 

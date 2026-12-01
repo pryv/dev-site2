@@ -485,7 +485,7 @@ module.exports = exports =
           httpOnly: true
           server: "core"
           description: """
-                      Removes the link between an id and the account that holds it, so the right account can claim it (from open-pryv.io 2.0.0-rc.60). Send it to the core that holds the id; another core answers `307` with that core in `server` (and the `Location` header): send the call again there. The answer never names the account.
+                      Removes the link between an id and the account that holds it, so the right account can claim it (from open-pryv.io 2.0.0-rc.60). Send it to the core that holds the id; another core answers `307` with that core in `server` (and the `Location` header) to the admin key: send the call again there. From open-pryv.io 2.0.0-rc.96 an administrator session gets `400 invalid-operation` with `data.homeCoreUrl` (the core to ask) instead: a browser following a `307` to another origin drops the session's `Authorization` header. The answer never names the account.
 
                       The account that held the id gets an `account.externalIds.adminRelease` entry in its own audit trail (the namespace and the reason, never the value) and, when the platform sends mail, the `external-id-released` mail with the namespace label and the reason (setting `services.email.sendExternalIdReleased`, `services.email.enabled.externalIdReleased` up to 2.0.0-rc.90; template `services.email.externalIdReleasedTemplate`). The holder reads the reason as written: keep it factual and free of anyone else's data. A failed mail does not undo the release. The call itself is audited without a user. See the guide, [Releasing an id claimed by the wrong account](/customer-resources/external-ids/#releasing-an-id-claimed-by-the-wrong-account).
                       """
@@ -531,10 +531,16 @@ module.exports = exports =
                         A parameter is missing or malformed, or the namespace does not exist (the value is never echoed).
                         """
           ,
+            key: "invalid-operation"
+            http: "400"
+            description: """
+                        From 2.0.0-rc.96, to an administrator session: another core holds the id (`data.homeCoreUrl`).
+                        """
+          ,
             key: "unknown-resource"
             http: "404"
             description: """
-                        No account holds this id. Also when this core's index names it for an account that no longer exists here: the reconcile (`bin/reconcile-user-cores.js --ext-ids`) cleans such a row.
+                        No account holds this id (from 2.0.0-rc.96 with `data.id: 'unknown-external-id'`; the message is unchanged). Also when this core's index names it for an account that no longer exists here: the reconcile (`bin/reconcile-user-cores.js --ext-ids`) cleans such a row.
                         """
           ]
           examples: [
@@ -563,7 +569,7 @@ module.exports = exports =
           httpOnly: true
           server: "core"
           description: """
-                      For a holder who cannot sign in in time (in hospital, travelling) and whose account is about to be deleted or transferred. By default the schedule **restarts**: its clock starts again from now, as a sign-in would, with its full period, reminders and minimum notice; the policy that applies (your preset or the holder's own period) does not change. A holder's own **date** has no clock to restart and is refused unless `removeSetting` is set. Send it to the core that hosts the account; another core answers `307` with that core in `server` (and the `Location` header).
+                      For a holder who cannot sign in in time (in hospital, travelling) and whose account is about to be deleted or transferred. By default the schedule **restarts**: its clock starts again from now, as a sign-in would, with its full period, reminders and minimum notice; the policy that applies (your preset or the holder's own period) does not change. A holder's own **date** has no clock to restart and is refused unless `removeSetting` is set. Send it to the core that hosts the account; another core answers `307` with that core in `server` (and the `Location` header) to the admin key, and from open-pryv.io 2.0.0-rc.96 `400 invalid-operation` with `data.homeCoreUrl` to an administrator session.
 
                       `removeSetting: true` removes the holder's own schedule (date or period), after which your platform's policy applies again from now. That schedule is the holder's own erasure request: use it only on their verified request. A "never" setting is never removed.
 
@@ -641,7 +647,7 @@ module.exports = exports =
             key: "invalid-operation"
             http: "400"
             description: """
-                        `data.reason`: `date-schedule` (a holder's own date without `removeSetting`) or `erasure-in-progress`.
+                        `data.reason`: `date-schedule` (a holder's own date without `removeSetting`) or `erasure-in-progress`. From 2.0.0-rc.96, to an administrator session: another core hosts the account (`data.homeCoreUrl`).
                         """
           ,
             key: "unknown-resource"
@@ -1599,7 +1605,7 @@ module.exports = exports =
           key: "unknown-resource"
           http: "404"
           description: """
-                      The namespace is unknown, or no account holds the id.
+                      The namespace is unknown, or no account holds the id (from open-pryv.io 2.0.0-rc.96 with `data.id: 'unknown-external-id'`, the same for both).
                       """
         ,
           key: "too-many-attempts"

@@ -24,6 +24,7 @@ The [platform portal](/customer-resources/portal/) is a static build. A core exp
 hostedSites:
   admin:
     proxy: https://pryv.github.io/app-web-platform-portal/<version>/
+    forwardQuery: false
     headers:
       content-security-policy: "default-src 'self'; connect-src 'self' https://*.<domain>; object-src 'none'; base-uri 'self'; form-action 'self'"
 portal:
@@ -34,6 +35,7 @@ auth:
 
 - **`portal.site`** names the hosted site that is the portal; the core derives its address from the topology. **`portal.url`** (from 2.0.0-rc.92) is the address of a portal hosted outside the platform instead; never both. Either one makes the core publish `portal: { contract, url }` in its service information and accept the portal's origin on `/system` (the [origin rule](/customer-resources/administrators/#administrator-sessions)); `portal.cors.allowedOrigins` adds other origins.
 - **`auth.trustedApps`** must accept `pryv-platform-portal` from the portal's origin (`https://admin.<domain>` with DNS, the `<publicUrl>` origin in dnsLess), or the portal's sign-in is refused. The wizard adds it with the `portal.site` entry; **with `portal.url`, add it yourself**.
+- **`forwardQuery`** (from open-pryv.io 2.0.0-rc.96, on a `proxy:` site, default `true`): `false` sends the upstream the path alone, so the page's query (a portal section, list filters, a searched name) stays out of the upstream's logs (GitHub Pages here). The install wizard of 2.0.0-rc.96 writes `forwardQuery: false` for the portal proxied from GitHub Pages; **an existing install adds the line to its portal's `hostedSites` entry by hand**, on every core, once they run 2.0.0-rc.96 or later (leave it out on an earlier core). Request headers sent upstream are still the allow-list (no `Referer`, no cookie, no `Authorization`).
 - The site name becomes a **reserved username** on every core: on an existing platform, check that no account holds it before adding the entry (the core refuses to boot otherwise).
 
 **Content Security Policy.** The build runs under exactly this policy, which the core adds on the hosted site (dnsLess: `connect-src 'self'` only):
@@ -89,7 +91,7 @@ A `static:` site behaves like GitHub Pages (a folder without its trailing slash 
 The wizard writes the portal entry on new installs only. On an existing platform:
 
 1. Make sure no account holds the site name (default `admin`).
-2. Add the `hostedSites` entry (proxy or static, with the policy above), `portal.site` and the `auth.trustedApps` entry to **every core's** configuration, the same everywhere.
+2. Add the `hostedSites` entry (proxy with `forwardQuery: false`, or static, with the policy above), `portal.site` and the `auth.trustedApps` entry to **every core's** configuration, the same everywhere.
 3. Restart. An upgraded platform is recorded as set up: its first administrator comes from a claim code (`node bin/admin.js claim-code --role owner` on a core, see [First boot and administrators](/customer-resources/administrators/#claim-codes)). Once administrators are in place and no script needs it, consider `auth.adminAccessKeyScope: break-glass`.
 
 A hosted site with `proxy:` answers **502** to an upstream redirect that leaves its base (from 2.0.0-rc.92): point `proxy:` at the final address.

@@ -6,13 +6,13 @@ description: "How Pryv.io operators review OAuth apps and decide about app publi
 
 An app's badge on the consent screen says who vouches for it ([validation levels](/customer-resources/oauth-app-review/#validation-levels-and-badges)). Reviewers give and withdraw that trust: they review apps, and decide whether an account is a validated **publisher**. This page is for operators and reviewers; developers publish with the [developer API](/guides/publish-an-app/). Every route is in the [Admin API reference](/reference-admin/#oauth-app-review).
 
-**Versions.** The review of clients and the publisher decisions over HTTP come with open-pryv.io 2.0.0-rc.92. The review of developers' submissions, the decision notices and mail, `ifUpdatedAt` on publisher decisions and the audiences offered to developers come with 2.0.0-rc.94, with the developer API.
+**Versions.** The review of clients and the publisher decisions over HTTP come with open-pryv.io 2.0.0-rc.92. The review of developers' submissions, the decision notices and mail, `ifUpdatedAt` on publisher decisions and the audiences offered to developers come with 2.0.0-rc.94, with the developer API. The separation of duties, the client list filters `level`, `region` and `owner` with `total`, and `metadataUrl` come with 2.0.0-rc.96.
 
 ## Who reviews
 
 | Route | Permission |
 |---|---|
-| [`GET /system/admin/oauth/clients`](/reference-admin/#list-oauth-clients) `?queue=&pending=&origin=&status=&limit=&skip=` | `oauthClients:read` |
+| [`GET /system/admin/oauth/clients`](/reference-admin/#list-oauth-clients) `?queue=&pending=&origin=&status=&level=&region=&owner=&limit=&skip=` | `oauthClients:read` |
 | [`GET /system/admin/oauth/clients/{clientId}`](/reference-admin/#get-an-oauth-client) | `oauthClients:read` |
 | [`POST .../clients/{clientId}/approve`](/reference-admin/#approve-an-oauth-client) `{ digest, reason? }` | `oauthClients:review` |
 | [`POST .../clients/{clientId}/unvalidate`](/reference-admin/#withdraw-an-app-review) `{ reason }` | `oauthClients:review` |
@@ -25,13 +25,17 @@ An app's badge on the consent screen says who vouches for it ([validation levels
 | [`GET /system/admin/oauth/publishers/{userId}`](/reference-admin/#get-a-publisher) | `publishers:read` |
 | [`PUT /system/admin/oauth/publishers/{userId}`](/reference-admin/#decide-about-a-publisher) `{ status, displayName?, regions?, reason, ifUpdatedAt? }` | `publishers:review` |
 
-They take an administrator session or the admin key in scope `full` (refused under `break-glass`); none asks for a second factor (each act is reversible and recorded). The `app-reviewer` role holds every permission above, `owner` too; `operator`, `auditor` and `viewer` hold the two reads. Creating or editing an operator's clients stays with `bin/oauth-client.js`.
+They take an administrator session or the admin key in scope `full` (refused under `break-glass`); none asks for a second factor (each act is reversible and recorded). From 2.0.0-rc.96, for an administrator session, every act but `suspend` (publisher decisions included) is served by the owner's home core only (see [Separation of duties](#separation-of-duties)); with the admin key, only the two submission routes marked so above are. The `app-reviewer` role holds every permission above, `owner` too; `operator`, `auditor` and `viewer` hold the two reads. Creating or editing an operator's clients stays with `bin/oauth-client.js`.
 
 **Region rule.** OAuth clients and publishers are platform-wide, so these permissions come only from grants at scope `platform` or `region:<r>` (a zone, hosting or core scope gives none, nor do a core's local grants). Each route keeps to the rows the caller's grants cover: `platform` covers every row; `region:<r>` covers a row whose `regions` are all `r`; a row without `regions` needs `platform`. This holds for the lists and the reads too. A row out of reach answers 404, as a missing one. A developer's app takes its publisher's regions at creation.
 
 ## The review queue
 
 `GET /system/admin/oauth/clients?queue=true` is computed at each read: developer clients whose review does not stand, clients under review, and, from 2.0.0-rc.94, developer clients waiting with a submission (`pending=true` keeps only those; each line then carries `pending: { digest, submittedAt, by }`, `by` being the account id or `delegate:<relationship id>`, never a username).
+
+**Filters and total** (from 2.0.0-rc.96). The client list also takes `level` (`nonValidated`, `publisherValidated` or `appValidated`, the level the client has now), `region` (a region key: the clients whose `regions` list it; `-`: the clients listing none, served in every region) and `owner` (an account id: the developer clients it owns). They combine with `queue`, `pending`, `origin`, `status`, `limit` and `skip`; a malformed value answers `400`. The answer carries the lines in `clients` and, in `total`, the number of clients every filter keeps at the time of the call, before `skip` and `limit` (a client added or removed between two calls shifts the pages). Filters and `total` apply after the region rule: a reviewer scoped to a region neither sees nor counts a client out of its reach.
+
+**Metadata-document clients** are addressed by their row key: their line carries `clientId: "url~<40 hex>"`, the key every `{clientId}` route takes, and (from 2.0.0-rc.96) `metadataUrl`, the client's id on the wire (a URL, which a path segment cannot carry: it answers 404 there). Their level follows the metadata-document mode, so they have no app review to approve or withdraw; `suspend` and `resume` apply as to any client.
 
 ## Reviewing a client
 
@@ -41,13 +45,29 @@ They take an administrator session or the admin key in scope `full` (refused und
 
 **Publisher suspended, app still reviewed.** Suspending a publisher does not un-validate its reviewed apps: an app whose review stands keeps its badge and full policy. Suspend each such app to stop it.
 
+## Separation of duties
+
+From open-pryv.io 2.0.0-rc.96, an administrator does not decide about its own account's applications. An administrator session whose account owns the client (a developer's client) or is the publisher, or is an **active delegate** of that account (a delegate's token is a personal token of the account), is refused `approve`, `unvalidate`, `resume`, `submission/approve`, `submission/reject` and every publisher decision: `403 review-conflict-of-interest`, `data: { clientId | publisherUserId, reason }`, with `reason`:
+
+- `own-account`: the session's account owns the client or is the publisher;
+- `delegate-of-owner`: it is an active delegate of that account;
+- `delegation-unverified`: the owner's core cannot tell the administrator apart from a delegate (a delegation record without the delegate's account id, written when the delegate's core did not report it, while neither that username nor the administrator's account is on the owner's core), the owner has more delegation records than one read returns (1000), or a developer's client names no owner.
+
+Nothing is written; the refusal is recorded in the platform trail like other refused acts (who tried, the error id, and the target with `conflict`: the reason, `elsewhere` for a 421 or `unavailable` for a 503). `suspend` stays open to such an administrator: it only stops a client (for instance on a leaked key), and lifting the suspension (`resume`) is left to another reviewer. The admin key holds no account and is not concerned; a client without owner (an operator's or a metadata-document client) is never concerned. The check comes after the region rule (out of reach: 404). A relationship that is invited, stale or detached does not count (an invitation becomes active only by the delegate's own accept).
+
+**Served by the owner's home core.** The delegation records live in the owner's account, so for an administrator session these acts are served by the owner's home core only, as `submission` is. Any other core, the administrator's own included, answers `421 not-home-core` with `data.check: 'review-conflict'`: send the request to the owner's home core (the platform portal 0.4.0 does it). A lookup that fails answers `503 review-conflict-unavailable` (`data.check: 'review-conflict'`, nothing done, retry): it is never read as "no relationship". The admin key and `suspend` stay valid on every core. **Before 2.0.0-rc.96 these acts were served on every core: a review tool must send them to the owner's home core** (an earlier portal than 0.4.0 does not).
+
+Consequences: an owner whose home core refuses replicated grants (a strict [local policy](/customer-resources/admin-roles/#local-policy)) is reviewed only by an administrator holding a local grant there, or with the admin key; a client or publisher row whose account exists on no core (a deleted account) answers 421 on every core to a session, and is decided with the admin key or `bin/oauth-client.js`.
+
+**What it does not cover.** The rule compares accounts and direct active delegations, nothing more. It does not see a team member of a group publisher who drafted what is reviewed, a delegate of a delegate of the owner, one person holding two accounts, a relationship ended just before the act or begun just after it, nor the admin key and shell access, which are the operator's. Who receives the `app-reviewer` role remains an organisational decision.
+
 ## Developers' submissions
 
 From 2.0.0-rc.94. A developer asks for an app review by [submitting a draft](/guides/publish-an-app/#4-submit-a-draft): the client row then holds `pending: { digest, submittedAt, by, eventId, eventModified }`, and the content is the draft event in the developer's account. So:
 
 1. **Read it on the owner's home core.** [`GET .../submission`](/reference-admin/#get-a-submission) reads the draft again and compares it with the live client: the reviewed fields it changes (`fields`, `diff` with `from` and `to`), whether the live row already holds it (`applied`), the row approving it would write (`candidate`). Another core answers `421 not-home-core` without naming the right one: ask the cores you reach (the portal does, and each core that is not the home core records that try as a refused read in its trail). The read is recorded in the platform trail (`target: { clientId, draftEventId }`, no content), since it reads an account.
 2. **Approve only the version submitted.** [`submission/approve`](/reference-admin/#approve-a-submission) takes `pending.digest`. It is possible only while the draft still gives that digest (`matches`), is the event version submitted (`changedSinceSubmit: false`) and lists only audiences the platform still offers (`audiencesOutsideBound` empty). Otherwise: `409 stale-resource` (a newer submission replaced it), `409 submission-changed`, `409 submission-gone` (the draft was deleted or moved), `409 no-submission` (withdrawn or decided meanwhile), `400 invalid-submission` (refused by the registration rules, or an audience no longer offered). The developer then submits again. An approval applies the draft (never its secret, owner, origin, kind nor regions), records the app review on it and clears `pending`.
-3. **Or reject it.** [`submission/reject`](/reference-admin/#reject-a-submission) takes `pending.digest` and a reason, on any core. It clears the request only: the live version keeps serving. When the submission's content was applied at submit (an app without a standing review), it stays live: the answer says `applied: true`; suspend the app to stop it.
+3. **Or reject it.** [`submission/reject`](/reference-admin/#reject-a-submission) takes `pending.digest` and a reason, on any core with the admin key (from 2.0.0-rc.96, an administrator session on the owner's home core, where the [separation of duties](#separation-of-duties) is checked). It clears the request only: the live version keeps serving. When the submission's content was applied at submit (an app without a standing review), it stays live: the answer says `applied: true`; suspend the app to stop it.
 
 `approve` on the client itself also clears a submission whose content it approves. From a core's shell, `bin/oauth-client.js show` prints a waiting submission and `reject-submission <clientId> --digest <d> --reason <text>` rejects it; there is no approval of a submission from the shell (the tool does not read account data).
 

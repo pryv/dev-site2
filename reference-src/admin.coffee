@@ -19,6 +19,14 @@ sinceSetup = "From open-pryv.io 2.0.0-rc.91."
 since92 = "From open-pryv.io 2.0.0-rc.92."
 since93 = "From open-pryv.io 2.0.0-rc.93."
 since94 = "From open-pryv.io 2.0.0-rc.94."
+since96 = "From open-pryv.io 2.0.0-rc.96."
+
+# The personal-token routes (session, renewal, step-up, claim, first administrator) since 2.0.0-rc.95.
+delegateRefused = "From 2.0.0-rc.95 a delegate token of the account (account delegation) is refused (404), as a wrong token is: the token must come from a sign-in of the account itself. An account that has a delegate is refused with its own sign-in too (`400 invalid-operation`, `data.id: account-has-delegate`): see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated)."
+accountHasDelegate = "From 2.0.0-rc.95: `data.id: account-has-delegate`, the account has a delegate (a pending request, an active or a stale relationship): detach the delegates, or cancel the request, first."
+
+# The review acts that check the separation of duties (2.0.0-rc.96).
+reviewConflict = "From 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties)."
 notifiedText = "From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices))."
 
 homeCore = "A personal token is accepted on its account's home core only: elsewhere the call answers `400 invalid-operation` with `data.homeCoreUrl`, the URL of the core to send it to."
@@ -48,7 +56,7 @@ module.exports = exports =
                  - **An administrator session** (from open-pryv.io 2.0.0-rc.91): `Authorization: AdminSession <token>`, opened with [Open an administrator session](#open-an-administrator-session) once setup is finished. On each request the core reads the account's role row and computes the permissions the account holds **on this core** (its grants whose scope covers this core, under this core's local policy: see [Roles, scopes and local policy](/customer-resources/admin-roles/)); the route's permission must be among them.
                  - **A setup session**, `Authorization: SetupSession <token>`, while setup is pending, on the routes that say so. It holds every permission.
 
-                 Some routes take their own credential: a personal token of the account (the session, claim and first-administrator routes), a one-time join token (`POST /system/admin/cores/ack`), or none (`GET /system/setup/status`, `GET /system/portal/settings`).
+                 Some routes take their own credential: a personal token of the account from a sign-in of the account itself (the session, claim and first-administrator routes; from 2.0.0-rc.95 a delegate token is refused there, and an account that has a delegate opens no session: see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated)), a one-time join token (`POST /system/admin/cores/ack`), or none (`GET /system/setup/status`, `GET /system/portal/settings`).
 
                  ```bash
                  curl -i -H 'Authorization: <adminAccessKey>' \\
@@ -67,7 +75,7 @@ module.exports = exports =
       id: "step-up"
       title: "Step-up"
       description: """
-                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
+                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
                    """
     ]
   ,
@@ -156,7 +164,7 @@ module.exports = exports =
       title: "Make the first administrator"
       http: "POST /system/setup/first-admin"
       description: """
-                   Gives role `owner` at scope `platform` to an account of this core, proved by its personal token. When administrators need a second factor, the sign-in behind the token must have passed it.
+                   Gives role `owner` at scope `platform` to an account of this core, proved by its personal token. When administrators need a second factor, the sign-in behind the token must have passed it. #{delegateRefused}
 
                    **Credential:** a setup session only.
                    """
@@ -187,13 +195,19 @@ module.exports = exports =
         key: "unknown-resource"
         http: "404"
         description: """
-                     The username and token do not prove a personal access of an account of this core.
+                     The username and token do not prove a personal access of an account of this core (from 2.0.0-rc.95, also a delegate token).
                      """
       ,
         key: "forbidden"
         http: "403"
         description: """
                      The sign-in did not pass the second factor (`data.mfaRequired: true`).
+                     """
+      ,
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     #{accountHasDelegate}
                      """
       ]
     ,
@@ -263,7 +277,7 @@ module.exports = exports =
       description: """
                    Opens a session for an account that holds an active grant (any role, any scope, even one that gives nothing on this core). With `services.mfa` on and `admin.session.requireMfa: true` (the default), the sign-in behind the token must have passed its second factor.
 
-                   **Credential:** the account's personal token in the `Authorization` header (raw or `Bearer`). An app or shared access opens nothing. #{homeCore}
+                   **Credential:** the account's personal token in the `Authorization` header (raw or `Bearer`). An app or shared access opens nothing. #{delegateRefused} #{homeCore}
                    """
       params:
         properties: [
@@ -286,7 +300,7 @@ module.exports = exports =
         key: "unknown-resource"
         http: "404"
         description: """
-                     The token is not a personal token of the account, or the account holds no active grant.
+                     The token is not a personal token of the account (from 2.0.0-rc.95, also a delegate token), or the account holds no active grant.
                      """
       ,
         key: "forbidden"
@@ -298,7 +312,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     Setup is not finished, or the account's home core is another one (`data.homeCoreUrl`).
+                     Setup is not finished, or the account's home core is another one (`data.homeCoreUrl`). #{accountHasDelegate}
                      """
       ,
         key: "too-many-requests"
@@ -342,7 +356,7 @@ module.exports = exports =
       title: "Renew the administrator session"
       http: "POST /system/admin/session/renew"
       description: """
-                   Extends the session by `admin.session.ttlMinutes`, proved by a personal token of the session's own account. Sent to the session's home core.
+                   Extends the session by `admin.session.ttlMinutes`, proved by a personal token of the session's own account. Sent to the session's home core. #{delegateRefused} A session opened before the account had a delegate stays valid until it expires, but is not renewed.
 
                    **Credential:** an administrator session, and the personal token in the body.
                    """
@@ -367,7 +381,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     Not the session's home core (`data.homeCoreUrl`).
+                     Not the session's home core (`data.homeCoreUrl`). #{accountHasDelegate}
                      """
       ]
     ,
@@ -376,7 +390,7 @@ module.exports = exports =
       title: "Confirm a second factor"
       http: "POST /system/admin/session/step-up"
       description: """
-                   Records a recent second factor on the session, for the acts that need [step-up](#step-up): sign in again (with the second factor), then send that new personal token. Sent to the session's home core. A core accepts a second factor stamped up to 60 seconds in its future.
+                   Records a recent second factor on the session, for the acts that need [step-up](#step-up): sign in again (with the second factor), then send that new personal token. Sent to the session's home core. A core accepts a second factor stamped up to 60 seconds in its future. #{delegateRefused}
 
                    **Credential:** an administrator session, and the personal token in the body.
                    """
@@ -407,7 +421,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     Not the session's home core (`data.homeCoreUrl`).
+                     Not the session's home core (`data.homeCoreUrl`). #{accountHasDelegate}
                      """
       ]
     ]
@@ -474,7 +488,7 @@ module.exports = exports =
       description: """
                    Redeems a claim code for the signed-in account: the code is consumed (of two concurrent claims exactly one wins) and its grant written, `via: claim-code`. The same second-factor rule as for [opening a session](#open-an-administrator-session) applies. 10 tries per 15 minutes per account.
 
-                   **Credential:** the account's personal token in the `Authorization` header. #{homeCore}
+                   **Credential:** the account's personal token in the `Authorization` header. #{delegateRefused} #{homeCore}
                    """
       params:
         properties: [
@@ -516,6 +530,12 @@ module.exports = exports =
         http: "429"
         description: """
                      More than 10 tries in 15 minutes for this account.
+                     """
+      ,
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     The account's home core is another one (`data.homeCoreUrl`). #{accountHasDelegate}
                      """
       ]
     ,
@@ -623,6 +643,8 @@ module.exports = exports =
       description: """
                    #{since92} Grants a role at a scope to an account, or replaces the account's grant of that role and scope (to change its expiry, for example). Recorded as `via: grant` (`admin-key` with the key). Replacing the last lasting owner grant (`owner` at `platform`, no expiry) with an expiring one is refused.
 
+                   From 2.0.0-rc.95 the account must be an account of the core that answers: any other id (`undefined` included) answers `404 unknown-resource` and nothing is written. An account id is known on its home core only, so on a multi-core platform send the grant to the account's home core ([Get an account's roles by username](#get-an-accounts-roles-by-username) names it when asked elsewhere). An account that has a delegate is granted no role. Before, a grant was written for any well-formed id, and listed as a grant of no account (`username: null`): such a row is still revoked with [Revoke roles](#revoke-roles).
+
                    #{credential("roles:grant", false)} #{stepUp}
                    """
       params:
@@ -673,7 +695,13 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     `data.id: last-owner`: the change would leave the platform without a lasting owner grant.
+                     `data.id: last-owner`: the change would leave the platform without a lasting owner grant. #{accountHasDelegate}
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     From 2.0.0-rc.95: the id is no account of this core; nothing is written.
                      """
       ]
     ,
@@ -749,7 +777,9 @@ module.exports = exports =
       title: "Read the platform trail"
       http: "GET /system/admin/audit"
       description: """
-                   The records of this core's platform trail, most recent first. Each core answers for its own trail: read every core. Not itself audited. Answered with `Cache-Control: no-store`.
+                   The records of this core's platform trail, most recent first. Each core answers for its own trail: read every core. Answered with `Cache-Control: no-store`.
+
+                   From 2.0.0-rc.96 the reads are recorded in the trail itself, as `system.audit.read`: the first read of an administrator session (or of the admin key, or the setup session) with a given filter set (`methodId`, `subject`, `target`, `targetUsername`) in an hour on that core; paging and refreshing add nothing. The record holds who read, the filters and the time range, never the results; an account named by a filter is recorded by its id when it is an account of this core (also as the record's `target`), any other `target` by its keyed hash (`targetHash`), a `targetUsername` by its keyed hash (`usernameHash`, `hashKeyId`). A refused read is not recorded. Before, the reads were not audited.
 
                    With a `subject` or `target` filter, at most 20 000 records are read to answer a page; when that stops the read before the page is full, the answer carries `scanLimitReached: true` and `scannedToTime`: continue with `toTime` set to that value and `skip: 0`, dropping by `id` the records already read (`toTime` is inclusive).
 
@@ -1145,6 +1175,8 @@ module.exports = exports =
                  #{since92} The review acts of `bin/oauth-client.js` and the decisions about app publishers, over HTTP. None asks for a second factor; none is break-glass. These permissions come only from grants at scope `platform` or `region:<r>`, and each route keeps to the rows the caller's grants cover by region: a row out of reach answers 404, as a missing one. See [OAuth control levels and app review](/customer-resources/oauth-app-review/#review-over-http). Answers carry `Cache-Control: no-store`, never a secret hash, and mask a capability URL's token. The acts are recorded in the platform trail, in the acting administrator's trail and in the client owner's or publisher's trail; the reads are not audited (except a submission read, from 2.0.0-rc.94).
 
                  From 2.0.0-rc.94, with the [developer API](/guides/publish-an-app/): the review of developers' submissions (on the owner's home core) and decision notices to developers. See [Review apps and publishers](/customer-resources/oauth-review/).
+
+                 From 2.0.0-rc.96, **separation of duties**: an administrator session does not decide about its own account's applications. `approve`, `unvalidate`, `resume`, `submission/approve`, `submission/reject` and the publisher decisions are refused to a session whose account owns the client or is the publisher, or is an active delegate of that account: `403 review-conflict-of-interest`, `data: { clientId | publisherUserId, reason }`, `reason` one of `own-account`, `delegate-of-owner`, `delegation-unverified`. Nothing is written; the refusal is recorded in the platform trail (its target naming the reason, `conflict`). For a session these acts are served by **the owner's home core only** (the delegation records live in the owner's account): any other core answers `421 not-home-core` with `data.check: 'review-conflict'`; a lookup that fails answers `503 review-conflict-unavailable` (nothing done, retry). `suspend` stays open to such an administrator and on every core; the admin key is not concerned. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).
                  """
     sections: [
       id: "oauth-clients-list"
@@ -1152,6 +1184,8 @@ module.exports = exports =
       title: "List OAuth clients"
       http: "GET /system/admin/oauth/clients"
       description: """
+                   The filters combine. From 2.0.0-rc.96 the filters and `total` apply after the region rule: a reviewer scoped to a region neither sees nor counts a client out of its reach.
+
                    #{credential("oauthClients:read", false)}
                    """
       params:
@@ -1192,6 +1226,33 @@ module.exports = exports =
                        `active`, `suspended` or `review`.
                        """
         ,
+          key: "level"
+          type: "string"
+          optional: true
+          http:
+            text: "query parameter"
+          description: """
+                       #{since96} `nonValidated`, `publisherValidated` or `appValidated`: the level the client has now.
+                       """
+        ,
+          key: "region"
+          type: "string"
+          optional: true
+          http:
+            text: "query parameter"
+          description: """
+                       #{since96} A region key (a letter or digit, then up to 63 letters, digits, `.`, `_` or `-`): the clients whose `regions` list it. `-`: the clients listing none (served in every region).
+                       """
+        ,
+          key: "owner"
+          type: "string"
+          optional: true
+          http:
+            text: "query parameter"
+          description: """
+                       #{since96} An account id: the developer clients it owns.
+                       """
+        ,
           key: "limit"
           type: "number"
           optional: true
@@ -1216,9 +1277,22 @@ module.exports = exports =
           key: "clients"
           type: "array of objects"
           description: """
-                       One line per client: `clientId`, `kind`, `origin`, `owner`, `name`, `status`, `regions`, `updatedAt` and the review fields (`validation`, `digest`, `reviewStands`, `inQueue`); from 2.0.0-rc.94, `pending: { digest, submittedAt, by }` when a submission waits (`by`: the account id, or `delegate:<relationship id>`).
+                       One line per client: `clientId`, `kind`, `origin`, `owner`, `name`, `status`, `regions`, `updatedAt` and the review fields (`validation`, `digest`, `reviewStands`, `inQueue`); from 2.0.0-rc.94, `pending: { digest, submittedAt, by }` when a submission waits (`by`: the account id, or `delegate:<relationship id>`). From 2.0.0-rc.96 a metadata-document client's line also carries `metadataUrl`, its id on the wire; its `clientId` stays the row key `url~<40 hex>`, which every `/system/admin/oauth/clients/{clientId}` route takes (its URL there answers 404).
+                       """
+        ,
+          key: "total"
+          type: "number"
+          description: """
+                       #{since96} The number of clients every filter keeps at the time of the call, before `skip` and `limit` (a client added or removed between two calls shifts the pages).
                        """
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A malformed filter.
+                     """
+      ]
     ,
       id: "oauth-clients-get"
       type: "method"
@@ -1279,6 +1353,8 @@ module.exports = exports =
 
                    From 2.0.0-rc.94: it also brings back a client of any kind left under review; on a developer's client waiting with a submission, it clears the submission when the submission's digest is the one approved (its content is the row's), while a submission holding other content keeps waiting for [Approve a submission](#approve-a-submission) or [Reject a submission](#reject-a-submission). #{notifiedText}
 
+                   #{reviewConflict}
+
                    #{credential("oauthClients:review", false)}
                    """
       params:
@@ -1325,6 +1401,24 @@ module.exports = exports =
         description: """
                      From 2.0.0-rc.94: the row kept changing under the act; nothing written, read it again.
                      """
+      ,
+        key: "review-conflict-of-interest"
+        http: "403"
+        description: """
+                     #{since96} The session's account owns the client, or is an active delegate of its owner (`data: { clientId, reason }`).
+                     """
+      ,
+        key: "not-home-core"
+        http: "421"
+        description: """
+                     #{since96} A session's act sent to a core that is not the owner's home core (`data.check: 'review-conflict'`).
+                     """
+      ,
+        key: "review-conflict-unavailable"
+        http: "503"
+        description: """
+                     #{since96} The owner's delegations could not be read (`data.check: 'review-conflict'`); nothing done, retry.
+                     """
       ]
     ,
       id: "oauth-clients-unvalidate"
@@ -1333,6 +1427,8 @@ module.exports = exports =
       http: "POST /system/admin/oauth/clients/{clientId}/unvalidate"
       description: """
                    Withdraws a developer's client review: it is no longer App Validated. #{notifiedText}
+
+                   #{reviewConflict}
 
                    #{credential("oauthClients:review", false)}
                    """
@@ -1349,6 +1445,25 @@ module.exports = exports =
         description: """
                      The client, with `changed`.
                      """
+      errors: [
+        key: "review-conflict-of-interest"
+        http: "403"
+        description: """
+                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     """
+      ,
+        key: "not-home-core"
+        http: "421"
+        description: """
+                     #{since96} A session's act sent to a core that is not the owner's home core.
+                     """
+      ,
+        key: "review-conflict-unavailable"
+        http: "503"
+        description: """
+                     #{since96} The owner's delegations could not be read; retry.
+                     """
+      ]
     ,
       id: "oauth-clients-suspend"
       type: "method"
@@ -1356,6 +1471,8 @@ module.exports = exports =
       http: "POST /system/admin/oauth/clients/{clientId}/suspend"
       description: """
                    Stops the client from being served (authorization, consent and refresh refused) until it is resumed. #{notifiedText}
+
+                   From 2.0.0-rc.96 it stays open to an administrator whose account owns the client (for instance on a leaked key), and is served on every core; lifting it ([Resume an OAuth client](#resume-an-oauth-client)) is left to another reviewer.
 
                    #{credential("oauthClients:review", false)}
                    """
@@ -1380,6 +1497,8 @@ module.exports = exports =
       description: """
                    Serves a suspended client again. Refused for a client under review or holding unapproved changes: approve it first. #{notifiedText}
 
+                   #{reviewConflict}
+
                    #{credential("oauthClients:review", false)}
                    """
       params:
@@ -1401,6 +1520,24 @@ module.exports = exports =
         http: "400"
         description: """
                      The client is under review or holds unapproved changes.
+                     """
+      ,
+        key: "review-conflict-of-interest"
+        http: "403"
+        description: """
+                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     """
+      ,
+        key: "not-home-core"
+        http: "421"
+        description: """
+                     #{since96} A session's act sent to a core that is not the owner's home core.
+                     """
+      ,
+        key: "review-conflict-unavailable"
+        http: "503"
+        description: """
+                     #{since96} The owner's delegations could not be read; retry.
                      """
       ]
     ,
@@ -1457,6 +1594,8 @@ module.exports = exports =
       http: "POST /system/admin/oauth/clients/{clientId}/submission/approve"
       description: """
                    #{since94} Applies the submitted draft to the client and records the app review on the content approved (a `statusLog` entry `validate` with the reviewed `fields` changed); held changes are approved as [Approve an OAuth client](#approve-an-oauth-client) does, and `pending` is cleared. Never taken from a draft: the secret, the owner, the origin, the kind, the regions. On the owner's home core only (`421 not-home-core` elsewhere). #{notifiedText}
+
+                   #{reviewConflict}
 
                    #{credential("oauthClients:review", false)}
                    """
@@ -1528,7 +1667,19 @@ module.exports = exports =
         key: "not-home-core"
         http: "421"
         description: """
-                     The owner's account is not on this core.
+                     The owner's account is not on this core (from 2.0.0-rc.96 a session's request also gets `data.check: 'review-conflict'`).
+                     """
+      ,
+        key: "review-conflict-of-interest"
+        http: "403"
+        description: """
+                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     """
+      ,
+        key: "review-conflict-unavailable"
+        http: "503"
+        description: """
+                     #{since96} The owner's delegations could not be read; retry.
                      """
       ]
     ,
@@ -1537,7 +1688,9 @@ module.exports = exports =
       title: "Reject a submission"
       http: "POST /system/admin/oauth/clients/{clientId}/submission/reject"
       description: """
-                   #{since94} Clears the submission (`statusLog` entry `reject` with the reason), nothing else: the live version keeps serving. Content already applied at submit (an app without a standing review) stays live: the answer says so with `applied: true`; suspend the client to stop it. Needs no account data: valid on any core (but the notice and the mail are written by the owner's home core only). `bin/oauth-client.js reject-submission <clientId> --digest <d> --reason <text>` does the same. #{notifiedText}
+                   #{since94} Clears the submission (`statusLog` entry `reject` with the reason), nothing else: the live version keeps serving. Content already applied at submit (an app without a standing review) stays live: the answer says so with `applied: true`; suspend the client to stop it. Needs no account data: valid on any core with the admin key (but the notice and the mail are written by the owner's home core only); from 2.0.0-rc.96 an administrator session is served by the owner's home core, where the separation of duties is checked. `bin/oauth-client.js reject-submission <clientId> --digest <d> --reason <text>` does the same. #{notifiedText}
+
+                   #{reviewConflict}
 
                    #{credential("oauthClients:review", false)}
                    """
@@ -1585,6 +1738,24 @@ module.exports = exports =
         http: "409"
         description: """
                      Withdrawn or decided since it was read.
+                     """
+      ,
+        key: "review-conflict-of-interest"
+        http: "403"
+        description: """
+                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     """
+      ,
+        key: "not-home-core"
+        http: "421"
+        description: """
+                     #{since96} A session's act sent to a core that is not the owner's home core (`data.check: 'review-conflict'`).
+                     """
+      ,
+        key: "review-conflict-unavailable"
+        http: "503"
+        description: """
+                     #{since96} The owner's delegations could not be read; retry.
                      """
       ]
     ,
@@ -1668,6 +1839,8 @@ module.exports = exports =
                    Sets a publisher's status: `validated` makes its apps Publisher Validated, on every core, from their next consent offer or refresh. Creating a row (none stored yet) needs a grant at scope `platform`; a reviewer scoped to a region decides only the rows assigned to its region, and may only leave them in regions it covers. Suspending a publisher does not un-validate its reviewed apps: suspend each such client to stop it.
 
                    **From 2.0.0-rc.94, possibly breaking for review tools:** an account writes its own publisher row when it asks for a validation (`oauthPublisher.request`, with the name it asks for). So a decision `validated` on a row `none` or `pending` must say what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read); with neither it answers `400`. Any decision may carry `ifUpdatedAt`. The trail's `diff` records the name before and after. A decision keeps the row's `agreement`. A change of status is noticed to an account that entered the developer space itself (accepted the developer terms, asked for a validation, or holds a developer client), on its home core; about any other account it is recorded only. #{notifiedText}
+
+                   From 2.0.0-rc.96, for an administrator session, separation of duties: a decision about the session's own account, or about an account it is an active delegate of, is refused (`403 review-conflict-of-interest`, `data: { publisherUserId, reason }`), and a session's decision is served by the publisher account's home core only (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).
 
                    #{credential("publishers:review", false)}
                    """
@@ -1766,6 +1939,24 @@ module.exports = exports =
         http: "404"
         description: """
                      Out of the caller's reach.
+                     """
+      ,
+        key: "review-conflict-of-interest"
+        http: "403"
+        description: """
+                     #{since96} The session's account is the publisher, or an active delegate of it.
+                     """
+      ,
+        key: "not-home-core"
+        http: "421"
+        description: """
+                     #{since96} A session's decision sent to a core that is not the publisher account's home core (`data.check: 'review-conflict'`).
+                     """
+      ,
+        key: "review-conflict-unavailable"
+        http: "503"
+        description: """
+                     #{since96} The publisher account's delegations could not be read; retry.
                      """
       ]
     ]
@@ -1924,16 +2115,16 @@ module.exports = exports =
           type: "timestamp"
         ]
       errors: [
-        key: "invalid-request"
+        key: "invalid-parameters-format"
         http: "400"
         description: """
-                     `hostname` must be a string when provided.
+                     `hostname` is not a string. Up to 2.0.0-rc.95: `{ error: '<text>' }`.
                      """
       ,
-        key: "renewal-failed"
+        key: "invalid-operation"
         http: "400"
         description: """
-                     `{ ok: false, error }` when this core is not the renewer, Let's Encrypt is disabled, or ACME fails.
+                     This core is not the renewer, Let's Encrypt is not enabled, or the ACME exchange failed; the reason is in `message`. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name.
                      """
       ]
     ]
@@ -1983,7 +2174,7 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       At most 500 characters.
+                       At most 500 characters. From 2.0.0-rc.96 a control character (C0, DEL, C1) or a bidirectional control (U+202A to U+202E, U+2066 to U+2069) is refused.
                        """
         ]
       result:
@@ -1999,7 +2190,13 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     `count` or `description` out of range, or another parameter.
+                     `count` or `description` out of range, a refused character in `description`, or another parameter.
+                     """
+      ,
+        key: "invitations-limit"
+        http: "409"
+        description: """
+                     #{since96} At most 10 000 rows are stored, consumed ones included (every registration reads them all): the creation would pass it (`data: { limit, stored }`). The admin-key route `/reg/admin/invitations` is unchanged.
                      """
       ]
     ,
@@ -2546,7 +2743,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     Missing `onlyReg=true`.
+                     Missing `onlyReg=true`. From 2.0.0-rc.96 the message names [Erase an account](#erase-an-account) for a full erasure (same id and status).
                      """
       ,
         key: "unknown-resource"
@@ -2556,12 +2753,105 @@ module.exports = exports =
                      """
       ]
     ,
+      id: "users-erase"
+      type: "method"
+      title: "Erase an account"
+      http: "POST /system/admin/users/erase"
+      description: """
+                   #{since96} Erases an account for good (GDPR Art. 17 handled by the operator): its data, attachments, series, its own audit trail (unless `audit.onUserDelete: keep`), its platform rows, its relationships with other accounts (delegations, consent grants, apps), then the erasure ledger row (trigger `admin`). The same erasure as [Delete a user (full)](#delete-a-user-full) with the admin key: same steps in the same order, resumed by the core when it stops midway. The name travels in the body, never in the path, so no request or proxy log holds it. See [Erasing an account](/customer-resources/administrators/#erasing-an-account).
+
+                   - **Second factor, always** for a session, whatever the role: `403 forbidden` with `data.stepUp: true` (checked by the route's method).
+                   - **Home core only**: another core answers `400 invalid-operation` with `data.homeCoreUrl`.
+                   - **An administrator's account** (an active role grant) is erased only by a subject holding `roles:grant` (a platform owner) or the admin key; the erasure revokes its roles (`result.rolesRevoked` in the trail).
+                   - **Deletion guards run strict** and fail closed: an objection, a guard that fails, and a guard that cannot decide refuse the erasure, whoever the subject, the admin key included. No override on this route (`DELETE /users/{username}` with the admin key keeps its override, unchanged).
+                   - `users:erase` is held by `owner` only and is not a platform-only write: an `owner` grant scoped to a core, or a local `owner` grant, gives it on that core, for accounts that hold no role; `admin.localPolicy.requireLocalScope: [users:erase]` keeps it from replicated grants.
+                   - Refused under `auth.adminAccessKeyScope: break-glass` for the key (404; a session still erases), by `admin.lockdown` when the `users` capability is not editable (`403 admin-lockdown-capability`, key included), and when `user-account.delete` does not include `adminToken` (`403 forbidden`, `data.setting: user-account.delete`).
+                   - Recorded in the platform trail (method `system.users.erase`, group `admin-acts`), done or refused by its method, by the account's id and the keyed hash of its name, never the name, with `dryRun` and the roles revoked; a done erasure also in the acting administrator's own trail. The gate's 404 and the lockdown's 403 come first and are not recorded.
+
+                   #{credential("users:erase", false)} #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "username"
+          type: "string"
+          description: """
+                       The account (a former name or an alias resolves to its canonical name).
+                       """
+        ,
+          key: "userId"
+          type: "string"
+          optional: true
+          description: """
+                       The id a dry run answered: when the name resolves to another account by then (erased and registered again, or a former name), the erasure is refused.
+                       """
+        ,
+          key: "dryRun"
+          type: "boolean"
+          optional: true
+          description: """
+                       `true` runs every check (second factor, home core, the account exists, an administrator's account, an erasure already in progress, the deletion guards) and erases nothing.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "erasure"
+          type: "object"
+          description: """
+                       `userId`, `username` (the canonical name), `dryRun` and `roleGrants` (the account's active role grants, `[{ role, scope }]`).
+                       """
+        ,
+          key: "userDeletion"
+          type: "object"
+          optional: true
+          description: """
+                       `{ username }`, once erased.
+                       """
+        ]
+      errors: [
+        key: "forbidden"
+        http: "403"
+        description: """
+                     `data.stepUp: true`: no recent second factor. `data.setting: user-account.delete`: administrator deletion is switched off on this core.
+                     """
+      ,
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     `data.homeCoreUrl`: another core hosts the account. `data.id: administrator-account`: the account holds a role and the caller cannot revoke roles. `data.id: account-changed`: `userId` no longer matches the name. A guard's objection, with the guard's `data` and `guard` (for example `id: last-owner`, `controlledAccountsWithoutEmail`, or `unavailable: true` with `uncheckedRelationships` when a guard failed or a controlled account's core did not answer). An erasure of the account is already running (also on a dry run).
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A missing name, a malformed `userId` or `dryRun`, or an unknown parameter.
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No such account on this core (also: a caller without `users:erase`, as on every administration route).
+                     """
+      ,
+        key: "admin-lockdown-capability"
+        http: "403"
+        description: """
+                     The core's lockdown makes the `users` capability not editable.
+                     """
+      ,
+        key: "unexpected-error"
+        http: "500"
+        description: """
+                     The account's previews directory exists but cannot be written, or a step failed midway: the erasure is recorded as unfinished and the core completes it (its sweep resumes erasures stopped for 15 minutes); repeating the request before that answers "already running".
+                     """
+      ]
+    ,
       id: "full-delete"
       type: "method"
       title: "Delete a user (full)"
       http: "DELETE /users/{username}"
       description: """
-                   Full cascading delete of a user on their home core: base storage, attachments, high-frequency series, audit, sessions, platform and index entries. Served on the user's core (not under `/system`). Accepts either the admin key or the user's own personal token in the `Authorization` header (when `user-account.delete` includes `adminToken`, the default). Under `auth.adminAccessKeyScope: break-glass` the admin key no longer deletes accounts; a core's lockdown of `users` refuses an admin-key deletion. The holder of the platform's last lasting owner grant cannot delete that account with its own token (`400 invalid-operation`, `data.id: last-owner`).
+                   Full cascading delete of a user on their home core: base storage, attachments, high-frequency series, audit, sessions, platform and index entries. Served on the user's core (not under `/system`). Accepts either the admin key or the user's own personal token in the `Authorization` header (when `user-account.delete` includes `adminToken`, the default). Under `auth.adminAccessKeyScope: break-glass` the admin key no longer deletes accounts; a core's lockdown of `users` refuses an admin-key deletion. The holder of the platform's last lasting owner grant cannot delete that account with its own token (`400 invalid-operation`, `data.id: last-owner`). From 2.0.0-rc.96 an administrator session erases an account with [Erase an account](#erase-an-account).
                    """
       params:
         properties: [

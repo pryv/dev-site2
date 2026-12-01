@@ -24,6 +24,7 @@ A permission is named `<capability>:<action>`. The list is a public contract: a 
 | `users:read` | list the accounts, read an account's usage, resolve an access id |
 | `users:write` | create an account, reserve or update an account's platform fields |
 | `users:delete` | delete an account's platform fields (step-up) |
+| `users:erase` | [erase an account](/customer-resources/administrators/#erasing-an-account) for good (step-up; from 2.0.0-rc.96) |
 | `users:resetMfa` | turn off an account's second factor |
 | `invitations:read`, `invitations:write` | list, create and delete [invitation tokens](/reference-admin/#invitation-tokens) (from 2.0.0-rc.93) |
 | `cores:read` | list the cores |
@@ -58,9 +59,11 @@ Also defined, for administration surfaces that no route serves with a session ye
 | `app-reviewer` | `oauthClients:read`, `oauthClients:write`, `oauthClients:review`, `publishers:read`, `publishers:review` |
 | `viewer` | `cores:read`, `config:read`, `configEffective:read`, `certs:read`, `dns:read`, `mail:read`, `observability:read`, `migrations:read`, `integrity:read`, `oauthClients:read`, `publishers:read` |
 
-Only `owner` holds `roles:grant`, `claimCodes:mint`, `setup:write`, `delegation:write` and `bootstrap:issue`. An unknown role in a role row gives nothing.
+Only `owner` holds `roles:grant`, `claimCodes:mint`, `setup:write`, `delegation:write`, `bootstrap:issue` and, from 2.0.0-rc.96, `users:erase` (owners' sessions list it among their permissions from that release). An unknown role in a role row gives nothing.
 
-**Step-up.** `roles:grant`, `claimCodes:mint` and `users:delete` need a second factor younger than `admin.session.stepUpMinutes`, whatever the role (see [step-up](/customer-resources/administrators/#administrator-sessions)).
+**Step-up.** `roles:grant`, `claimCodes:mint`, `users:delete` and `users:erase` need a second factor younger than `admin.session.stepUpMinutes`, whatever the role (see [step-up](/customer-resources/administrators/#administrator-sessions)).
+
+**An account that has a delegate** ([account delegation](/guides/account-delegation/)) opens no administrator session and is granted no role, from 2.0.0-rc.95: see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated).
 
 ## Scopes
 
@@ -80,7 +83,7 @@ What a grant gives on a core:
 
 1. **Platform-wide writes** (`roles:grant`, `claimCodes:mint`, `setup:write`, `config:write`, `dns:write`, `mail:write`, `observability:write`, `invitations:write` (from 2.0.0-rc.93: a token registers on any core), `extId:write`, `cores:write`, `bootstrap:issue`, `delegation:write`) come only from grants at scope `platform`. So only a platform owner manages roles and mints claim codes, and a `support` grant scoped to a region, zone, hosting or core (or a local grant) no longer creates invitation tokens.
 2. **OAuth client and publisher permissions** (`oauthClients:*`, `publishers:*`) come only from grants at scope `platform` or `region:<r>`. A region grant reaches only the clients and publishers whose `regions` are all `r` (see [OAuth app review](/customer-resources/oauth-app-review/#review-over-http)).
-3. **Every other permission** comes from a grant whose scope covers the core serving the call.
+3. **Every other permission** comes from a grant whose scope covers the core serving the call. `users:erase` is one of them: an `owner` grant scoped to a core, or a local `owner` grant, erases on that core the accounts that hold no role (`requireLocalScope: [users:erase]` keeps it from replicated grants).
 
 A grant at `core:core-2` with role `support` therefore lets its holder reset second factors and read accounts on `core-2` only, and gives nothing on the other cores. A session still opens on any core for an account that holds an active grant: the session answer lists the permissions of its roles not held on this core under `denied`, with `reason: scope`.
 
@@ -120,7 +123,7 @@ The policy binds administrator sessions, never the admin key nor a setup session
 | give a role to someone not known yet | [claim code](/customer-resources/administrators/#claim-codes) at that role and scope | `node bin/admin.js claim-code --role <r> --scope <s>` |
 | stop an account's sessions | | `node bin/admin.js sessions revoke <userId\|username>` |
 
-Role rows never hold a username: a grant names the account id, which `GET /system/admin/roles/by-username/{username}` gives on the account's home core (elsewhere it answers 400 with the home core's URL). Granting a role that the account already holds at the same scope replaces that grant (to change its expiry, for example). `expiresAt` is in milliseconds since the epoch, in the future. A revocation without `role` removes every grant of the account; with `role` (and optionally `scope`) only those. Revoking a grant takes effect at the next request, on every core.
+Role rows never hold a username: a grant names the account id, which `GET /system/admin/roles/by-username/{username}` gives on the account's home core (elsewhere it answers 400 with the home core's URL). From 2.0.0-rc.95 a grant is written only for an account of the core that answers it (any other id: `404 unknown-resource`, nothing written), so on a multi-core platform send it to the account's home core. Granting a role that the account already holds at the same scope replaces that grant (to change its expiry, for example). `expiresAt` is in milliseconds since the epoch, in the future. A revocation without `role` removes every grant of the account; with `role` (and optionally `scope`) only those. Revoking a grant takes effect at the next request, on every core.
 
 Granting and revoking need `roles:grant` with a recent second factor, or the admin key (granting is refused to the admin key under `break-glass`; revoking and listing are break-glass routes). The last lasting owner grant is protected: see [claim codes](/customer-resources/administrators/#claim-codes).
 
