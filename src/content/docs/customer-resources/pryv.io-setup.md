@@ -118,7 +118,7 @@ This is redirect hygiene, not client authentication: whoever creates a request c
 
 ### Names and logos that apps declare (optional)
 
-The account app's catalog names apps listed in its `apps` and `partnerApps` lists. On the auth page it vouches for an entry only when the entry lists `origins` (exact `https://host[:port]` values, or `https://*.example.com` for any subdomain) and the user arrived from one of them; list only origins the app fully controls. An entry without `origins` is shown by its identifier there (it still names the app on the OAuth2 consent page).
+The account app's catalog names apps listed in its `apps` and `partnerApps` lists. On the auth page it vouches for an entry only when the entry lists `origins` (exact `https://host[:port]` values, or `https://*.example.com` for any subdomain) and the user arrived from one of them; list only origins the app fully controls (never an origin several apps share, such as an organisation's `https://<org>.github.io`: an origin cannot tell paths apart). A native app opening the auth page in a system browser sheet sends no referrer and is shown by its declared name or identifier; use OAuth2 to have such an app named. An entry without `origins` is shown by its identifier there (it still names the app on the OAuth2 consent page).
 
 An access request may carry a `requesterDisplay` object (name, logo, one-line purpose) that the auth page uses to name an app the catalog does not vouch for. The request is not authenticated, so the page always shows that name as unverified, next to the raw app id, and a vouched catalog entry wins over it, purpose line included (see [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page)). Two per-core keys control it:
 
