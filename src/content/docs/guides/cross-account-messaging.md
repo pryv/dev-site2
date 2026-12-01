@@ -126,8 +126,9 @@ CMC types follow the Pryv `<class>/<format>` convention. Implementation formats 
 | `consent/scope-request-cmc` | Collector proposes a scope change. |
 | `consent/scope-update-cmc` | User-side accepts / applies a scope change. |
 | `consent/back-channel-cmc` | Plugin-internal handshake step. Apps don't write these. |
+| `consent/relationship-cmc` | Never: the requester's core writes one per accepted relationship (see [Who accepted](#who-accepted-the-relationship-record)); apps read it. |
 
-`consent/back-channel-cmc` is not app-facing — the plugin emits and consumes it transparently as part of the handshake.
+`consent/back-channel-cmc` is not app-facing: the plugin emits and consumes it transparently as part of the handshake. `consent/relationship-cmc` (from open-pryv.io 2.0.0-rc.97) is written by the server only: a client create is refused with `cmc-protected-event-write`. Its schema, and the `from` and `sentBy` fields of `message/chat-cmc`, come to the [event-types directory](/event-types/) with its next catalogue release; until then a core accepts them as it does any content the catalogue does not describe.
 
 ## The handshake — a worked example
 
@@ -230,6 +231,8 @@ await aliceConn.api([{ method: 'events.create', params: {
 
 The plugin delivers the chat to Bob's matching chat stream within ~100ms. Bob's app subscribes to the same stream-id pattern (with Alice's slug) to read incoming chats.
 
+A delivered chat carries `content.from = { username, host }`, the sending account, stamped by the receiving core from the access the chat arrived with. From open-pryv.io 2.0.0-rc.97 it may also carry **`content.sentBy = { username, host }`**: a member of a [group account](/guides/group-accounts/#replying-to-a-patient) who wrote it, the group being `from`. `sentBy` is set by the platform: a value sent by an app is dropped when the chat is created and kept as stored on update, and a receiving core keeps a delivered one only when it is exactly two plain strings. It is the sending core's claim about its member, as trustworthy as that core. Show it as "sent by" under `from`; a core of an earlier release stores a delivered `sentBy` without that check.
+
 **Features gating.** A relationship's `features` are resolved by the server from the offer (`content.request.features`, each one true unless set to `false`); the accept may only narrow them. The resolved pair is recorded on the accept event and on both relationship accesses (`clientData.cmc.features`): read it there, not the existence of a chat stream, to decide whether to offer chat. A relationship without chat has no `chats:<counterparty-slug>` stream and no chat permission on either side (the `chats` parent stays), so a chat write gets `unknown-referenced-resource`, and a counterparty writing a `message/chat-cmc` directly with its relationship token is refused with `403`, `data.id: 'cmc-chat-disabled'`. Relationships accepted before open-pryv.io 2.0.0-rc.38 keep their chat stream; on them sends reject with `cmc-chat-disabled` when `features.chat` is false, surfaced by `cmc.sendChat()` as a `CmcError({ id: cmc.errorIds.CHAT_DISABLED })`.
 
 ## Sending system notifications
@@ -273,6 +276,15 @@ await aliceConn.api([{ method: 'events.create', params: {
 
 The plugin tears down both sides of the access pair. The chat / collectors history is preserved (events are not deleted) but no further messages will be delivered.
 
+**Who may revoke.** `content.accessId` names the relationship access to end, and the writer must be allowed to end it:
+
+- a personal token (the account owner's, or a delegate's for an account it manages) always may;
+- the relationship access itself may, unless its `selfRevoke` feature permission is `forbidden`;
+- an app access may end a shared access it created (the [`accesses.delete`](/reference/#methods-accesses-accesses-delete) rule);
+- from open-pryv.io 2.0.0-rc.97, an app access holding `contribute` or `manage` on the relationship's scope stream may end that relationship: the access the plugin created for a counterparty is not created by any app, so this is how an app without a personal token leaves a relationship of its scope (a member's app leaving its group, for one). `read` and `create-only` do not suffice, a shared access never qualifies by this rule, and a group's membership seen from the group's side stays an administrator's to end.
+
+**A refused revoke is refused at write** (from open-pryv.io 2.0.0-rc.96): `403 forbidden` with `error.data = { id: 'cmc-revoke-forbidden', accessId }`, and nothing is stored. An allowed revoke is answered `content.status: 'pending'` and carried out after the write (the other core is notified first): read the trigger's final `content.status` (`completed` or `failed`, with `content.failure.reason`) before telling the person the relationship has ended; the `@pryv/cmc` revoke helpers wait for it. On earlier releases a refused revoke was stored and failed afterwards with `cmc-revoke-forbidden` on the trigger; see the [change log](/change-log/) for the retry case this closed.
+
 **Deleted accesses leave a record** (from open-pryv.io 2.0.0-rc.53). Every access the plugin removes (a revoke written by either side or received from the other, a delegation detach) is deleted as [`accesses.delete`](/reference/#methods-accesses-accesses-delete) does: it appears in `accesses.get` with `includeDeletions: true` (name kept, token never), and its webhooks are deleted. A new accept after a revoke creates a new access.
 
 **When the other core cannot be reached** (from open-pryv.io 2.0.0-rc.53). The revoke notice is sent during the request; when the other core cannot be reached (network error, timeout, 5xx), the notice is queued and re-sent by the sender's retry loop after 1, 5 and 25 minutes, about 2 hours, then every 6 hours: 8 re-sends over about 27 hours, after which it is marked `failed-permanent` for the operator. The `consent/revoke-cmc` event then reports `content.deliveryQueued: true` beside `content.peerNotified: false`. A 4xx is the other core's answer and is not retried; a `403 invalid-access-token` means the other side already deleted the access the notice is sent through (it revoked first), so from open-pryv.io 2.0.0-rc.63 it counts as delivered (`content.peerNotified: true`, no `deliveryFailure`). Deleting a relationship access with `accesses.delete`, or a delegation detach, queues its notices the same way. Until the notice lands, the other side's access on your account is deleted (your core ran its teardown) but yours on theirs still stands. The notices sent while an account is being deleted are queued too (from open-pryv.io 2.0.0-rc.63): the deletion does not wait for the other cores, and the notices are held by the core itself, which outlives the account, then re-sent on the same schedule. On earlier releases they were attempted during the deletion, then logged as lost. Nothing is queued when the operator turned the retry loop off (see [Retries](#retries-and-the-retry-loop)). On earlier releases a revoke notice that could not be delivered was not sent again.
@@ -291,7 +303,7 @@ To change the terms of a relationship (wider permissions, `accessType: 'app'`), 
 
 ### Closing an open link
 
-An open-link invite (`mode: 'open-link'`) accepts several accounts until its requester closes it with `consent/invalidate-link-cmc` (`cmc.invalidateCapability` in `@pryv/cmc`), naming its `capabilityId`. Relationships already accepted are not touched: revoke them one by one.
+An open-link invite (`mode: 'open-link'`) accepts several accounts until its requester closes it with `consent/invalidate-link-cmc` (`cmc.invalidateCapability` in `@pryv/cmc`), naming its `capabilityId`. Relationships already accepted are not touched: revoke them one by one (their [relationship records](#who-accepted-the-relationship-record) list them).
 
 From open-pryv.io 2.0.0-rc.53, the trigger must be written on the `:_cmc:apps:*` stream that holds the invite, or on a stream above it (the app root included). Written elsewhere, it fails with `content.failure.reason: 'cmc-invalidate-link-scope-mismatch'` (not retried) and the link stays open, so a token that can write in one app scope cannot close the invites of another by naming their capability ids. The invite's stream is read from the server's own copy of the offer, which no client can edit or delete, so an invite event deleted meanwhile does not keep the link open.
 
@@ -315,6 +327,36 @@ From open-pryv.io 2.0.0-rc.53, the trigger must be written on the `:_cmc:apps:*`
 - A consent accepted on an older core whose data grant does not point back to its accept event has nothing to mark: the audit log remains its record.
 
 **Listing consents.** An app that lists the person's consents should treat an accept event carrying `withdrawal` as ended. Since `@pryv/cmc` 3.18.0, `cmc.listAcceptedRelationships` leaves withdrawn relationships out by default; pass `includeWithdrawn: true` to list them too. Every record carries `withdrawal`, `null` while the relationship is active. On an older core, which records only the `delegation-detach` withdrawal, the other ended relationships still look active.
+
+## Who accepted: the relationship record
+
+From open-pryv.io 2.0.0-rc.97, the requester's core keeps one `consent/relationship-cmc` event per accepted relationship, on the scope stream the invite was published on, for single-use and open-link invites alike. It is the roster of an open link, readable by any access that reads that stream (`events.get` with `types: ['consent/relationship-cmc']`, or `cmc.listRelationships`), including a token that cannot list accesses, such as a [group member's membership](/guides/group-accounts/#inviting-a-patient). On a member's account, the membership has a record too, with `membership: true`.
+
+| Field | Content |
+|---|---|
+| `counterparty` | Who accepted, `{ username, host }` (the host as stored, not a slug). |
+| `scopeStreamId` | The relationship's scope: the event's stream. |
+| `appCode` | The app scope. |
+| `inviteEventId` | The `consent/request-cmc` the latest accept answered, or `null`. |
+| `mode` | `single-use`, `open-link`, or `null` when the accept came without a capability. |
+| `membership` | `true` when this account joined `counterparty` (a group). |
+| `features` | The resolved `{ chat, systemMessaging }`. |
+| `state` | `live` or `ended`. |
+| `acceptedAt` | The latest accept, in seconds (the event's `time` is the first one). |
+| `endedAt`, `endedBy` | When ended: `self` (a revoke or `accesses.delete` on this account), `counterparty` (the other side's revoke arrived) or `unknown` (found gone, for instance by a group member's access request). |
+
+- **One record per scope and counterparty.** A new accept by the same account (after a revoke, or through another invite on the same scope) updates it and marks it `live` again; the event's history keeps the transitions.
+- **Identities and state only:** no endpoint, token, access id or capability id.
+- **Written by the server only.** A client create is refused for every token, and an update or a delete by an app or shared access (`403`, `cmc-protected-event-write`). The account owner's personal token may delete one (the next accept then writes a new one); its updates keep the stored content.
+- **No record for older relationships.** Relationships accepted before the requester's core ran this release have none, and none is written for them later. For those, a single-use invite's status (`cmc.getInviteStatus`) and, with a token that lists accesses, the relationship accesses (`cmc.listInviteAccepters`) still say who accepted.
+
+```js
+const { relationships, truncated } = await cmc.listRelationships(conn, {
+  scopeStreamId: ':_cmc:apps:my-study:cohort-2026',
+  state: 'all'            // 'live' (default), 'ended' or 'all'
+});
+// truncated: the read reached `limit` (1000 by default); page back with toTime.
+```
 
 ## Retries and the retry loop
 
@@ -393,9 +435,14 @@ const { grantedAccessApiEndpoint } = await cmc.waitForAccept(conn, {
 await cmc.sendChat(conn, { scopeStreamId, peerSlug, content: 'Hello' });
 await cmc.sendSystemAlert(conn, { scopeStreamId, peerSlug, level: 'info',
   title: { en: 'Reminder' }, body: { en: 'Daily survey reminder' } });
+// The revoke helpers wait for the core's outcome (3.26.0 and later) and resolve
+// { revokeEventId, status: 'completed' }, or throw a CmcError with the reason.
 await cmc.revokeRelationship(conn, { inviteEventId });
 // or revoke from accepter side by data-grant access id:
 await cmc.revokeAcceptance(bobConn, { scopeStreamId, accessId: dataGrantAccessId });
+
+// Who accepted (open-pryv.io 2.0.0-rc.97 and later): the relationship records of a scope.
+const { relationships } = await cmc.listRelationships(conn, { scopeStreamId: ':_cmc:apps:my-study:cohort-2026' });
 
 // Frozen catalogue mirroring the server-side error ids.
 cmc.errorIds.CAPABILITY_TTL_OUT_OF_RANGE;     // 'cmc-capability-ttl-out-of-range'
@@ -461,7 +508,7 @@ const result = await cmc.requestScopeUpdate({
 
 `pryv.cmc.requestScopeUpdateUrl(opts)` builds the URL only for caller-driven navigation. Same `mode: 'popup' | 'redirect'` + `returnUrl` semantics as `requestAccept`.
 
-**Revoke does NOT need a hand-off.** `consent/revoke-cmc` is access-permission-gated server-side (via `AccessLogic.canDeleteAccess` — the standard rule `accesses.delete` uses), which honours the `selfRevoke` feature permission on the target. Apps holding the relationship's data-grant access can self-revoke directly via `cmc.revokeAcceptance(...)` / `cmc.revokeRelationship(...)` from any token class. Unauthorised attempts fail with `error.data.id === 'cmc-revoke-forbidden'`.
+**Revoke does not need a hand-off.** `consent/revoke-cmc` is gated on access permissions, not on the token class: the [`accesses.delete`](/reference/#methods-accesses-accesses-delete) rule, which honours the `selfRevoke` feature permission on the target, plus (from open-pryv.io 2.0.0-rc.97) an app access holding `contribute` or `manage` on the relationship's scope stream (see [Who may revoke](#revoking)). An app allowed by that rule revokes directly with `cmc.revokeAcceptance(...)` / `cmc.revokeRelationship(...)`. Other attempts are refused with `403 forbidden` and `error.data.id === 'cmc-revoke-forbidden'`, at write from open-pryv.io 2.0.0-rc.96 (on the trigger before).
 
 ## Consent invites in the authorisation request
 

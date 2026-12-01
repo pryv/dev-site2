@@ -99,13 +99,23 @@ An offer that breaks these rules is refused with `cmc-membership-permissions-inv
 
 `approvedBy` is `null` when the owner accepted. The member finds the membership's endpoint in the accept that arrives in their own `:_cmc:inbox`, marked `membership: true`.
 
-**What a membership can do on the group account:** read and write the events of its teams: publish patient invites (`consent/request-cmc`) and ask for member accesses (`consent/member-access-cmc`). **What it cannot do:** accept invites or scope updates for the group (owner and delegates only), list or read the group's other accesses, read `:_cmc:inbox`, update or delete the team's member records (`cmc-protected-event-write`, see [What members can change](#the-trust-boundary)), or chat with the group (`cmc-member-channel-not-supported`).
+**What a membership can do on the group account:** read and write the events of its teams: publish patient invites (`consent/request-cmc`), ask for member accesses (`consent/member-access-cmc`), read the team's [relationship records](#inviting-a-patient) and, from open-pryv.io 2.0.0-rc.97, [reply on a patient's chat](#replying-to-a-patient). **What it cannot do:** accept invites or scope updates for the group (owner and delegates only), list or read the group's other accesses, read `:_cmc:inbox`, update or delete the team's member records or relationship records (`cmc-protected-event-write`, see [What members can change](#the-trust-boundary)), edit or delete a chat message, or chat with the group itself (`cmc-member-channel-not-supported`).
 
 ## Inviting a patient
 
 A member publishes the invite from the group account, through the membership, on a team stream. The invite must ask for a **delegable** grant: `accessType: 'app'` (see [Delegable data-grants](/guides/cross-account-messaging/#delegable-data-grants-shared-vs-app)). A `shared` grant cannot create accesses, and every later request for a member access on that patient fails with `cmc-member-access-grant-not-delegable`.
 
-Use one single-use invite per patient. The invite's requester is the group account: the patient consents to the group, not to the member who sent the link.
+The invite may be single-use (one per patient) or an open link (one link for many patients, for example on a poster in the waiting room). The invite's requester is the group account: the patient consents to the group, not to the member who sent the link.
+
+**Who accepted: the relationship records** (from open-pryv.io 2.0.0-rc.97). For each patient who accepts, the group's core writes a [`consent/relationship-cmc`](/guides/cross-account-messaging/#who-accepted-the-relationship-record) event on the invite's stream: the patient's `{ username, host }`, the invite answered, its mode, the relationship's features, and whether the relationship is `live` or `ended` (when, and from which side). A membership reads the records of the streams it covers, ended ones included, with `events.get` (`types: ['consent/relationship-cmc']`) or `cmc.listRelationships`: this is the team's list of patients, open links included. A membership cannot list the group's accesses, so for an open link it is the only list it can read. The records hold no endpoint, token or access id. Relationships accepted on an earlier release have no record: for those, a single-use invite's own status (`getInviteStatus`, its `counterparty`) still says who answered it.
+
+```js
+const { relationships, truncated } = await cmc.listRelationships(membership, {
+  scopeStreamId: ':_cmc:apps:practice:team-a',   // a stream the membership covers
+  state: 'live'                                  // or 'ended', or 'all'
+});
+// relationships: [{ counterparty: { username, host }, peerSlug, inviteEventId, mode, features, state, acceptedAt, ... }]
+```
 
 **What the patient sees on the consent screen.** The offer as for any CMC invite: the group as requester, the consent text and the requested permissions. When the grant is delegable, an authentication page that supports it (app-web-user-account from its next release, on `/cmc-accept` and in the invites block of an [auth request](/guides/cross-account-messaging/#consent-invites-in-the-authorisation-request)) adds a notice to the offer. The reference app's wording, which operators can rebrand, is:
 
@@ -135,14 +145,14 @@ Once the patient has accepted, the member asks the group's core for an access by
 |---|---|
 | `counterparty` | The patient. Required. |
 | `scopeStreamId` | Optional. The scope of the patient's relationship: the stream the event is written on or a stream under it. Without it, the relationship on the event's own stream is taken first, and the newest one under it only when there is none (from open-pryv.io 2.0.0-rc.90). |
-| `permissions` | Optional. Stream permissions only, each on exactly a stream id the group's invite offered the patient outside `:_cmc:` (a stream under an offered one is refused), at a level no higher than the offered one. Never `*`, never a `:_cmc:` stream. Default: the offered streams at `read`. |
+| `permissions` | Optional. Stream permissions only, each on exactly a stream id the group's invite offered the patient outside `:_cmc:` (a stream under an offered one is refused), at a level no higher than the offered one. Never `*`, never a `:_cmc:` stream. Default: each offered stream at `read`, or at `create-only` where the invite offered only that, skipping the offer's `none` entries (from open-pryv.io 2.0.0-rc.96; earlier releases asked every offered stream at `read`, which failed with `cmc-member-access-permissions-not-subset` when the invite offered a stream at `create-only` or `none`). |
 | `expireAfter` | Optional, in seconds. Default 24 hours, at least 60 seconds, at most 7 days (per-core settings), and never beyond the grant's own expiry or the membership's (see below). |
 
 There is no name field: the server names the access.
 
 **The access never outlives the membership.** When the membership access has an expiry, `expireAfter` is capped at what is left of it, and the request is refused with `cmc-member-access-expiry-out-of-range` when less than the minimum (60 seconds by default) remains.
 
-**The group's core checks, then creates.** It checks that the event was written with a membership (`cmc-member-access-not-member` otherwise, personal and delegate tokens included), that the patient's relationship exists and its handshake is complete (`-relationship-not-found`) and that it lies under the stream the event was written on (`-scope-outside-membership`), that the permissions are within what the group's invite offered (`-permissions-not-subset`), and the expiry (`-expiry-out-of-range`). It then creates the access on the patient's core, through the patient's grant. The patient's core checks again that the access stays within the grant.
+**The group's core checks, then creates.** It checks that the event was written with a membership (`cmc-member-access-not-member` otherwise, personal and delegate tokens included), that the patient's relationship exists and its handshake is complete (`-relationship-not-found`) and that it lies under the stream the event was written on (`-scope-outside-membership`), that the permissions are within what the group's invite offered (`-permissions-not-subset`), and the expiry (`-expiry-out-of-range`). It then creates the access on the patient's core, through the patient's grant. The patient's core checks again that the access stays within the grant. A stream the invite offered at `create-only` gives a member access that writes there without reading; the patient's core accepts it from open-pryv.io 2.0.0-rc.96, and an earlier one refuses it as beyond the grant.
 
 **The answer carries the access, once.** The request is answered synchronously:
 
@@ -185,6 +195,33 @@ The member's username and host come from the group's core, which reads them from
 
 **Reading many patients** (a full pass for analytics): ask an `expireAfter` that covers the whole analysis, so that a second pass reuses the accesses instead of replacing them (an access with five minutes or less left is replaced); keep a few requests in parallel rather than hundreds; honour `Retry-After`. The budgets pace a membership, they do not protect the patients' data: a membership that may read a patient may read all of them. What ends the exposure of a stolen or misused membership is its expiry and its revocation, and the patient's audit log names the member on every read.
 
+## Replying to a patient
+
+From open-pryv.io 2.0.0-rc.97 on the group's core, a member can answer a patient on the relationship's chat, when the patient's relationship has chat (`features.chat`). The member writes a `message/chat-cmc` through the membership on the group's chat stream for that patient, `<invite scope>:chats:<patient slug>`, under its teams:
+
+```js
+await cmc.sendChat(membership, {
+  scopeStreamId: ':_cmc:apps:practice:team-a',                                   // the invite's stream
+  peerSlug: cmc.counterpartySlug({ username: 'patient-doe', host: 'pryv.example' }),
+  content: 'Your results are in, see you on Monday.'
+});
+```
+
+**The patient receives it from the group.** The group's core sends it as the group: on the patient's account, `content.from` is the group, as for any message of the group, and **`content.sentBy: { username, host }`** names the member who wrote it. Show it as "sent by" under the group's name. The patient's answers arrive on the same stream of the group's account, so every member who reads that stream reads them.
+
+**`sentBy` is set by the platform, on both cores.** The group's core stamps it from the membership's own identity, the one the member access stamps use: a `sentBy` or a `from` the member's app sends is removed, so a member cannot write a message that reads as the patient's. The patient's core keeps a delivered `sentBy` only when it is exactly two plain strings, and drops it otherwise (the message is kept). Any other writer's `sentBy` is dropped when the message is created, and an update keeps the stored value. A patient core of an earlier release stores `sentBy` as the group's core sent it, without that check.
+
+**Limits:**
+
+- The membership needs `contribute` or `manage` on the chat stream: a `create-only` membership cannot answer a conversation it cannot read. A member of another team is refused by the stream permission (`403 forbidden`).
+- One stream, and a patient's: a chat on the member's own slug or on another membership's, alerts and acks, and any update of a chat message through a membership are refused with `cmc-member-channel-not-supported` (403, `error.data.reason` says which).
+- No edits, no deletes: a membership cannot update, trash or delete a chat message (`cmc-protected-event-write` on delete or trash). The owner's and the delegates' tokens can. Before open-pryv.io 2.0.0-rc.97 a membership with `contribute` could delete the team's chat messages.
+- A budget per membership, for the whole core: `cmc:memberAccess:chatBurst` (120) messages from idle, then `chatRatePerMinute` (60) a minute. Past it the message is refused with HTTP 429, `cmc-member-chat-rate-limited` in `error.data.id`, and a `Retry-After` header (also `error.data.retryAfterSeconds`); nothing is stored.
+
+A chat stream whose patient relationship has ended keeps its messages, and a new message there is stored and its delivery fails (`content.failure.reason` `cmc-chat-counterparty-access-not-found`), as for the owner's apps.
+
+On the group's account, the message's `createdBy` is the membership and `sentBy` names the member; on the patient's account, `from` is the group, `sentBy` the member, and `createdBy` the group's access on the patient's account.
+
 ## What the patient sees in the audit log
 
 On the patient's account, every call made with a member access is recorded under that access's id, reads included with the default audit configuration (see [Audit logs](/guides/audit-logs/)). The access itself tells the patient who acted:
@@ -208,13 +245,17 @@ The patient can also delete one member's access, but while the grant lasts that 
 
 **The group ends a patient relationship.** The group's core first deletes, through the grant, the member accesses it created on that patient, then delivers the revoke, then removes its own side. This pass writes no sweep record: a member access the patient's core did not confirm deleted is logged and lasts until it expires.
 
+**The relationship record turns `ended`** (from open-pryv.io 2.0.0-rc.97). However a relationship ends, the group's core marks its [relationship record](#inviting-a-patient) `state: 'ended'` with `endedAt` and `endedBy`: `self` when the group ended it (a revoke or `accesses.delete` on the group's account), `counterparty` when the patient's revoke arrived, `unknown` when the group's core found it gone, for example when a member asked for an access and no relationship was left. A patient who accepts again revives the same record (`live`, a new `acceptedAt`). The same holds on a member's account for the membership, whose record carries `membership: true`.
+
+**Who may end a relationship** with `consent/revoke-cmc`: a personal token (the owner's, or a delegate's); the relationship access itself, unless its `selfRevoke` is forbidden; an app access that created it; and, from open-pryv.io 2.0.0-rc.97, an app access holding `contribute` or `manage` on the relationship's scope stream, for a patient relationship (never a membership seen from the group's side: offboarding a member stays an administrator's act). A shared access never may by that last rule, so a membership cannot end the group's patient relationships. From open-pryv.io 2.0.0-rc.96 a revoke the writer may not carry out is refused when it is written, with `403 forbidden` and `error.data.id: 'cmc-revoke-forbidden'` (`error.data.accessId` names the access), and nothing is stored. Before, such a revoke was stored and failed afterwards, and a core with the retry loop could carry it out later: see the [change log](/change-log/).
+
 **Revoke notices are re-sent.** When the other core cannot be reached (network error, timeout, 5xx) after the attempts made during the request, the revoke notice is queued and re-sent by the sender's retry loop after 1, 5 and 25 minutes, about 2 hours, then every 6 hours: 8 re-sends over about 27 hours, after which it is marked `failed-permanent` for the operator. The `consent/revoke-cmc` event then reports `content.deliveryQueued: true` beside `content.peerNotified: false`. A 4xx is the other core's answer and is not retried; a `403 invalid-access-token` (the other side revoked first) counts as delivered from open-pryv.io 2.0.0-rc.63. This holds on every core from open-pryv.io 2.0.0-rc.53, whoever revokes: the group, a member leaving, or a patient withdrawing from a core of that release or later. Deleting a relationship access with `accesses.delete`, or removing a delegate administrator, queues its notices the same way. A notice that lands late, after the two accounts accepted the same link again, ends nothing: its arrival is marked `content.superseded: 'relationship-re-established'`, which is informational, so keep your endpoints (see [Revoking](/guides/cross-account-messaging/#revoking) in the CMC guide). The notices sent while an account is being deleted are queued too (from open-pryv.io 2.0.0-rc.63): the deletion does not wait for the other cores, and the notices are held by the core itself, which outlives the account, then re-sent on the same schedule. On earlier releases they were attempted during the deletion, then logged as lost. Nothing is queued when the retry loop is off (see [Operator settings](#several-cores-and-older-releases)).
 
 **A membership ends.** However it ends, the group's core runs one **offboarding sweep** for that member:
 
 | `reason` | How the membership ended |
 |---|---|
-| `revoke` | An administrator revoked it, or the member left (the member revokes their half of the relationship). |
+| `revoke` | An administrator revoked it, or the member left (the member revokes their half of the relationship, with their personal token or, from open-pryv.io 2.0.0-rc.97, an app token holding `contribute` or `manage` on the membership's scope stream on their own account). |
 | `accesses.delete` | The membership access was deleted with `accesses.delete`. |
 | `expired` | The membership access expired (found by the periodic pass). |
 | `vanished` | The membership access is gone but member accesses created for it were still recorded as live (found by the periodic pass: a deletion whose own sweep did not complete). |
@@ -265,9 +306,11 @@ Expiry bounds every residual: at most 7 days with the default settings, 24 hours
 
 **The owner and the delegates hold every grant.** The group's owner, and each delegate of the group account (owner-equivalent), can read the inbox and act with any grant. This is the group-administrator risk: protect these accounts with MFA, prefer delegates (each attributed and removable) to sharing the owner's login, and remember that the patient's audit log attributes such calls to the grant, not to a member.
 
-**What members see of each other.** Members of a team read the team's events: the invites (with their capability URLs), and each `consent/member-access-cmc` event, which says who opened which patient and when, with the access's id, name and expiry, but never its token. Use per-member sub-streams where that matters.
+**What members see of each other.** Members of a team read the team's events: the invites (with their capability URLs), each `consent/member-access-cmc` event, which says who opened which patient and when, with the access's id, name and expiry, but never its token, and (from open-pryv.io 2.0.0-rc.97) the relationship records, which say which patients accepted which invite and whether their relationship is live or ended, and the patient chats under the team with the member who wrote each reply. Use per-member sub-streams where that matters: a membership on a sub-stream reads only the records and chats under it, and a membership narrowed to fewer teams stops reading the others at once.
 
-**What members can change.** The team's records live on the team stream. The member records, `consent/member-access-cmc` and `consent/member-revoke-cmc`, cannot be updated or deleted with an app or shared access, a membership included (403 `forbidden`, `cmc-protected-event-write`): only a personal token can, the owner's or a delegate administrator's. A member holding `contribute` on the team stream can still edit or delete the patient invites published there, from which the group's core reads what a member access may cover. Deleting such an invite blocks every member's requests for that patient with `cmc-member-access-relationship-not-found` (`error.data.reason: 'offer-not-found'`) until the group invites the patient again; nothing widens, since the patient's grant stays the real bound. Give `contribute` on team streams to members you trust with the team's invites. The patient's own audit trail (the deletion records and the member stamps on the patient's core) does not depend on them.
+**What a patient learns of a member.** A member's reply carries the member's `{ username, host }` to the patient (`sentBy`), as each member access the member opens on the patient's account already does. That identity is the group's core's claim about its member, read from the membership, as for the member stamp: the patient's core checks its shape, not the person.
+
+**What members can change.** The team's records live on the team stream. The member records, `consent/member-access-cmc` and `consent/member-revoke-cmc`, and the relationship records, `consent/relationship-cmc`, cannot be updated or deleted with an app or shared access, a membership included (403 `forbidden`, `cmc-protected-event-write`): only a personal token can, the owner's or a delegate administrator's (an update keeps a relationship record's content; a deleted one is written again at the patient's next accept). No client can create a relationship record. A membership cannot delete or trash a chat message either, so the group-side copy of a member's reply, with its `sentBy`, stays. A member holding `contribute` on the team stream can still edit or delete the patient invites published there, from which the group's core reads what a member access may cover. Deleting such an invite blocks every member's requests for that patient with `cmc-member-access-relationship-not-found` (`error.data.reason: 'offer-not-found'`) until the group invites the patient again; nothing widens, since the patient's grant stays the real bound. Give `contribute` on team streams to members you trust with the team's invites. The patient's own audit trail (the deletion records and the member stamps on the patient's core) does not depend on them.
 
 **The membership is itself a credential at rest.** Like any CMC grant, the membership's endpoint is stored in the member's `:_cmc:inbox` and on the back-channel. An app on the member's account that reads the inbox can act as the member in the group.
 
@@ -290,6 +333,12 @@ Members, the group and patients may each be on a different core, and on differen
 
 **A patient core older than open-pryv.io 2.0.0-rc.53** does not accept the member stamp. The group's core then creates the access without it and reports `attribution: 'name-only'`: the access name still names the member, but `clientData.cmc` does not. This fallback is allowed by default for one release cycle (`cmc:memberAccess:allowNameOnly`), after which the default refuses it and the request fails with `cmc-member-access-peer-rejected`. Any other refusal of the patient's core is a failure, never a silent fallback. On such a core, a withdrawal from the consent pages deletes the member accesses without a deletion record: their past audit entries lose their name. A sweep, expiry, or the patient deleting a member access itself keep it.
 
+**Relationship records, member replies and app-token leaves** need open-pryv.io 2.0.0-rc.97 or later where they happen:
+
+- The relationship records are written by the group's core (by the member's core for a membership) for the accepts it processes from that release on. Relationships accepted before have no record, and no record is written for them later: list those patients from the single-use invites (`getInviteStatus`) or, with the owner's token, from the group's relationship accesses (`listInviteAccepters`).
+- A member's reply needs the group's core of that release; an earlier one refuses it with `cmc-member-channel-not-supported`. A patient core of an earlier release delivers the reply with `from` set to the group and stores `sentBy` as the group's core sent it, without checking its shape.
+- A member's app leaving with an app token needs the member's core of that release; an earlier one refuses it (with `cmc-revoke-forbidden` at write from open-pryv.io 2.0.0-rc.96, or on the trigger before), and the member leaves with their personal token.
+
 **A patient core older than open-pryv.io 2.0.0-rc.52** does not delete the member accesses when the patient withdraws from the consent pages: they stay in place until they expire. Keep their expiry short, or ask such patients to delete the grant with `accesses.delete`, which removes the accesses created from it on older releases too.
 
 **Operator settings** on the group's core:
@@ -303,6 +352,8 @@ Members, the group and patients may each be on a different core, and on differen
 | `cmc:memberAccess:mintBurst` | `5000` | New accesses a membership may make at once, before `ratePerMinute` applies. |
 | `cmc:memberAccess:askRatePerMinute` | `3000` | Requests of any kind per membership per minute, sustained, for the whole core (at least `ratePerMinute`). Once the new-access budget is spent, a refused request still costs the group's core a lookup, so this budget is what bounds a runaway client. |
 | `cmc:memberAccess:askBurst` | `10000` | Requests of any kind a membership may make at once (at least `mintBurst`). |
+| `cmc:memberAccess:chatRatePerMinute` | `60` | Chat replies per membership per minute on patients' chat streams, sustained, for the whole core (from open-pryv.io 2.0.0-rc.97). |
+| `cmc:memberAccess:chatBurst` | `120` | Chat replies a membership may send at once, before `chatRatePerMinute` applies. |
 | `cmc:memberAccess:maxInFlightPerMembership` | `1` | Requests in flight per membership and patient, per server process. |
 | `cmc:memberAccess:allowNameOnly` | `true` | Fall back to name-only attribution against an older patient core. |
 | `cmc:memberAccess:sweepIntervalMs` | `60000` | Interval of the periodic ledger pass (expired and vanished memberships, residuals re-swept), which runs with the retry loop. |
@@ -316,7 +367,7 @@ Members, the group and patients may each be on a different core, and on differen
 
 ## Walkthrough with `@pryv/cmc`
 
-The helpers are in [`@pryv/cmc`](https://www.npmjs.com/package/@pryv/cmc) 3.21.0 and later, beside `pryv`. For a complete static member app built on them (join a group, invite patients, open a patient's data), see the reference app [app-web-group-member](https://github.com/pryv/app-web-group-member).
+The helpers are in [`@pryv/cmc`](https://www.npmjs.com/package/@pryv/cmc) 3.21.0 and later, beside `pryv`; `listRelationships`, `errorIds.MEMBER_CHAT_RATE_LIMITED` and the waiting revoke helpers in 3.26.0 and later. For a complete static member app built on them (join a group, invite patients, open a patient's data), see the reference app [app-web-group-member](https://github.com/pryv/app-web-group-member).
 
 ### Group setup (owner)
 
@@ -380,10 +431,13 @@ if ((record.status === 'accepted' || record.status === 'completed') && record.co
 }
 
 // 5. Leave the group: the group's core then deletes the accesses it created for this member.
-await cmc.leaveMembership(member, { inviteEventId: request.inviteEventId });
+const { revokeEventId, status } = await cmc.leaveMembership(member, { inviteEventId: request.inviteEventId });
+// status: 'completed'. Throws a CmcError when the leave was refused or failed.
 ```
 
 `requestMembership` checks the team streams before writing, as the server does, and sends `features` as `{ chat: false, systemMessaging: true }`. `waitForMembership` counts only an accept from `group`. `leaveMembership` before the administrator accepted throws `cmc-capability-invalid`: there is nothing to leave, and the request simply expires.
+
+**The revoke helpers wait for the outcome** (from `@pryv/cmc` 3.26.0). `leaveMembership`, `revokeMembership`, `revokeRelationship` and `revokeAcceptance` resolve `{ revokeEventId, status }` once the core has carried the revoke out (it first notifies the other core, so allow up to a minute: `completionTimeoutMs`, 60000 by default), and throw a `CmcError` with the core's reason when it failed, `cmc-revoke-forbidden` when the core refused it at write, or `cmc-capability-timeout` (with `cause.revokeEventId`) when the wait ran out. Pass `waitForCompletion: false` to resolve as soon as the trigger is written and read its `content.status` yourself. Earlier versions resolved as soon as the trigger was written, before the core had decided. An app token can leave a group from open-pryv.io 2.0.0-rc.97 on the member's core, when it holds `contribute` or `manage` on the membership's scope stream (see [Ending access](#ending-access)).
 
 ### Administrator side
 
@@ -436,6 +490,9 @@ Refused when the request is written (`error.data.id`, thrown by `@pryv/cmc` as a
 | `cmc-member-access-in-flight` | A request for this membership and this patient is already running: ask again shortly. |
 | `cmc-membership-permissions-invalid` | A membership request breaks the membership rules (also recorded on the accept when the group's core refuses it, or when a delegate administrator approves their own membership). |
 | `cmc-member-stamp-invalid` | The patient's core refused a malformed member stamp. |
+| `cmc-member-chat-rate-limited` | HTTP 429: this membership used its chat budget (`chatBurst`, then `chatRatePerMinute`). Send again after the `Retry-After` header (also `error.data.retryAfterSeconds`); nothing was stored. From open-pryv.io 2.0.0-rc.97. |
+| `cmc-member-channel-not-supported` | 403: a chat, alert or ack written through a membership that is not a reply on a patient's chat stream of its teams (the member's own slug, another membership's, `create-only` there), or any update of a chat message by a membership; `error.data.reason` says which. |
+| `cmc-revoke-forbidden` | 403: a `consent/revoke-cmc` naming a relationship access the writer may not end (see [Ending access](#ending-access)); nothing was stored. From open-pryv.io 2.0.0-rc.96; on earlier releases the same id was recorded on the trigger instead. |
 
 Recorded on the event (`content.failure.reason`):
 
@@ -449,9 +506,10 @@ Recorded on the event (`content.failure.reason`):
 | `cmc-member-access-membership-gone` | The membership ended while the access was being created; the access was deleted. |
 | `cmc-member-access-not-retryable` | A request for a member access is never replayed from the retry queue. |
 | `cmc-member-revoke-residual` | A sweep left accesses in place (see `residuals`). |
-| `cmc-member-channel-not-supported` | A chat the group addressed to a member. A chat, alert or ack written through a membership is refused at write with the same id (403). |
+| `cmc-member-channel-not-supported` | A chat the group addressed to a member. Written through a membership, refused at write with the same id (403, see above). |
+| `cmc-chat-counterparty-access-not-found` | A member's reply on the chat stream of a patient whose relationship has ended: stored, not delivered. |
 
-Other CMC ids met on group accounts: `cmc-protected-event-write` (403: a client wrote a `consent/member-revoke-cmc`, or an app or shared access, a membership included, tried to update or delete a member record), `cmc-accept-requires-personal-token` (a membership tried to accept), `cmc-invalid-event-content` and `cmc-offer-stream-not-offerable` (an offer asked for a stream the plugin manages, see [The trust boundary](#the-trust-boundary)), and `cmc-invalidate-link-scope-mismatch` (an invite closed from another stream, see [Inviting a patient](#inviting-a-patient)).
+Other CMC ids met on group accounts: `cmc-protected-event-write` (403: a client wrote a `consent/member-revoke-cmc` or a `consent/relationship-cmc`, or an app or shared access, a membership included, tried to update or delete a member record or a relationship record, or a membership tried to delete or trash a chat message), `cmc-accept-requires-personal-token` (a membership tried to accept), `cmc-invalid-event-content` and `cmc-offer-stream-not-offerable` (an offer asked for a stream the plugin manages, see [The trust boundary](#the-trust-boundary)), and `cmc-invalidate-link-scope-mismatch` (an invite closed from another stream, see [Inviting a patient](#inviting-a-patient)).
 
 Produced by `@pryv/cmc` only: `cmc-member-access-unsupported` (the group's core does not support member accesses), `cmc-member-access-token-missing` (the access was created but the answer arrived without it: ask again) and `cmc-membership-offer-expected` (`acceptMembership` given an ordinary invite).
 
