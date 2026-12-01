@@ -583,31 +583,33 @@ module.exports = exports =
           description: """
                        How the authentication page names your app to the user: a display name, a logo and a one-line purpose. Without it, an app the platform's app catalog does not know is shown by its raw `requestingAppId`. See [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page).
 
-                       An auth request is not authenticated, so these values are a claim, and the page shows them as one: the declared name always comes with the fixed note "Name and logo provided by the app, not verified. Identifier: `<requestingAppId>`". When the catalog knows your `requestingAppId`, its name and icon are shown and the declared name and logo are ignored. A declared name equal to the catalog name of another app is not shown either: the page falls back to the raw identifier.
+                       An auth request is not authenticated, so these values are a claim, and the page shows them as one: the declared name always comes with the fixed note "Name and logo provided by the app, not verified. Identifier: `<requestingAppId>`". When the catalog knows your `requestingAppId` (in its `apps` or `partnerApps` list), its name and icon are shown and the declared name, logo and purpose are ignored. A declared name equal to the catalog name of another app is not shown either: the page falls back to the raw identifier.
 
-                       A malformed value fails the request with `invalid-parameters` (HTTP 400), the message naming the key (`requesterDisplay.name`, ...), never the value: not an object, a missing or empty `name`, a text too long, a newline, a control, zero-width or bidi-override character, a `logoUri` that is not https or carries user information or a fragment. `null` is the same as not sending it, and unknown keys inside the object are ignored. A platform may switch the feature off (`access.requesterDisplay: off`): a well-formed value is then accepted and ignored. A `logoUri` whose host the platform does not list (`access.logoHosts`, empty by default) is dropped and the request still succeeds.
+                       A malformed value fails the request with `invalid-parameters` (HTTP 400), the message naming the key (`requesterDisplay.name`, ...), never the value: not an object, a missing `name`, a text too long, a refused character (see `name`), a `name` without any letter or digit, a `logoUri` that is not https or carries user information or a fragment. `null` is the same as not sending it, and unknown keys inside the object are ignored. A platform may switch the feature off (`access.requesterDisplay: off`): a well-formed value is then accepted and ignored, and a malformed one is still refused. A `logoUri` whose host the platform does not list (`access.logoHosts`, empty by default) is dropped and the request still succeeds.
 
-                       The result below echoes `requesterDisplay` as stored (texts trimmed and normalised, without a dropped `logoUri`), which is how you detect support and what was kept; an older core drops the field and echoes nothing. It is not kept on the created access. Requires the open-pryv.io release after 2.0.0-rc.94.
+                       The result below echoes `requesterDisplay` as stored (texts trimmed and NFC-normalised, `logoUri` in its canonical form or left out when dropped), which is how you detect support and what was kept; an older core drops the field and echoes nothing. It is not kept on the created access. Requires open-pryv.io 2.0.0-rc.94 or later.
                        """
           properties: [
             key: "name"
             type: "string or language map"
             description: """
-                         Your app's display name: a text, or a map of texts by language code (`en`, `fr`, `de-CH`, 1 to 32 languages), each 1 to 64 characters after trimming. The page picks the user's language, then `en`, then the first entry.
+                         Your app's display name: a text, or a map of texts by language code (`en`, `fr`, `de-CH`, 1 to 32 languages). Each text holds at least one letter or digit, of any script, and is 1 to 64 UTF-16 code units long once trimmed and NFC-normalised (most characters count one, an emoji two). The page picks the user's language, then `en`, then the first entry.
+
+                         Refused characters, anywhere in the text as sent: control, format, private-use, surrogate and unassigned characters, line and paragraph separators (newline, zero-width space, bidi overrides, soft hyphen, tag characters, ...), and the marks and letters that render as nothing (variation selectors, Hangul fillers, Braille blank, ...). The emoji presentation selector U+FE0F is refused only at the start of a text or right after a letter or digit, so emoji presentation sequences stay valid. The zero-width joiner and non-joiner are refused on purpose, at the cost of some Persian and Indic spellings and of emoji ZWJ sequences. Ordinary and no-break spaces are accepted. Which code points are unassigned follows the Unicode version of the core's runtime.
                          """
           ,
             key: "logoUri"
             type: "string"
             optional: true
             description: """
-                         An https URL of your logo, at most 2048 characters, without user information or fragment. Shown only when its host (`host` or `host:port`) is listed in the platform's `access.logoHosts`; the user's browser fetches it from there.
+                         An https URL of your logo, without user information or fragment. The core stores and serves it in its canonical URL form, as a browser parses it (an international host name in its `xn--` form, for example), at most 2048 characters in that form, and matches its host (`host`, or `host:port` for a port other than 443) on that form against the platform's `access.logoHosts`. Shown only when listed there; the user's browser fetches it from that host.
                          """
           ,
             key: "purpose"
             type: "string or language map"
             optional: true
             description: """
-                         One line saying what your app will do with the access: a text or a map of texts by language code, each 1 to 140 characters, no newline. The page shows it as plain text (never as a link or markup) in a fixed, attributed frame, "{app} says: “{purpose}”", under the sign-in prompt and in the consent panel.
+                         One line saying what your app will do with the access: a text or a map of texts by language code, each 1 to 140 UTF-16 code units once trimmed and NFC-normalised, with the same refused characters as `name` (no letter or digit required). The page shows it as plain text (never as a link or markup) in a fixed, attributed frame, "{app} says: “{purpose}”", under the sign-in prompt and in the consent panel, for a declared name or the raw identifier only: never under a catalog name.
                          """
           ]
         ,
@@ -953,7 +955,7 @@ module.exports = exports =
           type: "object"
           optional: true
           description: """
-                       The `requesterDisplay` provided during the auth request, as stored: texts trimmed and normalised, `logoUri` left out when its host is not in the platform's `access.logoHosts`. Present, in the creation answer and in the `NEED_SIGNIN` poll, ONLY when the request carried it and this core stored it (absent from an older core, or when the platform switched the feature off). Never on `ACCEPTED` or `REFUSED`.
+                       The `requesterDisplay` provided during the auth request, as stored: texts trimmed and NFC-normalised, `logoUri` in its canonical URL form, or left out when its host is not in the platform's `access.logoHosts`. Present, in the creation answer and in the `NEED_SIGNIN` poll, ONLY when the request carried it and this core stored it (absent from an older core, or when the platform switched the feature off). Never on `ACCEPTED`, `REFUSED` or `ERROR`.
                        """
         ,
           key: "serviceInfo"

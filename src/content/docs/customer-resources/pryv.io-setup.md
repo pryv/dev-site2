@@ -118,7 +118,7 @@ This is redirect hygiene, not client authentication: whoever creates a request c
 
 ### Names and logos that apps declare (optional)
 
-An access request may carry a `requesterDisplay` object (name, logo, one-line purpose) that the auth page uses to name an app your account app's catalog does not list. The request is not authenticated, so the page always shows that name as unverified, next to the raw app id, and a catalog entry wins over it (see [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page)). Two per-core keys control it:
+An access request may carry a `requesterDisplay` object (name, logo, one-line purpose) that the auth page uses to name an app your account app's catalog does not list (the catalog names apps listed in its `apps` and `partnerApps` lists). The request is not authenticated, so the page always shows that name as unverified, next to the raw app id, and a catalog entry wins over it, purpose line included (see [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page)). Two per-core keys control it:
 
 ```yaml
 access:
@@ -126,10 +126,10 @@ access:
   logoHosts: ["cdn.example.com", "assets.example.org:8443"]
 ```
 
-- `access.requesterDisplay`: `declared` (default) stores the value and passes it to the auth page; `off` accepts it and ignores it (nothing stored or echoed, the page shows the app id). Any other value counts as `off`, with a warning at boot.
-- `access.logoHosts`: the hosts (`host` or `host:port`) a declared logo may come from, default empty, so no declared logo is shown until you list one. A logo on another host is dropped; the request still succeeds. The user's browser fetches the logo from that host, which then sees the user's address: list only hosts you trust, and if your auth page sends a `Content-Security-Policy`, add the same hosts to its `img-src`. Unlike `oauth.logoHosts`, which serves logos of registered OAuth clients, anyone can create an access request: a shared host such as a public CDN would let anyone show any image.
+- `access.requesterDisplay`: `declared` (default, also when unset) stores the value and passes it to the auth page; `off` accepts it and ignores it (nothing stored or echoed, the page shows the app id; a malformed value is still refused). Any other value counts as `off`, with a warning at boot.
+- `access.logoHosts`: the hosts a declared logo may come from, default empty, so no declared logo is shown until you list one. Write each entry as a URL host, the way a browser writes it: lowercase, an international name in its `xn--` form, `host:port` only for a port other than 443, no scheme, no path, no trailing dot. The core matches it against the host of the logo's canonical URL; an entry written otherwise (or a value that is not a list) gets a warning at boot and matches nothing. A logo on another host is dropped; the request still succeeds. The user's browser fetches the logo from that host, which then sees the user's address: list only hosts you trust, and if your auth page sends a `Content-Security-Policy`, add the same hosts to its `img-src`. Unlike `oauth.logoHosts`, which serves logos of registered OAuth clients, anyone can create an access request: a shared host such as a public CDN would let anyone show any image.
 
-Set the same values on every core. Requires the open-pryv.io release after 2.0.0-rc.94.
+Set the same values on every core. Requires open-pryv.io 2.0.0-rc.94 or later.
 
 
 ## Set up email sending

@@ -1684,7 +1684,7 @@ module.exports = exports =
             type: "object"
             optional: true
             description: """
-                        How the auth page names the app: `{ name, logoUri?, purpose? }`. `name` and `purpose` are a text or a map of texts by language code (1 to 32 languages), `name` 1 to 64 characters, `purpose` 1 to 140, no newline, control, zero-width or bidi-override character; `logoUri` an https URL of at most 2048 characters without user information or fragment. Self-declared and unverified: the auth page shows the name with a fixed "not verified" note and the raw `requestingAppId`, and prefers the platform's app catalog entry when there is one (see the [auth request](/reference/#auth-request)). A malformed value is a `400 invalid-parameters` naming the key, never the value; `null` is the same as not sending it; unknown keys inside are ignored. With `access.requesterDisplay: off` (default `declared`) a well-formed value is accepted and ignored. A `logoUri` whose host (`host` or `host:port`) is not in `access.logoHosts` (default empty) is dropped. The request's size ceiling (`access:maxRequestBytes`) still applies. Not kept on the created access. Requires the open-pryv.io release after 2.0.0-rc.94.
+                        How the auth page names the app: `{ name, logoUri?, purpose? }`. `name` and `purpose` are a text or a map of texts by language code (1 to 32 languages); the caps count the stored form (trimmed, NFC-normalised) in UTF-16 code units: `name` 1 to 64, with at least one letter or digit, `purpose` 1 to 140. Refused characters, in the text as sent: control, format (zero-width, bidi, and the zero-width joiner and non-joiner on purpose), private-use, surrogate, unassigned, line and paragraph separators, and variation selectors (U+FE0F is allowed only after a symbol or emoji). `logoUri` is an https URL without user information or fragment, stored and served in its canonical URL form (as a browser parses it, an international host in its `xn--` form), at most 2048 characters in that form. Self-declared and unverified: the auth page shows the name with a fixed "not verified" note and the raw `requestingAppId`, and prefers the platform's app catalog entry when there is one (see the [auth request](/reference/#auth-request)). A malformed value is a `400 invalid-parameters` naming the key, never the value; `null` is the same as not sending it; unknown keys inside are ignored. With `access.requesterDisplay: off` (default `declared`) a well-formed value is accepted and ignored, a malformed one still refused. A `logoUri` whose host (`host`, or `host:port` for a port other than 443), matched on the canonical form, is not in `access.logoHosts` (default empty) is dropped. The request's size ceiling (`access:maxRequestBytes`) still applies. Not kept on the created access. Requires open-pryv.io 2.0.0-rc.94 or later.
                         """
           ,
             key: "requestedPermissions"
@@ -1799,7 +1799,7 @@ module.exports = exports =
             type: "object"
             optional: true
             description: """
-                        Echoed as stored (texts trimmed and normalised, without a `logoUri` dropped for its host) only when the request carried it and the server stored it. Absent from an older core and when `access.requesterDisplay` is `off`. The `NEED_SIGNIN` poll carries the same value for the auth page.
+                        Echoed as stored (texts trimmed and NFC-normalised, `logoUri` in its canonical URL form, or left out when dropped for its host) only when the request carried it and the server stored it. Absent from an older core and when `access.requesterDisplay` is `off`. The `NEED_SIGNIN` poll carries the same value for the auth page.
                         """
           ]
 
@@ -1888,7 +1888,7 @@ module.exports = exports =
             type: "object"
             optional: true
             description: """
-                        (When `NEED_SIGNIN`) The request's stored `requesterDisplay` (`name`, `logoUri` when its host is allowed, `purpose`), for the auth page. Absent when the request carried none or the server did not store it, and never on `ACCEPTED` or `REFUSED`. The auth page's acceptance or refusal cannot set or change it.
+                        (When `NEED_SIGNIN`) The request's stored `requesterDisplay` (`name`, `logoUri` in its canonical form when its host is allowed, `purpose`), for the auth page. Absent when the request carried none or the server did not store it, and never on `ACCEPTED`, `REFUSED` or `ERROR`. The auth page's acceptance or refusal cannot set or change it.
                         """
           ,
             key: "reasonId"
