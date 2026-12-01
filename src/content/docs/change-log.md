@@ -4,6 +4,13 @@ description: Release notes for the Pryv.io API, tracking breaking changes, new w
 ---
 
 
+## 2.0.0-rc.94
+
+An access request can say how the authentication page should name the app, shown to the user as a claim of the app. Two new per-core configuration keys, whose defaults show no declared logo. The account transfer of an account at auto-deletion is not part of this release.
+
+- **Access requests: optional `requesterDisplay`** (`{ name, logoUri?, purpose? }`) on the [auth request](/reference/#auth-request): a display name, a logo and one purpose line. Nothing proves who sent an access request, so the authentication page shows the name with the note "Name and logo provided by the app, not verified" and the raw `requestingAppId`; an app listed in the account app's catalog keeps its catalog name and icon, and a declared name equal to another app's catalog name is not shown. A malformed value (too long, a refused character, a name without a letter or digit, a logo that is not https) is refused with `400 invalid-parameters`, naming the key. The 201 answer echoes what was stored, which is how an app detects support; it is not kept on the created access. See [How your app is named on the sign-in page](/guides/consent/#how-your-app-is-named-on-the-sign-in-page).
+- **Operators:** `access.requesterDisplay` (`declared` by default, or `off`) and `access.logoHosts` (the hosts a declared logo may come from, default empty: no declared logo shown). A malformed entry gets a warning at boot. See [Names and logos that apps declare](/customer-resources/pryv.io-setup/#names-and-logos-that-apps-declare-optional).
+
 ## 2.0.0-rc.93
 
 Invitation tokens, observability settings and DNS records from an administrator session, the OAuth registration policy and the portal settings held once for the platform, per-core pins of the platform configuration, opt-in credentials on the platform database and signed calls between cores, and two additive client fields. No storage migration; no change for clients unless named.
