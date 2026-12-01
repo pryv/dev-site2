@@ -6,7 +6,7 @@ description: "How Pryv.io operators review OAuth apps and decide about app publi
 
 An app's badge on the consent screen says who vouches for it ([validation levels](/customer-resources/oauth-app-review/#validation-levels-and-badges)). Reviewers give and withdraw that trust: they review apps, and decide whether an account is a validated **publisher**. This page is for operators and reviewers; developers publish with the [developer API](/guides/publish-an-app/). Every route is in the [Admin API reference](/reference-admin/#oauth-app-review).
 
-**Versions.** The review of clients and the publisher decisions over HTTP come with open-pryv.io 2.0.0-rc.92. The review of developers' submissions, the decision notices and mail, `ifUpdatedAt` on publisher decisions and the audiences offered to developers come with 2.0.0-rc.94 (upcoming), with the developer API.
+**Versions.** The review of clients and the publisher decisions over HTTP come with open-pryv.io 2.0.0-rc.92. The review of developers' submissions, the decision notices and mail, `ifUpdatedAt` on publisher decisions and the audiences offered to developers come with 2.0.0-rc.94, with the developer API.
 
 ## Who reviews
 
@@ -43,7 +43,7 @@ They take an administrator session or the admin key in scope `full` (refused und
 
 ## Developers' submissions
 
-From 2.0.0-rc.94 (upcoming). A developer asks for an app review by [submitting a draft](/guides/publish-an-app/#4-submit-a-draft): the client row then holds `pending: { digest, submittedAt, by, eventId, eventModified }`, and the content is the draft event in the developer's account. So:
+From 2.0.0-rc.94. A developer asks for an app review by [submitting a draft](/guides/publish-an-app/#4-submit-a-draft): the client row then holds `pending: { digest, submittedAt, by, eventId, eventModified }`, and the content is the draft event in the developer's account. So:
 
 1. **Read it on the owner's home core.** [`GET .../submission`](/reference-admin/#get-a-submission) reads the draft again and compares it with the live client: the reviewed fields it changes (`fields`, `diff` with `from` and `to`), whether the live row already holds it (`applied`), the row approving it would write (`candidate`). Another core answers `421 not-home-core` without naming the right one: ask the cores you reach (the portal does, and each core that is not the home core records that try as a refused read in its trail). The read is recorded in the platform trail (`target: { clientId, draftEventId }`, no content), since it reads an account.
 2. **Approve only the version submitted.** [`submission/approve`](/reference-admin/#approve-a-submission) takes `pending.digest`. It is possible only while the draft still gives that digest (`matches`), is the event version submitted (`changedSinceSubmit: false`) and lists only audiences the platform still offers (`audiencesOutsideBound` empty). Otherwise: `409 stale-resource` (a newer submission replaced it), `409 submission-changed`, `409 submission-gone` (the draft was deleted or moved), `409 no-submission` (withdrawn or decided meanwhile), `400 invalid-submission` (refused by the registration rules, or an audience no longer offered). The developer then submits again. An approval applies the draft (never its secret, owner, origin, kind nor regions), records the app review on it and clears `pending`.
@@ -55,13 +55,13 @@ From 2.0.0-rc.94 (upcoming). A developer asks for an app review by [submitting a
 
 [`PUT /system/admin/oauth/publishers/{userId}`](/reference-admin/#decide-about-a-publisher) sets `status` (`none`, `pending`, `validated`, `suspended`), optionally `displayName` (at most 128 characters, shown on consent screens once validated) and `regions` (`null` removes them), with a `reason`. It counts for every app of the account, on every core, from its next consent offer or refresh. Creating a publisher row needs scope `platform`; a reviewer scoped to a region decides only the rows assigned to its region and may only leave them in regions it covers.
 
-**From 2.0.0-rc.94 (upcoming), the account writes its own row** when it asks for a validation, with the name it asks for and the developer terms it accepted (`agreement`, which decisions keep). So a decision `validated` on a row `none` or `pending` names what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read: `409 stale-resource` when the account changed it since); with neither it answers `400`. **Review tools that validated rows without either must be updated.** The trail records the name before and after.
+**From 2.0.0-rc.94, the account writes its own row** when it asks for a validation, with the name it asks for and the developer terms it accepted (`agreement`, which decisions keep). So a decision `validated` on a row `none` or `pending` names what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read: `409 stale-resource` when the account changed it since); with neither it answers `400`. **Review tools that validated rows without either must be updated.** The trail records the name before and after.
 
 A stored row that cannot be read is never replaced unseen: a reader at scope `platform` sees `{ userId, unreadable: true }`, and a decision on it needs `replaceUnreadable: true` (its former trail and agreement are lost).
 
 ## Decision notices
 
-From 2.0.0-rc.94 (upcoming). A decision about a developer's app (`approve`, `submission/approve`, `submission/reject`, `unvalidate`, `suspend`, `resume`, when it changed the row), or a change of status of a publisher account that entered the developer space itself (it accepted the developer terms, asked for a validation, or holds a developer app), made **on the account's home core**, leaves:
+From 2.0.0-rc.94. A decision about a developer's app (`approve`, `submission/approve`, `submission/reject`, `unvalidate`, `suspend`, `resume`, when it changed the row), or a change of status of a publisher account that entered the developer space itself (it accepted the developer terms, asked for a validation, or holds a developer app), made **on the account's home core**, leaves:
 
 - an event in the account: `oauth-app/decision` on the app's stream, or `oauth-publisher/decision` on the developer space stream, `{ act, clientId?, status, level?, reason, applied?, at }`, with `createdBy` and `modifiedBy` both `system`;
 - one mail to the account, template **`oauth-review-decision`** (en and fr), switch **`services.email.sendOauthReviewDecision`** (on by default), template name `services.email.oauthReviewDecisionTemplate`.

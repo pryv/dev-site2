@@ -2446,7 +2446,7 @@ module.exports = exports =
     id: "oauth-apps"
     title: "OAuth apps (developer API)"
     description: """
-                 From open-pryv.io 2.0.0-rc.94 (upcoming). An account registers and manages its own OAuth applications: registry clients of origin `developer`, owned by the account (its publisher). How to use them, from the draft to the review: [Publish an app](/guides/publish-an-app/); what operators decide: [Review apps and publishers](/customer-resources/oauth-review/).
+                 From open-pryv.io 2.0.0-rc.94. An account registers and manages its own OAuth applications: registry clients of origin `developer`, owned by the account (its publisher). How to use them, from the draft to the review: [Publish an app](/guides/publish-an-app/); what operators decide: [Review apps and publishers](/customer-resources/oauth-review/).
 
                  - **Who may call:** the account's personal token, or the token of one of its [delegates](/guides/account-delegation/), on the account's home core. An app token or a shared token (a group membership included) answers `403 forbidden`. A group account's team members draft with plain events instead (below).
                  - **When:** every method answers `451 unavailable-method` unless the platform's registration mode in force is `delegated` (`oauth.clientRegistration.mode`, read at each call).

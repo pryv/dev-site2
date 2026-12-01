@@ -6,7 +6,7 @@ description: "The Pryv.io platform portal: a modular web app for setup, day-to-d
 
 The **platform portal** is a web application for a Pryv.io platform: the first setup, the day-to-day administration, and a space where app developers manage their applications. It is a static build (open source, [`pryv/app-web-platform-portal`](https://github.com/pryv/app-web-platform-portal)) that calls the administration routes of the cores; it has no server of its own and stores nothing but one checklist in the browser. How a core exposes it: [Serving the portal](/customer-resources/portal-serving/). How to add or replace a module: [Portal modules](/customer-resources/portal-modules/).
 
-**Versions.** The administration side follows the routes of open-pryv.io 2.0.0-rc.91 (setup, sessions, roles), 2.0.0-rc.92 (portal settings, roles and scopes, platform trail, platform configuration, OAuth review) and 2.0.0-rc.93 (invitation tokens, observability, DNS records, custom capabilities). The developer space and the review of developers' submissions need 2.0.0-rc.94 (upcoming); on an earlier core they say "not available on this platform". A portal refuses to start on a core whose portal `contract` it does not know (contract `1` today).
+**Versions.** The administration side follows the routes of open-pryv.io 2.0.0-rc.91 (setup, sessions, roles), 2.0.0-rc.92 (portal settings, roles and scopes, platform trail, platform configuration, OAuth review) and 2.0.0-rc.93 (invitation tokens, observability, DNS records, custom capabilities). The developer space and the review of developers' submissions need 2.0.0-rc.94; on an earlier core they say "not available on this platform". A portal refuses to start on a core whose portal `contract` it does not know (contract `1` today).
 
 ## Signing in
 
@@ -72,4 +72,4 @@ portal:
     order: [overview, users]     # module ids listed first, in this order
 ```
 
-From 2.0.0-rc.93 these three keys can also be held once for every core in the [platform store](/customer-resources/platform-configuration/#keys-the-platform-store-holds) (`config:write`, applied at once). A core that does not answer the settings route (404, before 2.0.0-rc.92) gets both spaces and every module. From 2.0.0-rc.94 (upcoming) the settings also say whether app registration is `delegated`, which turns the developer space on.
+From 2.0.0-rc.93 these three keys can also be held once for every core in the [platform store](/customer-resources/platform-configuration/#keys-the-platform-store-holds) (`config:write`, applied at once). A core that does not answer the settings route (404, before 2.0.0-rc.92) gets both spaces and every module. From 2.0.0-rc.94 the settings also say whether app registration is `delegated`, which turns the developer space on.

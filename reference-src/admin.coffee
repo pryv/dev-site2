@@ -18,8 +18,8 @@ keyOnly = (breakGlass) ->
 sinceSetup = "From open-pryv.io 2.0.0-rc.91."
 since92 = "From open-pryv.io 2.0.0-rc.92."
 since93 = "From open-pryv.io 2.0.0-rc.93."
-since94 = "From open-pryv.io 2.0.0-rc.94 (upcoming)."
-notifiedText = "From 2.0.0-rc.94 (upcoming) the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices))."
+since94 = "From open-pryv.io 2.0.0-rc.94."
+notifiedText = "From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices))."
 
 homeCore = "A personal token is accepted on its account's home core only: elsewhere the call answers `400 invalid-operation` with `data.homeCoreUrl`, the URL of the core to send it to."
 
@@ -1144,7 +1144,7 @@ module.exports = exports =
     description: """
                  #{since92} The review acts of `bin/oauth-client.js` and the decisions about app publishers, over HTTP. None asks for a second factor; none is break-glass. These permissions come only from grants at scope `platform` or `region:<r>`, and each route keeps to the rows the caller's grants cover by region: a row out of reach answers 404, as a missing one. See [OAuth control levels and app review](/customer-resources/oauth-app-review/#review-over-http). Answers carry `Cache-Control: no-store`, never a secret hash, and mask a capability URL's token. The acts are recorded in the platform trail, in the acting administrator's trail and in the client owner's or publisher's trail; the reads are not audited (except a submission read, from 2.0.0-rc.94).
 
-                 From 2.0.0-rc.94 (upcoming), with the [developer API](/guides/publish-an-app/): the review of developers' submissions (on the owner's home core) and decision notices to developers. See [Review apps and publishers](/customer-resources/oauth-review/).
+                 From 2.0.0-rc.94, with the [developer API](/guides/publish-an-app/): the review of developers' submissions (on the owner's home core) and decision notices to developers. See [Review apps and publishers](/customer-resources/oauth-review/).
                  """
     sections: [
       id: "oauth-clients-list"
@@ -1162,7 +1162,7 @@ module.exports = exports =
           http:
             text: "query parameter"
           description: """
-                       `true`: only the review queue (developer clients whose review does not stand, and clients under review), computed at each read. From 2.0.0-rc.94 (upcoming) the queue also holds the developer clients waiting with a submission.
+                       `true`: only the review queue (developer clients whose review does not stand, and clients under review), computed at each read. From 2.0.0-rc.94 the queue also holds the developer clients waiting with a submission.
                        """
         ,
           key: "pending"
@@ -1216,7 +1216,7 @@ module.exports = exports =
           key: "clients"
           type: "array of objects"
           description: """
-                       One line per client: `clientId`, `kind`, `origin`, `owner`, `name`, `status`, `regions`, `updatedAt` and the review fields (`validation`, `digest`, `reviewStands`, `inQueue`); from 2.0.0-rc.94 (upcoming), `pending: { digest, submittedAt, by }` when a submission waits (`by`: the account id, or `delegate:<relationship id>`).
+                       One line per client: `clientId`, `kind`, `origin`, `owner`, `name`, `status`, `regions`, `updatedAt` and the review fields (`validation`, `digest`, `reviewStands`, `inQueue`); from 2.0.0-rc.94, `pending: { digest, submittedAt, by }` when a submission waits (`by`: the account id, or `delegate:<relationship id>`).
                        """
         ]
     ,
@@ -1277,7 +1277,7 @@ module.exports = exports =
       description: """
                    Validates the row as the reviewer read it. On a developer's client it records the app review; on a client under review it also approves the held changes (back to `active`); on a suspended one it approves the changes made meanwhile (it stays suspended). The answer does not give the new digest: read the client again.
 
-                   From 2.0.0-rc.94 (upcoming): it also brings back a client of any kind left under review; on a developer's client waiting with a submission, it clears the submission when the submission's digest is the one approved (its content is the row's), while a submission holding other content keeps waiting for [Approve a submission](#approve-a-submission) or [Reject a submission](#reject-a-submission). #{notifiedText}
+                   From 2.0.0-rc.94: it also brings back a client of any kind left under review; on a developer's client waiting with a submission, it clears the submission when the submission's digest is the one approved (its content is the row's), while a submission holding other content keeps waiting for [Approve a submission](#approve-a-submission) or [Reject a submission](#reject-a-submission). #{notifiedText}
 
                    #{credential("oauthClients:review", false)}
                    """
@@ -1323,7 +1323,7 @@ module.exports = exports =
         key: "concurrent-update"
         http: "409"
         description: """
-                     From 2.0.0-rc.94 (upcoming): the row kept changing under the act; nothing written, read it again.
+                     From 2.0.0-rc.94: the row kept changing under the act; nothing written, read it again.
                      """
       ]
     ,
@@ -1632,7 +1632,7 @@ module.exports = exports =
           key: "publishers"
           type: "array of objects"
           description: """
-                       Per publisher: `userId`, `status`, `displayName`, `regions`, `updatedAt`; from 2.0.0-rc.94 (upcoming) also `agreement` (the developer terms the account accepted), and a stored row that cannot be read as `{ userId, unreadable: true }`, to a reader at scope `platform` and without a `status` filter.
+                       Per publisher: `userId`, `status`, `displayName`, `regions`, `updatedAt`; from 2.0.0-rc.94 also `agreement` (the developer terms the account accepted), and a stored row that cannot be read as `{ userId, unreadable: true }`, to a reader at scope `platform` and without a `status` filter.
                        """
         ]
     ,
@@ -1649,7 +1649,7 @@ module.exports = exports =
           key: "publisher"
           type: "object"
           description: """
-                       `userId`, `status`, `displayName`, `regions`, `updatedAt` and `statusLog` (the last 50 decisions: `{ at, by, from, to, reason }`). From 2.0.0-rc.94 (upcoming): `agreement` (`{ version, acceptedAt }`), the account's own requests in `statusLog` (reason `request`, at most 10 kept), and `{ userId, unreadable: true }` for a stored row that cannot be read, to a reader at scope `platform` (404 to others).
+                       `userId`, `status`, `displayName`, `regions`, `updatedAt` and `statusLog` (the last 50 decisions: `{ at, by, from, to, reason }`). From 2.0.0-rc.94: `agreement` (`{ version, acceptedAt }`), the account's own requests in `statusLog` (reason `request`, at most 10 kept), and `{ userId, unreadable: true }` for a stored row that cannot be read, to a reader at scope `platform` (404 to others).
                        """
         ]
       errors: [
@@ -1667,7 +1667,7 @@ module.exports = exports =
       description: """
                    Sets a publisher's status: `validated` makes its apps Publisher Validated, on every core, from their next consent offer or refresh. Creating a row (none stored yet) needs a grant at scope `platform`; a reviewer scoped to a region decides only the rows assigned to its region, and may only leave them in regions it covers. Suspending a publisher does not un-validate its reviewed apps: suspend each such client to stop it.
 
-                   **From 2.0.0-rc.94 (upcoming), possibly breaking for review tools:** an account writes its own publisher row when it asks for a validation (`oauthPublisher.request`, with the name it asks for). So a decision `validated` on a row `none` or `pending` must say what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read); with neither it answers `400`. Any decision may carry `ifUpdatedAt`. The trail's `diff` records the name before and after. A decision keeps the row's `agreement`. A change of status is noticed to an account that entered the developer space itself (accepted the developer terms, asked for a validation, or holds a developer client), on its home core; about any other account it is recorded only. #{notifiedText}
+                   **From 2.0.0-rc.94, possibly breaking for review tools:** an account writes its own publisher row when it asks for a validation (`oauthPublisher.request`, with the name it asks for). So a decision `validated` on a row `none` or `pending` must say what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read); with neither it answers `400`. Any decision may carry `ifUpdatedAt`. The trail's `diff` records the name before and after. A decision keeps the row's `agreement`. A change of status is noticed to an account that entered the developer space itself (accepted the developer terms, asked for a validation, or holds a developer client), on its home core; about any other account it is recorded only. #{notifiedText}
 
                    #{credential("publishers:review", false)}
                    """
@@ -1741,7 +1741,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     A malformed parameter, or `regions` outside the reviewer's reach; from 2.0.0-rc.94 (upcoming), `validated` on a row `none` or `pending` without `displayName` nor `ifUpdatedAt`.
+                     A malformed parameter, or `regions` outside the reviewer's reach; from 2.0.0-rc.94, `validated` on a row `none` or `pending` without `displayName` nor `ifUpdatedAt`.
                      """
       ,
         key: "invalid-operation"
@@ -2804,7 +2804,7 @@ module.exports = exports =
                  - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse.
                  - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.
                  - **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.
-                 - **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 (upcoming) `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).
+                 - **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).
                  - **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.
                  - **integrity-check.js**, **backfill-access-index.js**, **breach-scope.js**, **reconcile-user-cores.js**: maintenance.
                  - **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.

@@ -6,7 +6,7 @@ description: "How a developer registers an OAuth application on a Pryv.io platfo
 
 On a Pryv.io platform whose operator lets developers register their own OAuth applications, any account of the platform can **publish an app**: register it as an OAuth client the platform serves, give it testers, have it reviewed, and change it over time. This guide is for developers. The calls are in the API reference under [OAuth apps (developer API)](/reference/#methods-oauth-apps); how users then authorize the app is in [OAuth2 app authorization](/customer-resources/auth-oauth2/); what the operator decides is in [Review apps and publishers](/customer-resources/oauth-review/).
 
-**Version.** The developer API comes with open-pryv.io 2.0.0-rc.94 (upcoming). It answers only on a platform whose registration mode is `delegated` (`oauth.clientRegistration.mode`): elsewhere every method answers `451 unavailable-method`. A platform says which mode is in force without any credential, in `developer.registration` of [`GET /system/portal/settings`](/reference-admin/#get-the-portal-settings).
+**Version.** The developer API comes with open-pryv.io 2.0.0-rc.94. It answers only on a platform whose registration mode is `delegated` (`oauth.clientRegistration.mode`): elsewhere every method answers `451 unavailable-method`. A platform says which mode is in force without any credential, in `developer.registration` of [`GET /system/portal/settings`](/reference-admin/#get-the-portal-settings).
 
 ## What you publish
 
