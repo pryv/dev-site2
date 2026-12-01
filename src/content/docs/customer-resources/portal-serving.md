@@ -65,6 +65,8 @@ Only the repository's CI publishes, from a tag, after its checks; each release a
 
 **Upgrade** by changing the version in the `proxy:` address (or unpacking the new release for `static:`), on every core, then restart. The portal refuses to start on a core whose contract it does not know: pick a version for your core's contract.
 
+**Installed with 2.0.0-rc.91 to 2.0.0-rc.93?** The wizard of those releases wrote `.../app-web-platform-portal/0.1.0/`, a version that was never published (the first published version is 0.3.0), so that entry answers 404. Change it to the version of your core release (0.3.0 for 2.0.0-rc.94, 0.3.1 for 2.0.0-rc.95, 0.4.0 for 2.0.0-rc.96), then restart.
+
 ## The residual risk of proxied code, and `static:`
 
 With `proxy:`, the code runs from the publishing host with the administrator's session. The policy stops it from loading foreign code and from calling hosts outside the platform, but **`connect-src` to the platform's own hosts does not stop exfiltration**: a tampered build could still write a stolen token as an event into an account its author holds on the same platform, send it in the URL of another hosted site whose `proxy:` forwards to its own upstream, or navigate the page away with it. Whoever can change the published build runs code with administrator sessions on every platform that points at it; the immutable version directories, the protected repository and the CI-only publishing narrow that, they do not remove it.
