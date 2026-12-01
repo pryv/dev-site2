@@ -377,7 +377,7 @@ module.exports = exports =
                    Classes, first match wins (`last` is the part of the method id after its last dot; a method id without a dot is its own `last`):
                    1. `auth.*`, `mfa.*`, `oauth.*`, `sso.*` are `session`;
                    2. `read` when `last` starts with `get`, `list`, `check` or `retrieve`, or is `info`, `usernameChanges`, `controlledStatus` or `extIdHolds`;
-                   3. `write` when `last` starts with `create`, `update`, `delete`, `set`, `replace`, `claim`, `release`, `change`, `accept`, `refuse`, `cancel`, `detach`, `dismiss`, `issue`, `notify`, `request`, `reset`, `verify`, `test`, `transfer`, `deactivate`, `erase` or `rotate`, or is `adminRelease` or `extIdRelease`;
+                   3. `write` when `last` starts with `create`, `update`, `delete`, `set`, `replace`, `claim`, `release`, `change`, `accept`, `refuse`, `cancel`, `detach`, `dismiss`, `issue`, `notify`, `request`, `reset`, `verify`, `test`, `transfer`, `deactivate`, `erase` or `rotate` (and, from 2.0.0-rc.94, upcoming, `submit` or `withdraw`: the [developer API](#methods-oauth-apps)'s `oauthApps.submit` and `oauthApps.withdraw`), or is `adminRelease` or `extIdRelease`;
                    4. anything else is `other`.
 
                    The same classes count the audit trail over time in [get audit summary](#methods-audit-audit-getSummary) (from 2.0.0-rc.86).

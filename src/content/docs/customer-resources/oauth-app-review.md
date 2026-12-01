@@ -13,7 +13,7 @@ The registration modes, the validation levels, the per-level policies and the ba
 `oauth.clientRegistration.mode`, the same on every core:
 
 - **`curated`** (the default): the operator registers every client with `bin/oauth-client.js`. An upgraded platform with an unchanged configuration behaves as before. A client a developer registered (`origin: developer`, left from a `delegated` period) is **not served** while the mode is `curated`: `/oauth2/authorize` redirects back with `unauthorized_client`, the consent answers `403 access_denied` with `reason: developer-clients-not-served`, and its refresh is refused. Its row and grants are kept: switching back to `delegated` serves it again.
-- **`delegated`**: Pryv.io accounts may also register registry clients (`origin: developer`, owned by the registering account), under the operator's policy below. The core refuses to boot with it when no OAuth extension is installed. The registration by a developer comes with the developer API of a later release: today no command creates a developer's client.
+- **`delegated`**: Pryv.io accounts may also register registry clients (`origin: developer`, owned by the registering account), under the operator's policy below. The core refuses to boot with it when no OAuth extension is installed. Accounts register their apps with the developer API from open-pryv.io 2.0.0-rc.94 (upcoming): see [Publish an app](/guides/publish-an-app/); before it, no command creates a developer's client. **A developer can register an app only once `oauth.clientRegistration.audiences` lists the resource URLs its tokens may be used at** ([what developers may register](/customer-resources/oauth-review/#what-developers-may-register)).
 - **`oauth.clientRegistration.whoMayRegister`** (`delegated` only): `validatedPublishers` (the default: only accounts whose publisher the operator validated) or `anyAccount` (the boot logs a warning).
 
 From open-pryv.io 2.0.0-rc.93, `mode`, `whoMayRegister` and each `levels.<level>.<setting>` below can also be set once for every core in the [platform store](/customer-resources/platform-configuration/#keys-the-platform-store-holds) (an owner, with a recent second factor); a store value applies at once and replaces each core's file value, except on a core that pins it (`platform.configStore.localOnly`).
@@ -45,7 +45,7 @@ The level is decided again at the consent and at each refresh. It is answered to
 
 - **`consent`**: `allow` (the default), `testers` or `refuse`.
   - `refuse`: `/oauth2/authorize` redirects back with `unauthorized_client`, the consent answers `403 access_denied` (`reason: client-not-validated`), and **the refresh of grants already given is refused too** (`400 unauthorized_client`; the refresh token is kept, so it works again if the level or the policy changes back).
-  - `testers`: only the client's testers may consent, for now its owner account; anyone else gets `403 access_denied`, `reason: client-testers-only`. A client without an owner (an operator's or a metadata-document client) has no testers.
+  - `testers`: only the client's testers may consent: its owner account and, from 2.0.0-rc.94 (upcoming), the usernames its owner lists ([testers](/guides/publish-an-app/#3-testers)), on every core; anyone else gets `403 access_denied`, `reason: client-testers-only`. A client without an owner (an operator's or a metadata-document client) has no testers.
 - **`scopeTemplate`**: the widest scope a client of that level may get, in the OAuth extension's grammar. A request that resolves to more is refused (`invalid_scope` at `/oauth2/authorize`; `400 invalid_scope`, `reason: client-scope-template`, at the consent). `openid` and `offline_access` are not restricted by it.
 - **`maxGrants`** (1 to 100 000): how many accounts a client of that level may reach; a new account past the cap gets `403 access_denied`, `reason: client-grant-limit`. Approximate by design: accounts consenting at the same moment at the cap may all be refused, and an account's own revocation does not give its unit back (`bin/oauth-client.js purge-grants` and `revoke` do).
 
@@ -57,31 +57,7 @@ An account app lists the apps an account granted, with the badge of each as it s
 
 ## Review over HTTP
 
-The review acts of `bin/oauth-client.js` and the decisions about publishers are also served over HTTP, for the administration portal and scripts. The same code writes the row as the CLI does. Creating or editing clients stays with the CLI.
-
-| Route | Permission |
-|---|---|
-| [`GET /system/admin/oauth/clients`](/reference-admin/#list-oauth-clients) `?queue=&origin=&status=&limit=&skip=` | `oauthClients:read` |
-| [`GET /system/admin/oauth/clients/{clientId}`](/reference-admin/#get-an-oauth-client) | `oauthClients:read` |
-| [`POST .../clients/{clientId}/approve`](/reference-admin/#approve-an-oauth-client) `{ digest, reason? }` | `oauthClients:review` |
-| [`POST .../clients/{clientId}/unvalidate`](/reference-admin/#withdraw-an-app-review) `{ reason }` | `oauthClients:review` |
-| [`POST .../clients/{clientId}/suspend`](/reference-admin/#suspend-an-oauth-client) `{ reason }` | `oauthClients:review` |
-| [`POST .../clients/{clientId}/resume`](/reference-admin/#resume-an-oauth-client) `{ reason? }` | `oauthClients:review` |
-| [`GET /system/admin/oauth/publishers`](/reference-admin/#list-publishers) `?status=&limit=&skip=` | `publishers:read` |
-| [`GET /system/admin/oauth/publishers/{userId}`](/reference-admin/#get-a-publisher) | `publishers:read` |
-| [`PUT /system/admin/oauth/publishers/{userId}`](/reference-admin/#decide-about-a-publisher) `{ status, displayName?, regions?, reason }` | `publishers:review` |
-
-They take an administrator session or the admin key in scope `full` (refused under `break-glass`); none asks for a second factor (each act is reversible and recorded). The `app-reviewer` role holds every permission above; `owner` too; `operator`, `auditor` and `viewer` hold the two reads.
-
-**Region rule.** OAuth clients and publishers are platform-wide, so these permissions come only from grants at scope `platform` or `region:<r>` (a zone, hosting or core scope gives none, nor do a core's local grants; a core's local policy may still withhold them). Each route keeps to the rows the caller's grants cover: `platform` covers every row; `region:<r>` covers a row whose `regions` are all `r`; a row without `regions` needs `platform`. This holds for the lists and the reads too. A row out of reach answers 404, as a missing one.
-
-**Approve what was read.** A client is answered with its review `digest`. `approve` takes that digest: without the current one it answers `409 stale-resource` and writes nothing, and its answer does not give the new digest (read the client again), so what is approved is always what was read. On a developer's client it records the app review; on a client under review it also approves the held changes. `unvalidate` withdraws a developer's client review. `resume` refuses a client under review or holding unapproved changes (approve it first). A row the registration rules now refuse answers `400 invalid-row` on `approve` and `unvalidate`.
-
-**The queue** (`queue=true`) is computed at each read: developer clients whose review does not stand, and clients under review.
-
-**A publisher decision** sets `status` (`none`, `pending`, `validated`, `suspended`), optionally `displayName` and `regions` (`null` removes them), with a `reason`. It counts for every client of the account, on every core, from its next consent offer or refresh. Creating a publisher row needs scope `platform`; a reviewer scoped to a region decides only the rows assigned to its region, and may only leave them in regions it covers.
-
-**Audit.** Every act is recorded in the [platform trail](/customer-resources/admin-audit/) of the core that served it (who acted with which grant, the client or publisher, status and level before and after, the reason, and for `approve` the digest), in the acting administrator's own trail and, when that account is on this core, in the trail of the client's owner (`oauth.client.reviewed`) or of the publisher (`oauth.publisher.reviewed`). There, the actor is named `platform-administrator`, never the administrator's account, and the reviewer's reason is given as written: write it for the developer to read. The reads are not recorded.
+From open-pryv.io 2.0.0-rc.92 the review acts of `bin/oauth-client.js` (approve, withdraw a review, suspend, resume) and the decisions about publishers are also served over HTTP, under `/system/admin/oauth`, for the administration portal and scripts: the same code writes the row as the CLI does. The `app-reviewer` role holds every review permission; these permissions come only from grants at scope `platform` or `region:<r>`, and each route keeps to the rows the caller's grants cover by region. From 2.0.0-rc.94 (upcoming) they also serve the review of developers' submissions, and decisions are noticed to developers. How to review, step by step: [Review apps and publishers](/customer-resources/oauth-review/).
 
 ## From a core's shell
 

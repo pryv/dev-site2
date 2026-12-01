@@ -4,7 +4,7 @@ description: How to configure transactional emails in Open Pryv.io (welcome, pas
 ---
 
 
-Open Pryv.io sends seven kinds of transactional email:
+Open Pryv.io sends these kinds of transactional email:
 
 | Type | Sent when | Template | Switch |
 |---|---|---|---|
@@ -16,6 +16,7 @@ Open Pryv.io sends seven kinds of transactional email:
 | **external id released** | the administrator releases an external id the account held | `external-id-released` | `services.email.sendExternalIdReleased` (**on by default**) |
 | **auto-deletion confirmation** | the holder changes the account's auto-deletion setting, clearing included | `account-deletion-scheduled` | `services.email.sendAccountDeletionScheduled` (**on by default**) |
 | **auto-deletion reminders and transfer** | reminders before an auto-deletion, a deletion on hold, and the six mails of a transfer to a beneficiary | `account-deletion-reminder`, `account-deletion-blocked`, `account-transfer-named`, `-claim`, `-started`, `-cancelled`, `-lapsed`, `-completed` | `services.email.sendAccountDeletionReminder`, `sendAccountDeletionBlocked`, `sendAccountTransferNamed`, `sendAccountTransferClaim`, `sendAccountTransferStarted`, `sendAccountTransferCancelled`, `sendAccountTransferLapsed`, `sendAccountTransferCompleted` (**all on by default**); see [Account auto-deletion](/customer-resources/account-auto-deletion/#mails) |
+| **OAuth review decision** | from open-pryv.io 2.0.0-rc.94 (upcoming), in registration mode `delegated`: a reviewer decides about a developer's app, or about the publisher status of an account that entered the developer space, on the account's home core | `oauth-review-decision` | `services.email.sendOauthReviewDecision` (**on by default**); see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices) for its variables. A deployment seeded earlier adds the template with `bin/mail.js templates set` |
 
 Every `services.email.send...` switch is a boolean and defaults to `true`. `services.email.enabled` is the switch of the whole feature: `false` turns every mail off, whatever the `send...` switches say; `true` (the default) leaves each mail to its own switch.
 
