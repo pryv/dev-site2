@@ -213,6 +213,7 @@ export default defineConfig({
 						{ slug: 'customer-resources/auth-sso', badge: { text: 'Beta', variant: 'caution' } },
 						{ slug: 'customer-resources/external-ids' },
 						{ slug: 'customer-resources/account-auto-deletion' },
+						{ slug: 'customer-resources/managed-storage' },
 						{ slug: 'customer-resources/aliases-and-username-changes' },
 						{ slug: 'customer-resources/system-streams' },
 						{ slug: 'customer-resources/audit-setup' },

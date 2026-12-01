@@ -976,7 +976,7 @@ module.exports = exports =
 
                        **[Streams query](##{dataStructure.getDocId("streams-query")})**: Object used for filtering events by complex streamIds relations.
 
-                       By default, all accessible events are returned regardless of their stream.
+                       By default, all accessible events are returned regardless of their stream, except those of the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams, where the platform runs one), which are returned only when `streams` names them (or the store root `:_managed:`).
                        """
         ,
           key: "tags"
@@ -1727,7 +1727,7 @@ module.exports = exports =
           type: "[identifier](##{dataStructure.getDocId("identifier")})"
           optional: true
           description: """
-                       The id of the parent stream from which to retrieve streams. Default: `null` (returns all accessible streams from the root level).
+                       The id of the parent stream from which to retrieve streams. Default: `null` (returns all accessible streams from the root level). The root level does not list the [managed store](/customer-resources/managed-storage/): ask for its tree with `parentId: ':_managed:'`.
                        """
         ,
           key: "state"
@@ -1948,6 +1948,8 @@ module.exports = exports =
                    Gets accesses that were created by your access token, unless you're using a personal token then it returns all accesses.
                    Only returns accesses that are active when making the request. To include accesses that have expired or were deleted, use
                    the `includeExpired` or `includeDeletions` parameters respectively.
+
+                   The platform accesses of the [managed store](/customer-resources/managed-storage/) are never listed to another access, the personal one included (see `clientData` in the [access](##{dataStructure.getDocId("access")}) structure).
 
                    A delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) also lists all accesses, but receives `token` and `apiEndpoint` only for itself and for the accesses it created; the other accesses are returned without them.
 

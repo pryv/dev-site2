@@ -701,7 +701,7 @@ module.exports = exports =
               key: "erasures"
               type: "array of objects"
               description: """
-                          One object per erased account: `userIdHash` and `usernameHash` (hex HMAC-SHA256 of the user id and of the lowercased username), `keyId` (the key they were made with), `startedAt` and `deletedAt` (milliseconds since the epoch), `trigger` (`holder`, `admin`, `date`, `inactivity`, `transfer-fallback`, `unfinished-registration`, `ledger-replay`, or `unknown` for an erasure started by an earlier version; `transfer-fallback` and `unfinished-registration` from open-pryv.io 2.0.0-rc.90), `coreId`, `stepsCompleted`, `auditMode` (`erase` or `keep`), `attempts`, `serverVersion`, `v` (the record version); `restoredAt` when the account was restored since with `--restore-erased`; `firstDeletedAt` and `firstTrigger` when `bin/erasures.js --replay` erased again an account a storage restore brought back (the first erasure's date and trigger). Never a username, an email or account data.
+                          One object per erased account: `userIdHash` and `usernameHash` (hex HMAC-SHA256 of the user id and of the lowercased username), `keyId` (the key they were made with), `startedAt` and `deletedAt` (milliseconds since the epoch), `trigger` (`holder`, `admin`, `date`, `inactivity`, `transfer-fallback`, `unfinished-registration`, `ledger-replay`, or `unknown` for an erasure started by an earlier version; `transfer-fallback` and `unfinished-registration` from open-pryv.io 2.0.0-rc.90), `coreId`, `stepsCompleted`, `auditMode` (`erase` or `keep`), `attempts`, `serverVersion`, `v` (the record version); `restoredAt` when the account was restored since with `--restore-erased`; `firstDeletedAt` and `firstTrigger` when `bin/erasures.js --replay` erased again an account a storage restore brought back (the first erasure's date and trigger); `managedData` (`none`, `erased` or `retained`: what became of the account's [managed data](#managed-storage), from the open-pryv.io release after 2.0.0-rc.95; absent on rows written by a core without the managed store or by an earlier release). Never a username, an email or account data.
                           """
             ,
               key: "next"
@@ -823,6 +823,577 @@ module.exports = exports =
               ]
               keyId: "a1b2c3d4"
               otherKeyRecords: 0
+          ]
+        ]
+      ,
+        id: "managed-storage"
+        title: "Managed storage"
+        adminOnly: true
+        description: """
+                    The [managed store](/customer-resources/managed-storage/) of each account: streams and events the platform controls (stream ids `:_managed:...`), and the managed data an erased account left behind (the **retained data**). From the open-pryv.io release after 2.0.0-rc.95, while `managedStorage.active` is true; otherwise every route below answers `404 unknown-resource`.
+
+                    Served under `/system/admin/managed-storage/` by **the core that hosts the account** (or, for retained data, the core that hosted it): an account of another core, or an unknown one, answers `404`, as `DELETE /system/users/{username}` does. Each core keeps its own managed data and judges whether an account still exists on its own accounts only.
+
+                    Called with an administrator session (`Authorization: AdminSession <token>`, see [setup and administrators](https://github.com/pryv/open-pryv.io/blob/master/docs/setup-and-administrators.md)) holding the permission each route names, or with the admin key when `auth.adminAccessKeyScope` is `full` (none of these routes is `break-glass`). `managedStorage:write` and `managedStorage:delete` need a recent second factor: without one, a session gets `403 forbidden` with `data.stepUp: true` (renew it with `POST /system/admin/session/step-up`, then repeat the call). A credential that is refused answers `404`, as an unknown route does.
+
+                    Answers are never cached (`Cache-Control: no-store`). Every call is recorded in the platform trail with the account (its user id and the keyed hash of its username), never a token nor event content; the method ids are `system.managedStorage.<method>` (`getAccount`, `createRoot`, `deleteRoot`, `listRetained`, `lookupRetained`, `getRetainedStreams`, `getRetainedEvents`, `deleteRetained`). An unknown parameter is refused with `400 invalid-parameters-format`.
+                    """
+        sections: [
+          id: "managedStorage.getAccount"
+          type: "method"
+          title: "Get managed storage status"
+          http: "GET /system/admin/managed-storage/accounts/{username}"
+          httpOnly: true
+          server: "core"
+          description: """
+                      Whether the account is enabled (it holds a root platform access) and how much managed data it holds. Permission `managedStorage:read`.
+                      """
+          params:
+            properties: [
+              key: "username"
+              type: "string"
+              http:
+                text: "set in request path"
+              description: """
+                          The account, on this core.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "enabled"
+              type: "boolean"
+              description: """
+                          `true` when the account holds a root platform access.
+                          """
+            ,
+              key: "userId"
+              type: "string"
+              description: """
+                          The account's user id: the retained data of the account, once erased, is addressed by it.
+                          """
+            ,
+              key: "streams"
+              type: "number"
+              description: """
+                          The number of managed streams of the account.
+                          """
+            ,
+              key: "events"
+              type: "number"
+              description: """
+                          The number of managed events of the account.
+                          """
+            ]
+          errors: [
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        No such account on this core, or the managed store is not active.
+                        """
+          ]
+          examples: [
+            title: "Reading the status of an account"
+            params:
+              username: "alice"
+            result:
+              enabled: true
+              userId: "cm4f2x8k10000a1b2c3d4e5f6"
+              streams: 3
+              events: 412
+          ]
+        ,
+          id: "managedStorage.createRoot"
+          type: "method"
+          title: "Create the root platform access"
+          http: "POST /system/admin/managed-storage/accounts/{username}/root"
+          httpOnly: true
+          server: "core"
+          description: """
+                      Creates the account's root platform access, or answers the existing one (same id and token): the call is idempotent. The root is an `app` access named `platform:root`, without expiry, holding `manage` on the store root `:_managed:`. With it the platform creates the managed streams (standard [create stream](/reference/#methods-streams-streams-create)) and the `shared` accesses of its services (standard [create access](/reference/#methods-accesses-accesses-create)). Platform accesses are hidden from every other access of the account (see the [access](/reference/#data-structure-access) structure).
+
+                      Permission `managedStorage:write`, recent second factor. The answer carries a token: hand it to the platform service directly and keep it out of logs. There is no token rotation: a leaked root is revoked with [Delete the root platform access](#delete-the-root-platform-access), which also revokes the accesses it created, then minted again.
+                      """
+          params:
+            properties: [
+              key: "username"
+              type: "string"
+              http:
+                text: "set in request path"
+              description: """
+                          The account, on this core.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "userId"
+              type: "string"
+              description: """
+                          The account's user id. Keep it: the retained data of the account, once erased, is addressed by it.
+                          """
+            ,
+              key: "access"
+              type: "object"
+              description: """
+                          The root access: `id`, `token` and `apiEndpoint`.
+                          """
+            ]
+          errors: [
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        No such account on this core, or the managed store is not active.
+                        """
+          ,
+            key: "forbidden"
+            http: "403"
+            description: """
+                        The administrator session's second factor is not recent enough (`data.stepUp: true`).
+                        """
+          ]
+          examples: [
+            title: "Enabling an account"
+            params:
+              username: "alice"
+            result:
+              userId: "cm4f2x8k10000a1b2c3d4e5f6"
+              access:
+                id: "cl9q7w3e20001z9y8x7w6v5u4"
+                token: "cl9q7w3e30002t5r4e3w2q1p0"
+                apiEndpoint: "https://cl9q7w3e30002t5r4e3w2q1p0@alice.pryv.me/"
+          ]
+        ,
+          id: "managedStorage.deleteRoot"
+          type: "method"
+          title: "Delete the root platform access"
+          http: "DELETE /system/admin/managed-storage/accounts/{username}/root"
+          httpOnly: true
+          server: "core"
+          description: """
+                      Deletes the account's root platform access and every access it created. The managed data stays. A running core may still accept a deleted token until its access cache expires (`caching.accessMaxAgeSeconds`, 60 seconds by default). Permission `managedStorage:write`, recent second factor.
+                      """
+          params:
+            properties: [
+              key: "username"
+              type: "string"
+              http:
+                text: "set in request path"
+              description: """
+                          The account, on this core.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "userId"
+              type: "string"
+              description: """
+                          The account's user id.
+                          """
+            ,
+              key: "accessDeletion"
+              type: "object"
+              description: """
+                          The deleted root: `{ id }`.
+                          """
+            ,
+              key: "relatedDeletions"
+              type: "array of objects"
+              description: """
+                          The accesses the root had created, deleted with it: `[{ id }]`.
+                          """
+            ]
+          errors: [
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        No such account on this core, the account holds no root, or the managed store is not active.
+                        """
+          ,
+            key: "forbidden"
+            http: "403"
+            description: """
+                        The administrator session's second factor is not recent enough (`data.stepUp: true`).
+                        """
+          ]
+          examples: [
+            title: "Revoking the platform accesses of an account"
+            params:
+              username: "alice"
+            result:
+              userId: "cm4f2x8k10000a1b2c3d4e5f6"
+              accessDeletion:
+                id: "cl9q7w3e20001z9y8x7w6v5u4"
+              relatedDeletions: [
+                id: "cl9r1t2y30003m4n5b6v7c8x9"
+              ]
+          ]
+        ,
+          id: "managedStorage.listRetained"
+          type: "method"
+          title: "List retained data"
+          http: "GET /system/admin/managed-storage/retained"
+          httpOnly: true
+          server: "core"
+          description: """
+                      Lists the retained data of this core: the managed data of the erased accounts it held, kept under a retention record (`managedStorage.onUserDelete: keep`, the default), oldest erasure first, and the orphan managed data the retention sweep adopted. An id that is again a live account of this core (an account restored over data retained under its id) is left out. Permission `managedStorage:read`.
+                      """
+          params:
+            properties: [
+              key: "limit"
+              type: "number"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          The page size, a whole number from 1 to 1000. Defaults to 200.
+                          """
+            ,
+              key: "skip"
+              type: "number"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          The number of records to skip. Defaults to 0.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "retained"
+              type: "array of objects"
+              description: """
+                          One view per retention record: `userId`; `deletedAt` (the erasure time, seconds since the epoch); `retainedAt` (when the record was last written, seconds); `coreId`; `usernameHash` and `usernameHashKeyId` (the keyed hash of the username and the key it was made with, as in the [erasure ledger](#erasures); never the username itself); `origin` (`orphan` for data the sweep adopted as orphan, null for data retained by an account erasure); `deletedAtSource` (orphans only: `ledger` when `deletedAt` comes from the erasure ledger, `adoption` when it is the adoption time; null otherwise); `streams` and `events` (counts of the data kept).
+                          """
+            ,
+              key: "total"
+              type: "number"
+              description: """
+                          The number of retention records of this core.
+                          """
+            ]
+          errors: [
+            key: "invalid-parameters-format"
+            http: "400"
+            description: """
+                        `limit` or `skip` out of range, or another parameter.
+                        """
+          ,
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        The managed store is not active.
+                        """
+          ]
+          examples: [
+            title: "Listing the retained data"
+            params:
+              limit: 1
+            result:
+              retained: [
+                userId: "cm4f2x8k10000a1b2c3d4e5f6"
+                deletedAt: 1796000000
+                retainedAt: 1796000001
+                coreId: "core-1"
+                usernameHash: "7e1d9c3b5a2f40e8d6c1b7a9f3e5d2c40b8a6f1e9d3c7b5a2f4e0d8c6b1a9f3e"
+                usernameHashKeyId: "a1b2c3d4"
+                streams: 3
+                events: 412
+              ]
+              total: 1
+          ]
+        ,
+          id: "managedStorage.lookupRetained"
+          type: "method"
+          title: "Look up retained data"
+          http: "POST /system/admin/managed-storage/retained/lookup"
+          httpOnly: true
+          server: "core"
+          description: """
+                      Finds the retained data of an erased account by its user id, or by its username (any case). A POST so that the id or name stays out of URLs and access logs. A username is matched through the keyed hash of the [erasure ledger](#erasures), under the current key only, and may match several erased accounts: the answer is a list. Permission `managedStorage:read`.
+                      """
+          params:
+            properties: [
+              key: "userId"
+              type: "string"
+              optional: true
+              description: """
+                          The user id of the erased account. Give exactly one of `userId` or `username`.
+                          """
+            ,
+              key: "username"
+              type: "string"
+              optional: true
+              description: """
+                          The username the account held when erased, in any case.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "retained"
+              type: "array of objects"
+              description: """
+                          The matching views, as in [List retained data](#list-retained-data).
+                          """
+            ]
+          errors: [
+            key: "invalid-parameters-format"
+            http: "400"
+            description: """
+                        Neither or both of `userId` and `username`, an empty value, or another property.
+                        """
+          ,
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        No retained data matches, or the managed store is not active.
+                        """
+          ]
+          examples: [
+            title: "Looking up by user id"
+            params:
+              userId: "cm4f2x8k10000a1b2c3d4e5f6"
+            result:
+              retained: [
+                userId: "cm4f2x8k10000a1b2c3d4e5f6"
+                deletedAt: 1796000000
+                retainedAt: 1796000001
+                coreId: "core-1"
+                usernameHash: "7e1d9c3b5a2f40e8d6c1b7a9f3e5d2c40b8a6f1e9d3c7b5a2f4e0d8c6b1a9f3e"
+                usernameHashKeyId: "a1b2c3d4"
+                streams: 3
+                events: 412
+              ]
+          ]
+        ,
+          id: "managedStorage.getRetainedStreams"
+          type: "method"
+          title: "Get retained streams"
+          http: "GET /system/admin/managed-storage/retained/{userId}/streams"
+          httpOnly: true
+          server: "core"
+          description: """
+                      The managed stream tree of an erased account, trashed streams included, ids as the API shows them (`:_managed:...`). Retained data is read-only. Permission `managedStorage:read`.
+                      """
+          params:
+            properties: [
+              key: "userId"
+              type: "string"
+              http:
+                text: "set in request path"
+              description: """
+                          The user id of the erased account.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "streams"
+              type: "array of objects"
+              description: """
+                          The tree of the managed streams, as [streams](/reference/#data-structure-stream).
+                          """
+            ]
+          errors: [
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        No retained data under this id (an unknown id, a live account of this core, an id of another form), or the managed store is not active.
+                        """
+          ]
+          examples: [
+            title: "Reading the stream tree"
+            params:
+              userId: "cm4f2x8k10000a1b2c3d4e5f6"
+            result:
+              streams: [
+                id: ":_managed:ai-usage"
+                name: "AI usage"
+                parentId: ":_managed:"
+                children: [
+                  id: ":_managed:ai-usage-llm"
+                  name: "LLM calls"
+                  parentId: ":_managed:ai-usage"
+                  children: []
+                ]
+              ]
+          ]
+        ,
+          id: "managedStorage.getRetainedEvents"
+          type: "method"
+          title: "Get retained events"
+          http: "GET /system/admin/managed-storage/retained/{userId}/events"
+          httpOnly: true
+          server: "core"
+          description: """
+                      The managed events of an erased account (any state but deleted), stream ids as the API shows them. Permission `managedStorage:read`.
+                      """
+          params:
+            properties: [
+              key: "userId"
+              type: "string"
+              http:
+                text: "set in request path"
+              description: """
+                          The user id of the erased account.
+                          """
+            ,
+              key: "streams"
+              type: "array of strings"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          A JSON list, or one stream id, of the managed store (alias spellings accepted); descendants included. The store root `:_managed:` means the whole store. An id of another store is refused with `400 invalid-parameters-format`. Defaults to the whole store.
+                          """
+            ,
+              key: "types"
+              type: "array of strings"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          Only events of these types.
+                          """
+            ,
+              key: "fromTime"
+              type: "number"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          Only events at or after this time, in seconds since the epoch.
+                          """
+            ,
+              key: "toTime"
+              type: "number"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          Only events at or before this time, in seconds since the epoch.
+                          """
+            ,
+              key: "limit"
+              type: "number"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          A whole number from 1 to 10000. Defaults to 1000.
+                          """
+            ,
+              key: "skip"
+              type: "number"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          The number of events to skip.
+                          """
+            ,
+              key: "sortAscending"
+              type: "boolean"
+              optional: true
+              http:
+                text: "query parameter"
+              description: """
+                          `true` for the oldest first.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "events"
+              type: "array of objects"
+              description: """
+                          The events, as [events](/reference/#data-structure-event).
+                          """
+            ]
+          errors: [
+            key: "invalid-parameters-format"
+            http: "400"
+            description: """
+                        A malformed parameter, a stream id of another store, or another parameter.
+                        """
+          ,
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        No retained data under this id, or the managed store is not active.
+                        """
+          ]
+          examples: [
+            title: "Reading the AI usage of an erased account"
+            params:
+              userId: "cm4f2x8k10000a1b2c3d4e5f6"
+              streams: '[":_managed:ai-usage"]'
+              limit: 1
+            result:
+              events: [
+                id: "cm4f3a1b20005q6w7e8r9t0y1"
+                streamIds: [":_managed:ai-usage-llm"]
+                type: "count/generic"
+                content: 1532
+                time: 1795990000
+                created: 1795990000
+                createdBy: "cl9r1t2y30003m4n5b6v7c8x9"
+                modified: 1795990000
+                modifiedBy: "cl9r1t2y30003m4n5b6v7c8x9"
+              ]
+          ]
+        ,
+          id: "managedStorage.deleteRetained"
+          type: "method"
+          title: "Purge retained data"
+          http: "DELETE /system/admin/managed-storage/retained/{userId}"
+          httpOnly: true
+          server: "core"
+          description: """
+                      Purges the retained data of an erased account and its retention record, for good. Permission `managedStorage:delete`, recent second factor. Without a call, `managedStorage.retentionDays` (when set) purges the data its erasure is older than.
+                      """
+          params:
+            properties: [
+              key: "userId"
+              type: "string"
+              http:
+                text: "set in request path"
+              description: """
+                          The user id of the erased account.
+                          """
+            ]
+          result:
+            http: "200 OK"
+            properties: [
+              key: "retainedDeletion"
+              type: "object"
+              description: """
+                          `{ userId }` of the purged data.
+                          """
+            ]
+          errors: [
+            key: "unknown-resource"
+            http: "404"
+            description: """
+                        No retained data under this id, or the managed store is not active.
+                        """
+          ,
+            key: "forbidden"
+            http: "403"
+            description: """
+                        The administrator session's second factor is not recent enough (`data.stepUp: true`).
+                        """
+          ]
+          examples: [
+            title: "Purging the retained data of an account"
+            params:
+              userId: "cm4f2x8k10000a1b2c3d4e5f6"
+            result:
+              retainedDeletion:
+                userId: "cm4f2x8k10000a1b2c3d4e5f6"
           ]
         ]
       ,

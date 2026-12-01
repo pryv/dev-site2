@@ -133,6 +133,10 @@ If you are migrating a v1 register service, the historical [register migration g
 
   This document describes how accounts are deleted at a date their holder chose or after a period without use: the optional operator preset, reminder mails and minimum notice, the deletion sweep and its safeguards, the settings and the mail templates.
 
+- Managed user storage: [HTML](/customer-resources/managed-storage/)
+
+  This document describes the streams and events the platform keeps for each account and controls (usage records, budgets, service secrets): enabling the store, where its data lives, the holder's rights, the platform accesses, the data kept after an account erasure, backup and administration.
+
 
 ## Contact and support
 
