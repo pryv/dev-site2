@@ -128,7 +128,7 @@ CMC types follow the Pryv `<class>/<format>` convention. Implementation formats 
 | `consent/back-channel-cmc` | Plugin-internal handshake step. Apps don't write these. |
 | `consent/relationship-cmc` | Never: the requester's core writes one per accepted relationship (see [Who accepted](#who-accepted-the-relationship-record)); apps read it. |
 
-`consent/back-channel-cmc` is not app-facing: the plugin emits and consumes it transparently as part of the handshake. `consent/relationship-cmc` (from open-pryv.io 2.0.0-rc.97) is written by the server only: a client create is refused with `cmc-protected-event-write`. Its schema, and the `from` and `sentBy` fields of `message/chat-cmc`, come to the [event-types directory](/event-types/) with its next catalogue release; until then a core accepts them as it does any content the catalogue does not describe.
+`consent/back-channel-cmc` is not app-facing: the plugin emits and consumes it transparently as part of the handshake. `consent/relationship-cmc` (from open-pryv.io 2.0.0-rc.97) is written by the server only: a client create is refused with `cmc-protected-event-write`. Its schema, and the `from` and `sentBy` fields of `message/chat-cmc`, are in the [event-types directory](/event-types/) from catalogue 1.5.0, which open-pryv.io 2.0.0-rc.97 bundles; a core of an earlier release accepts them as it does any content the catalogue does not describe.
 
 ## The handshake — a worked example
 

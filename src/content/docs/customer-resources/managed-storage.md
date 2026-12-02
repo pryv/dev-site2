@@ -5,7 +5,7 @@ description: How a Pryv.io platform keeps, for each account, streams and events 
 
 The **managed store** gives the platform owner, for each account, a set of streams and events the platform controls: usage records of a paid service, budgets and limits, service secrets. The account holder cannot change them, sees only what the platform allows, and cannot delete them by deleting the account: they stay with the platform until it purges them.
 
-Available from the open-pryv.io release after 2.0.0-rc.95. Everything goes through the standard API: the store is an ordinary data store of the account, reached with stream ids that start with `:_managed:`. The platform reaches it with ordinary accesses of the account (the **platform accesses**), and the account holder gets the rights a platform-wide setting (the **user policy**) gives. The administration routes are in the [System API reference](/reference-system/#managed-storage).
+Available from open-pryv.io 2.0.0-rc.97. Everything goes through the standard API: the store is an ordinary data store of the account, reached with stream ids that start with `:_managed:`. The platform reaches it with ordinary accesses of the account (the **platform accesses**), and the account holder gets the rights a platform-wide setting (the **user policy**) gives. The administration routes are in the [System API reference](/reference-system/#managed-storage).
 
 This page is for operators (enabling it, where the data lives, deletion, backup) and for the integrators of platform services (minting the root access, creating streams and service accesses).
 
