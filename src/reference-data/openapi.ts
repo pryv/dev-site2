@@ -108,6 +108,7 @@ const TYPE_TABLE: Record<string, () => Schema> = {
 	'`date`|`inactivity`|`minimum-notice`': () => enumOf('date', 'inactivity', 'minimum-notice'),
 	'`available`|`no-email`|`not-configured`': () => enumOf('available', 'no-email', 'not-configured'),
 	'`hour`|`day`|`week`': () => enumOf('hour', 'day', 'week'),
+	'`member`|`pseudonym`|`none`': () => enumOf('member', 'pseudonym', 'none'),
 };
 
 /** The type strings the generator knows (the gate checks the reference against it). */
