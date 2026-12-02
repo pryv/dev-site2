@@ -55,7 +55,7 @@ The managed data is kept apart from the account's own data, on the account's cor
   ```
 
 - **SQLite**: one file per account, `<storages.managed.sqlite.path>/<userId>/managed-<version>.sqlite`, default root `var-pryv/managed-users`. The boot refuses a root inside the users directory (`storages.engines.sqlite.path`) or containing it: an account erasure wipes that directory.
-- **Docker**: the default SQLite root `/app/var-pryv/managed-users` is on the container's own filesystem, and the boot check that refuses an ephemeral `storages.engines.sqlite.path` does not look at it. With SQLite and the store active, set `storages.managed.sqlite.path` to a mounted path next to the users directory, for example `/app/data/managed-users` beside `/app/data/users`.
+- **Docker**: the default SQLite root `/app/var-pryv/managed-users` is on the container's own filesystem, and the boot refuses it (as it refuses an ephemeral `storages.engines.sqlite.path`). With SQLite and the store active, set `storages.managed.sqlite.path` to a mounted path next to the users directory, for example `/app/data/managed-users` beside `/app/data/users`.
 
 ## The user policy
 
@@ -191,9 +191,9 @@ GET https://alice.example.com/events?streams=[":_managed:ai-budget"]&limit=1   A
    GET https://alice.example.com/events?streams=[":_managed:ai-usage"]&fromTime=...   Authorization: <alice app>
    -> 200 { "events": [ ... ] }
 
-   POST https://alice.example.com/events          Authorization: <alice personal or app>
+   POST https://alice.example.com/events          Authorization: <alice personal>
    { "streamIds": [":_managed:ai-budget"], "type": "money/chf", "content": 100000 }
-   -> 403 forbidden
+   -> 403 forbidden   (her app, holding nothing on the budget: 400, as for an absent stream)
 
    GET https://alice.example.com/accesses         Authorization: <alice personal>
    -> 200 (no platform access listed)
@@ -209,7 +209,7 @@ GET https://alice.example.com/events?streams=[":_managed:ai-budget"]&limit=1   A
 
 ## What the account holder sees and may do
 
-- With the personal token: exactly the user policy, on the listed streams and their descendants. Reading the store root gives the readable part only. Anything else is refused (`403`), and the store root is not listed among the root streams.
+- With the personal token: exactly the user policy, on the listed streams and their descendants. Reading the store root gives the readable part only. A stream the policy does not cover (or covers with `none`) answers exactly as an absent one (`unknown-referenced-resource` or `unknown-resource`), so its existence is not told; a change to a stream the holder may see but not change is refused (`403`). The store root is not listed among the root streams.
 - The holder may hand on, to their own apps and shares, at most what the policy gives (see [the user policy](#the-user-policy)).
 - **"Download my data"**: an export made with the personal token holds what the policy lets the holder read and nothing else; platform accesses are not in it (they are not listed to the holder). Because the store is explicit-only, an export tool asks for it when service info advertises `features.managedStorage`: get streams with `parentId: ':_managed:'` (a refusal means nothing is visible), then get events on the streams listed.
 - **Audit**: calls made with platform accesses are recorded in the account's [audit](/guides/audit-logs/), like those of any access (method, access id, query; never event content), and the holder reads them in `:_audit:` as usual. The administration routes are recorded in the platform trail, not in the account's audit.
@@ -274,7 +274,7 @@ The GDPR reading this page follows (it is not legal advice; check it for the jur
 - **Native tools**, for the store alone: `pg_dump -t 'managed_*'` (or the managed database), a copy of the SQLite root. See the server's `README-DBs.md`.
 - **`bin/backup.js`** carries it, engine-agnostic (see [backup](/customer-resources/backup/)):
   - per account, its managed streams and events (all rows, trashed and deletion records included), written only for an account holding managed data and restored with the account;
-  - per core (a whole-core backup, not `--user`), the retained data: every retention record and its data. The restore puts it back without touching the users index and never creates an account; an account refused because it was erased after the backup still has its retained data restored. An id that is an account of the core, or one the core already holds managed data for, is skipped unless `--overwrite`;
+  - per core (a whole-core backup, not `--user`), the retained data: every retention record and its data. The restore puts it back without touching the users index and never creates an account; an account refused because it was erased after the backup still has its retained data restored. An id that is an account of the core, or one the core already holds managed data for (under a retention record or not), is skipped, even with `--overwrite`: retained data is final once retained, so the backup's copy is never newer. To take the backup's, purge the core's through the retained route (recorded in the platform trail), then restore again;
   - data the core retains under a record is never cleared by a restore: an account restored over it (`--restore-erased`) keeps it, and the backup's managed data of that account is not restored (said in the log; purge it through the retained route and restore again with `--overwrite`);
   - a core whose store is not active refuses a backup holding managed data; `--skip-managed` restores without it;
   - platform accesses travel with the account's accesses, marker included.
