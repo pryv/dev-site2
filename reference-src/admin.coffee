@@ -2545,7 +2545,7 @@ module.exports = exports =
           key: "users"
           type: "array of objects"
           description: """
-                       Per user: `username`, `id`, `email`, `language`, and `core` (only on multi-core).
+                       Per user: `username`, `id`, `email`, `language`, and `core` (only on multi-core). From 2.0.0-rc.98, also the account fields the platform shows (`isShown` in `custom.systemStreams`, e.g. a custom `phoneNumber`, and `storageUsed`); the hidden ones (`appId`, `invitationToken`, `referer`) never.
                        """
         ,
           key: "total"
