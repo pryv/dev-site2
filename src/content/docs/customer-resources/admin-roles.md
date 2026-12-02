@@ -31,7 +31,8 @@ A permission is named `<capability>:<action>`. The list is a public contract: a 
 | `config:read`, `config:write` | read and write the [platform configuration](/customer-resources/platform-configuration/) held in the platform store |
 | `configEffective:read` | read a core's [effective configuration](/reference-system/#get-the-effective-configuration) |
 | `certs:read`, `certs:write` | list certificates, force a renewal |
-| `dns:read`, `dns:write` | list and change the runtime [DNS records](/reference-admin/#dns-records) (from 2.0.0-rc.93) |
+| `dns:read`, `dns:write` | list and change the runtime [DNS records](/reference-admin/#dns-records) (from 2.0.0-rc.93); from 2.0.0-rc.98 `dns:read` also reads and refreshes [what a core's DNS serves](/reference-admin/#get-the-dns-zone) |
+| `dns:zone` | with `dns:write`, write and delete the bare domain's records (`@`: MX, CAA, NS, SOA...) and move a static entry of a core's files to the platform store ([The bare domain in the platform store](/customer-resources/dns-config/#the-bare-domain-in-the-platform-store); step-up; from 2.0.0-rc.98) |
 | `mail:read`, `mail:write` | read and change mail templates, send a test mail |
 | `observability:read` | read the event-types and audit status, and from 2.0.0-rc.93 the [observability settings](/reference-admin/#observability-settings) |
 | `observability:write` | change the observability settings (from 2.0.0-rc.93) |
@@ -59,9 +60,9 @@ Also defined, for administration surfaces that no route serves with a session ye
 | `app-reviewer` | `oauthClients:read`, `oauthClients:write`, `oauthClients:review`, `publishers:read`, `publishers:review` |
 | `viewer` | `cores:read`, `config:read`, `configEffective:read`, `certs:read`, `dns:read`, `mail:read`, `observability:read`, `migrations:read`, `integrity:read`, `oauthClients:read`, `publishers:read` |
 
-Only `owner` holds `roles:grant`, `claimCodes:mint`, `setup:write`, `delegation:write`, `bootstrap:issue` and, from 2.0.0-rc.96, `users:erase` (owners' sessions list it among their permissions from that release). An unknown role in a role row gives nothing.
+Only `owner` holds `roles:grant`, `claimCodes:mint`, `setup:write`, `delegation:write`, `bootstrap:issue`, from 2.0.0-rc.96 `users:erase` (owners' sessions list it among their permissions from that release), and from 2.0.0-rc.98 `dns:zone`. An unknown role in a role row gives nothing.
 
-**Step-up.** `roles:grant`, `claimCodes:mint`, `users:delete` and `users:erase` need a second factor younger than `admin.session.stepUpMinutes`, whatever the role (see [step-up](/customer-resources/administrators/#administrator-sessions)).
+**Step-up.** `roles:grant`, `claimCodes:mint`, `users:delete` and `users:erase` need a second factor younger than `admin.session.stepUpMinutes`, whatever the role (see [step-up](/customer-resources/administrators/#administrator-sessions)). So do the writes of the [DNS records](/reference-admin/#dns-records) (`dns:write`, and `dns:zone` for the bare domain).
 
 **An account that has a delegate** ([account delegation](/guides/account-delegation/)) opens no administrator session and is granted no role, from 2.0.0-rc.95: see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated).
 
@@ -81,7 +82,7 @@ Boot and `bin/check-config.js` refuse a `hostings` hierarchy in which a zone key
 
 What a grant gives on a core:
 
-1. **Platform-wide writes** (`roles:grant`, `claimCodes:mint`, `setup:write`, `config:write`, `dns:write`, `mail:write`, `observability:write`, `invitations:write` (from 2.0.0-rc.93: a token registers on any core), `extId:write`, `cores:write`, `bootstrap:issue`, `delegation:write`) come only from grants at scope `platform`. So only a platform owner manages roles and mints claim codes, and a `support` grant scoped to a region, zone, hosting or core (or a local grant) no longer creates invitation tokens.
+1. **Platform-wide writes** (`roles:grant`, `claimCodes:mint`, `setup:write`, `config:write`, `dns:write`, `dns:zone` (from 2.0.0-rc.98), `mail:write`, `observability:write`, `invitations:write` (from 2.0.0-rc.93: a token registers on any core), `extId:write`, `cores:write`, `bootstrap:issue`, `delegation:write`) come only from grants at scope `platform`. So only a platform owner manages roles and mints claim codes, and a `support` grant scoped to a region, zone, hosting or core (or a local grant) no longer creates invitation tokens.
 2. **OAuth client and publisher permissions** (`oauthClients:*`, `publishers:*`) come only from grants at scope `platform` or `region:<r>`. A region grant reaches only the clients and publishers whose `regions` are all `r` (see [OAuth app review](/customer-resources/oauth-app-review/#review-over-http)).
 3. **Every other permission** comes from a grant whose scope covers the core serving the call. `users:erase` is one of them: an `owner` grant scoped to a core, or a local `owner` grant, erases on that core the accounts that hold no role (`requireLocalScope: [users:erase]` keeps it from replicated grants).
 

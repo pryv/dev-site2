@@ -20,6 +20,7 @@ since92 = "From open-pryv.io 2.0.0-rc.92."
 since93 = "From open-pryv.io 2.0.0-rc.93."
 since94 = "From open-pryv.io 2.0.0-rc.94."
 since96 = "From open-pryv.io 2.0.0-rc.96."
+since98 = "From open-pryv.io 2.0.0-rc.98."
 
 # The personal-token routes (session, renewal, step-up, claim, first administrator) since 2.0.0-rc.95.
 delegateRefused = "From 2.0.0-rc.95 a delegate token of the account (account delegation) is refused (404), as a wrong token is: the token must come from a sign-in of the account itself. An account that has a delegate is refused with its own sign-in too (`400 invalid-operation`, `data.id: account-has-delegate`): see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated)."
@@ -2364,7 +2365,9 @@ module.exports = exports =
     id: "dns-records"
     title: "DNS records"
     description: """
-                 #{since93} The runtime DNS records the platform's embedded DNS serves, held in the platform store (see [DNS configuration](/customer-resources/dns-config/)), from an administrator session. Never under `break-glass`. `/reg/records` stays the admin-key route, unchanged, and `bin/dns-records.js` the shell tool: use them for the records these routes refuse (below). The writes are recorded in the platform trail (the name and the kinds of record, never their values) and in the acting administrator's trail.
+                 #{since93} The runtime DNS records the platform's embedded DNS serves, held in the platform store (see [DNS configuration](/customer-resources/dns-config/)), from an administrator session. Never under `break-glass`. `/reg/records` stays the admin-key route and `bin/dns-records.js` the shell tool: use them for the records these routes refuse (below). The writes are recorded in the platform trail (the name and the kinds of record, never their values; for the bare domain `@`, its values before and after, which are public DNS data) and in the acting administrator's trail.
+
+                 #{since98} Records hold MX and CAA records too, and the reserved name `@` holds the records of the bare domain, which replace `dns.records.root` of every core's files type by type (see [The bare domain in the platform store](/customer-resources/dns-config/#the-bare-domain-in-the-platform-store)). Writing or deleting `@`, and moving a static entry of a core's files to the store, need `dns:zone` (the `owner` role only, from a grant at scope `platform`). [Get the DNS zone](#get-the-dns-zone) shows what a core serves. The core that handled a write serves it at once, the other cores within their 30 s refresh or at once after [Refresh the DNS zone](#refresh-the-dns-zone) on each of them.
                  """
     sections: [
       id: "dns-records-list"
@@ -2389,22 +2392,46 @@ module.exports = exports =
       title: "Set a DNS record"
       http: "POST /system/admin/dns/records"
       description: """
-                   Adds or replaces the records of one name. Refused, before any second factor is asked for: a **new** record under a name the platform answers itself (a core id, `reg`, `access`, `mfa`, `lsc`, a hosted-site name, a static entry, the OAuth issuer label), and any ACME challenge record. `dns:write` is a platform-wide write (grant at scope `platform`).
+                   Adds or replaces the records of one name (the whole record set of that name). Refused, before any second factor is asked for: a **new** record under a name the platform answers itself (a core id, `reg`, `access`, `mfa`, `lsc`, a hosted-site name, the OAuth issuer label; a static entry before 2.0.0-rc.98), and any ACME challenge record. `dns:write` is a platform-wide write (grant at scope `platform`).
+
+                   #{since98} The bare domain is the name `@`, and a name held by a core's `dns.staticEntries` may be written (the record moves to the store: the other cores serve it, the file entry still wins on the core that has it until it is removed there). Both need `dns:zone` as well: without it the call answers `403 forbidden` with `data.permission: "dns:zone"`. A write is then checked by the zone's guards: `dns-cores-not-ready`, `dns-caa-blocks-certificates` and `would-lock-out` below (see [Guards](/customer-resources/dns-config/#guards)).
 
                    #{credential("dns:write", false)} #{stepUp}
+
+                   ```json
+                   {
+                     "subdomain": "@",
+                     "records": {
+                       "mx": [{ "priority": 10, "exchange": "mail.example.net" }],
+                       "caa": [{ "flags": 0, "tag": "issue", "value": "letsencrypt.org" }]
+                     }
+                   }
+                   ```
                    """
       params:
         properties: [
           key: "subdomain"
           type: "string"
           description: """
-                       The name, under the platform's domain: lower-case letters, digits, `-` or `_` (labels of at most 63, at most 253 in all).
+                       The name, under the platform's domain: lower-case letters, digits, `-` or `_` (labels of at most 63, at most 253 in all). From 2.0.0-rc.98, `@` for the bare domain.
                        """
         ,
           key: "records"
           type: "object"
           description: """
-                       The records of that name, as for `/reg/records`: keys `a`, `aaaa`, `txt` (a string or a list of strings) and `cname` (for example `{ "a": ["203.0.113.10"] }`).
+                       The records of that name, as for `/reg/records`: keys `a`, `aaaa`, `txt` (a string or a list of strings) and `cname` (for example `{ "a": ["203.0.113.10"] }`). From 2.0.0-rc.98 also:
+
+                       - `mx`: at most 16 `{ priority, exchange }`, priority 0 to 65535, exchange a host name; or the null MX `[{ "priority": 0, "exchange": "." }]` alone ("this name receives no mail"). An exchange under the platform's domain whose record is a CNAME is refused.
+                       - `caa`: at most 16 `{ flags, tag, value }`, flags 0 or 128, tag `issue`, `issuewild` or `iodef`, value at most 255 characters of printable ASCII (an issuer domain with optional `; name=value` parameters, or `;`, for `issue` / `issuewild`; a `mailto:` or `https:` URL for `iodef`).
+
+                       On a name, `mx` and `caa` hold at least one record, and a name with a `cname` holds neither. At `@`: `a`, `aaaa`, `txt`, `mx`, `caa` (an empty list means "none", over the files), `ns` (1 to 16 host names) and `soa` (the fields `admin`, `refresh`, `retry`, `expiration`, `minimum`; `primary` and `serial` are generated); no `cname`. A type `@` does not carry is served from each core's files. `updatedAt` at `@` is set by the server (the SOA serial): a value sent is dropped.
+                       """
+        ,
+          key: "acknowledge"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{since98} Guards passed knowingly: `caa-blocks-certificates` (a CAA set that stops the platform's Let's Encrypt renewal), `ns-delegates-away` (an `@` NS set that reaches no core running the DNS server). Recorded in the platform trail. Any other name answers `400`.
                        """
         ]
       result:
@@ -2415,18 +2442,32 @@ module.exports = exports =
           description: """
                        `{ subdomain, records }`.
                        """
+        ,
+          key: "adopted"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{since98} `true` when the write moved a static entry of a core's files to the store.
+                       """
+        ,
+          key: "warnings"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{since98} For example a CAA set that does not name `letsencrypt.org` while the platform renews its certificates with another ACME directory: check that the set names its CA.
+                       """
         ]
       errors: [
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     A malformed name or record set.
+                     A malformed name or record set (the message names the first problem), an MX exchange that is a CNAME, or an `acknowledge` that is not a list of known acknowledgement names.
                      """
       ,
         key: "forbidden"
         http: "403"
         description: """
-                     A session without a recent second factor (`data.stepUp: true`).
+                     A session without a recent second factor (`data.stepUp: true`). From 2.0.0-rc.98, a write of `@` or of a static entry's name without `dns:zone` (`data.permission: "dns:zone"`).
                      """
       ,
         key: "dns-name-reserved"
@@ -2440,6 +2481,24 @@ module.exports = exports =
         description: """
                      An account holds the name: a record under it would take that account's host.
                      """
+      ,
+        key: "dns-cores-not-ready"
+        http: "409"
+        description: """
+                     #{since98} A write of `@`, or of a record holding `mx` or `caa`, while a core-info row carries no `release` (`data.cores`): a core of an earlier release would drop the record, and the name would stop resolving there. Upgrade those cores, or start them once on this release; for a core that never joined or no longer exists, write from a core's shell with `bin/dns-records.js load <file> --force`. See [`dns-cores-not-ready`](/customer-resources/dns-config/#dns-cores-not-ready).
+                     """
+      ,
+        key: "dns-caa-blocks-certificates"
+        http: "409"
+        description: """
+                     #{since98} With `letsEncrypt.enabled`, a write that changes the CAA set of `@` or of a name the platform serves over TLS itself (a core id, `reg`, `access`, `mfa`, a hosted site, the OAuth issuer label) to one that does not allow `letsencrypt.org` (`data.subdomain`): the certificates would stop renewing. Add `{ "tag": "issue", "value": "letsencrypt.org" }`, or repeat with `acknowledge: ["caa-blocks-certificates"]`. A write that keeps the stored set is not asked again.
+                     """
+      ,
+        key: "would-lock-out"
+        http: "409"
+        description: """
+                     #{since98} An `@` NS set none of whose names resolves, through the platform's own records, to a core running the DNS server (`data.subdomain`, `data.ns`): the zone would be delegated away from the platform. Point a name at a DNS core first (its core name `<coreId>.<domain>` does), or repeat with `acknowledge: ["ns-delegates-away"]`.
+                     """
       ]
     ,
       id: "dns-records-delete"
@@ -2447,6 +2506,8 @@ module.exports = exports =
       title: "Delete a DNS record"
       http: "DELETE /system/admin/dns/records/{subdomain}"
       description: """
+                   #{since98} `DELETE /system/admin/dns/records/@` removes the bare domain's row: every core serves its own `dns.records.root` again, and the generated NS and SOA where the files give none (see [Back to the files](/customer-resources/dns-config/#back-to-the-files)). It needs `dns:zone` as well, and is recorded in the platform trail with the row's values before.
+
                    #{credential("dns:write", false)} #{stepUp}
                    """
       params:
@@ -2456,7 +2517,7 @@ module.exports = exports =
           http:
             text: "set in request path"
           description: """
-                       The name.
+                       The name, or `@` for the bare domain.
                        """
         ]
       result:
@@ -2478,7 +2539,7 @@ module.exports = exports =
         key: "forbidden"
         http: "403"
         description: """
-                     A session without a recent second factor (`data.stepUp: true`).
+                     A session without a recent second factor (`data.stepUp: true`). From 2.0.0-rc.98, `@` without `dns:zone` (`data.permission: "dns:zone"`).
                      """
       ,
         key: "unknown-resource"
@@ -2493,6 +2554,117 @@ module.exports = exports =
                      An ACME challenge record: removed by the certificate renewal, or with `bin/dns-records.js` / `/reg/records`.
                      """
       ]
+    ,
+      id: "dns-zone-get"
+      type: "method"
+      title: "Get the DNS zone"
+      http: "GET /system/admin/dns/zone"
+      description: """
+                   #{since98} What **this core's** DNS server serves for the platform's domain. Compare the `digest` of every core after a write to check that all of them serve it (see [Checking that every core serves a change](/customer-resources/dns-config/#checking-that-every-core-serves-a-change)). Not recorded in the platform trail.
+
+                   #{credential("dns:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "zone"
+          type: "object"
+          description: """
+                       What this core serves.
+                       """
+          properties: [
+            key: "domain"
+            type: "string"
+            description: """
+                         This core's `dns.domain`, lower-case.
+                         """
+          ,
+            key: "recordedDomain"
+            type: "string"
+            description: """
+                         The platform's domain recorded in the store by its first core, or `null` when unknown.
+                         """
+          ,
+            key: "domainMismatch"
+            type: "boolean"
+            description: """
+                         `true` when this core's `dns.domain` differs from the recorded one (the core logs an error at boot).
+                         """
+          ,
+            key: "dnsServer"
+            type: "boolean"
+            description: """
+                         `true`: this core's DNS server answered, the view is what it serves. `false`: the view is computed from the configuration and the store (see `noAnswer`).
+                         """
+          ,
+            key: "noAnswer"
+            type: "boolean"
+            description: """
+                         With `dnsServer: false`: `false` when this core runs no DNS server (the view is what a DNS server of this core would serve); `true` when its DNS server did not answer in time: the view is for display only and confirms nothing (its digest must not be read as a confirmation).
+                         """
+          ,
+            key: "refreshed"
+            type: "boolean"
+            description: """
+                         Whether the store rows were reloaded for this answer (see [Refresh the DNS zone](#refresh-the-dns-zone)). Always `false` with `noAnswer: true`.
+                         """
+          ,
+            key: "loadedAt"
+            type: "number"
+            description: """
+                         When the store rows were last read, in milliseconds since the epoch; `null` before the first read.
+                         """
+          ,
+            key: "digest"
+            type: "string"
+            description: """
+                         SHA-256 (hex) of the store rows loaded at that read: equal on cores that read the same rows.
+                         """
+          ,
+            key: "apex"
+            type: "object"
+            description: """
+                         The bare domain, one key per type (`a`, `aaaa`, `mx`, `txt`, `caa`, `ns`, `soa`), each `{ value, source }`: `source` is `store` (the `@` row), `files` (`dns.records.root`), `generated` (NS, SOA) or `null` (nothing served).
+                         """
+          ,
+            key: "staticEntries"
+            type: "array of objects"
+            description: """
+                         This core's `dns.staticEntries`, sorted by name: `{ subdomain, records, inStore }`, `inStore` being `same` (the store holds the same records), `different` or `absent`.
+                         """
+          ,
+            key: "generated"
+            type: "array of objects"
+            description: """
+                         The names the platform answers itself: `{ name, kind }`, `kind` being `core`, `service`, `site` or `issuer`.
+                         """
+          ,
+            key: "coresNotReady"
+            type: "array of strings"
+            description: """
+                         The ids of the cores whose core-info row carries no `release` (see `dns-cores-not-ready` in [Set a DNS record](#set-a-dns-record)).
+                         """
+          ]
+        ]
+    ,
+      id: "dns-zone-refresh"
+      type: "method"
+      title: "Refresh the DNS zone"
+      http: "POST /system/admin/dns/refresh"
+      description: """
+                   #{since98} As [Get the DNS zone](#get-the-dns-zone), after this core's DNS server reloaded the store rows, so that it serves a change at once instead of within its 30 s refresh. At most one reload per second per core: a call within a second of the last reload answers without reloading (`refreshed: false`). No body. Not recorded in the platform trail.
+
+                   #{credential("dns:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "zone"
+          type: "object"
+          description: """
+                       As for [Get the DNS zone](#get-the-dns-zone); `refreshed: true` when the store rows were reloaded.
+                       """
+        ]
     ]
   ,
     id: "users"
@@ -3091,7 +3263,7 @@ module.exports = exports =
                  - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
                  - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
                  - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.
-                 - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse.
+                 - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).
                  - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.
                  - **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.
                  - **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).

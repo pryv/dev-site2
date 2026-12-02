@@ -2680,19 +2680,31 @@ module.exports = exports =
                     DNS records are answered before usernames, so a new record under the name of an
                     existing account is refused with `409 item-already-exists` (an existing record can
                     still be updated), and a record name cannot be registered as a username.
+
+                    From open-pryv.io 2.0.0-rc.98 records hold `mx` and `caa` too, the subdomain `@` holds
+                    the bare domain's records, and a write is checked by the zone's guards, as for the
+                    administrator-session route [Set a DNS record](/reference-admin/#set-a-dns-record):
+                    see [DNS configuration](/customer-resources/dns-config/#guards).
                     """
         params:
           properties: [
             key: "subdomain"
             type: "string"
             description: """
-                        The subdomain to set records for.
+                        The subdomain to set records for; from 2.0.0-rc.98, `@` for the bare domain.
                         """
           ,
             key: "records"
             type: "object"
             description: """
-                        The DNS records to set: keys `a`, `aaaa`, `txt` (a string or a list of strings, at most 32 values per key) and `cname`, in lower case (e.g. `{ "txt": ["challenge-value"] }`).
+                        The DNS records to set: keys `a`, `aaaa`, `txt` (a string or a list of strings, at most 32 values per key) and `cname`, in lower case (e.g. `{ "txt": ["challenge-value"] }`). From 2.0.0-rc.98 also `mx` (`[{ priority, exchange }]`) and `caa` (`[{ flags, tag, value }]`), and at `@` the keys `a`, `aaaa`, `txt`, `mx`, `caa`, `ns`, `soa`: see [Set a DNS record](/reference-admin/#set-a-dns-record) for their rules.
+                        """
+          ,
+            key: "acknowledge"
+            type: "array of strings"
+            optional: true
+            description: """
+                        From 2.0.0-rc.98: guards passed knowingly, `caa-blocks-certificates` or `ns-delegates-away`. Any other name answers `400`.
                         """
           ]
         result:
@@ -2704,17 +2716,48 @@ module.exports = exports =
                         The subdomain.
                         """
           ,
+            key: "records"
+            type: "object"
+            description: """
+                        The records stored.
+                        """
+          ,
             key: "status"
             type: "string"
             description: """
                         `ok` on success.
+                        """
+          ,
+            key: "warnings"
+            type: "array of strings"
+            optional: true
+            description: """
+                        From 2.0.0-rc.98, when a guard only warns (a CAA set that does not name `letsencrypt.org` while the platform renews its certificates with another ACME directory).
                         """
           ]
         errors: [
           key: "invalid-parameters"
           http: "400"
           description: """
-                      The body is not an object, `subdomain` or `records` is missing or of the wrong type, or the record is not a valid DNS record (the message names the first problem).
+                      The body is not an object, `subdomain` or `records` is missing or of the wrong type, the record is not a valid DNS record (the message names the first problem), or `acknowledge` holds an unknown name.
+                      """
+        ,
+          key: "dns-cores-not-ready"
+          http: "409"
+          description: """
+                      From 2.0.0-rc.98: a write of `@`, `mx` or `caa` while a core-info row carries no `release` (`data.cores`).
+                      """
+        ,
+          key: "dns-caa-blocks-certificates"
+          http: "409"
+          description: """
+                      From 2.0.0-rc.98: a CAA set that would stop the platform's Let's Encrypt renewal; repeat with `acknowledge: ["caa-blocks-certificates"]` if intended.
+                      """
+        ,
+          key: "would-lock-out"
+          http: "409"
+          description: """
+                      From 2.0.0-rc.98: an `@` NS set that reaches no core running the DNS server; repeat with `acknowledge: ["ns-delegates-away"]` if intended.
                       """
         ,
           key: "unknown-resource"
