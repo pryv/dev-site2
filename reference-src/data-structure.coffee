@@ -205,6 +205,8 @@ module.exports = exports =
       readOnly: "(except at creation)"
       description: """
                    The identifier for the stream. Automatically generated if not set when creating the stream. An id made only of lowercase letters, digits and dashes (1 to 100 characters) is kept exactly as given; any other id is **slugified** (e.g. `pas encodé de bleu!` becomes `pas-encode-de-bleu`).
+
+                   A stream of the [managed store](/customer-resources/managed-storage/) (from the open-pryv.io release after 2.0.0-rc.95, where the platform runs one) has an id starting with `:_managed:` and a parent in that store (the store root is `:_managed:`); an unprefixed id with a managed parent, or a `:_managed:` id without `parentId`, is refused (`invalid-request-structure`), and a stream cannot move to or from another store.
                    """
     ,
       key: "name"
@@ -302,6 +304,8 @@ module.exports = exports =
                    The name identifying the access for the user. (For personal and app access, the name is used as a technical identifier and not shown as-is to the user.)
 
                    Can be changed with [update access](#methods-accesses-accesses-update), except on an OAuth session access (named `oauth:<clientId>`).
+
+                   Names starting with `platform:` (any letter case) are reserved to the platform accesses of the [managed store](/customer-resources/managed-storage/) (from the open-pryv.io release after 2.0.0-rc.95): any other creator or update is refused (`403 forbidden`), and the server prefixes the name of an access a platform access creates.
                    """
     ,
       key: "deviceName"
@@ -323,6 +327,8 @@ module.exports = exports =
         description: """
                      To be used with `level` property only.
                      The id of the stream or the tag the permission applies to, or `*` for all streams/tags. Stream permissions are recursively applied to child streams.
+
+                     `*` does not cover the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams): a permission on it names its streams, or the store root `:_managed:`, explicitly. The holder's personal access and every access it creates hold at most what the platform's managed-store policy gives.
 
                      A stream permission may name a stream that does not exist yet: it is stored as given and applies once a stream with that id is created. To have the stream created along with the permission, add a `defaultName` (the name to give it); [create access](#methods-accesses-accesses-create) and [update access](#methods-accesses-accesses-update) called with a personal access then create it (at the root of its store) or untrash it, and `defaultName` is not stored.
                      """
@@ -457,6 +463,8 @@ module.exports = exports =
                    The `dpop` key is reserved for the sender-constrained (DPoP) key binding that the OAuth token endpoint writes: a create request that supplies it is refused, and an update that would add, change or remove it (including `clientData: null` on a bound access) is refused.
 
                    The `delegation` key is reserved: the server sets it on the accesses [account delegation](/guides/account-delegation/) manages and on the accesses granted through a delegation, a request that supplies it is refused, and it is kept when the rest of `clientData` is updated.
+
+                   The `managedStorage` key is reserved: the server writes it on the platform accesses of the [managed store](/customer-resources/managed-storage/) (`{ role: "root" }`, or `{ role: "child", rootId }` on an access the root created). A create or update body that supplies it is refused (`403 forbidden`), whoever sends it, and it is kept when the rest of `clientData` is updated. Platform accesses are hidden from every other access of the account: not listed by [get accesses](#methods-accesses-accesses-get), `unknown-resource` to the other access methods, never matched by [check app authorization](#methods-accesses-accesses-checkApp), no `accessesChanged` notification. They hold stream permissions of the managed store only (`invalid-operation` otherwise), no `randomAlias`, and `webhooks` and `secretSharing` as `forbidden`.
                    """
     ,
       key: "integrity"
