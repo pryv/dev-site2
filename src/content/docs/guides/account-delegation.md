@@ -71,6 +71,14 @@ An account with no usable password is exactly what a parent wants for a young ch
 
 On a multi-core platform, `core` selects which core hosts the new account (it defaults to the delegate's own core). On a single-core platform, omit it.
 
+**Invitation tokens and the registration policy** (from open-pryv.io 2.0.0-rc.99). Creating a controlled account follows the registration policy of the core that creates it, as registration does:
+
+- On a platform where registration needs an [invitation token](/reference-admin/#invitation-tokens), pass one as `invitationToken`. A stored token is consumed by the creation, and given back when the creation fails. Without a valid one the call answers `400 invitationToken-invalid` and creates nothing (until 2.0.0-rc.98 it created the account).
+- While the platform setup is pending, the call answers `403 forbidden`, as registration does.
+- An operator may let any account create controlled accounts whatever the registration policy (`delegation.accountCreation.followRegistrationPolicy: false`).
+
+The platform does not say beforehand whether a token is needed: a client that does not know shows a token field once the call answers `invitationToken-invalid`. One account creates a limited number of accounts a day, whatever the policy (see [Limits](#limits)). An email already held by another account answers `409 item-already-exists` with `data: { email }`, as registration answers it (until 2.0.0-rc.98: `409 delegation-username-taken`). The address given is not proved, also on a platform that requires a verified email at registration.
+
 ## Requesting a delegate — the attach handshake
 
 For an account that already exists and has its own credentials (the dependent-adult case), delegation is always **initiated by the controlled account**. There is no way for one account to unilaterally take control of another: the account being controlled must ask first, and the delegate must accept.
@@ -84,7 +92,7 @@ const res = await principalConn.api([{ method: 'delegations.requestAttach', para
 // res[0].delegation = { relId, delegate: { username }, status: 'invite', requestedAt, expiresAt }
 ```
 
-This creates a pending invite. On a multi-core platform, the request is delivered to the delegate's core automatically. The invite carries an expiry (30 days by default).
+This creates a pending invite. On a multi-core platform, the request is delivered to the delegate's core automatically. The invite carries an expiry (30 days by default). From open-pryv.io 2.0.0-rc.99 the expiry applies on both sides: an invite not answered within its 30 days is no longer listed, is deleted on each account at its next delegation write, no longer blocks a new request to the same delegate (until then, `409 delegation-already-exists` until cancelled), and accepting it answers `410 delegation-invite-expired`. Invites made by earlier releases follow the same rule from the day they were made. The number of pending invites is limited (see [Limits](#limits)).
 
 **2. The delegate accepts (or refuses).**
 
@@ -103,7 +111,7 @@ await caregiverConn.api([{ method: 'delegations.refuseAttach', params: {
 }}]);
 ```
 
-Refusing is the delegate's unilateral decline of a pending invite; it is not a detach and is always available to the delegate.
+Refusing is the delegate's unilateral decline of a pending invite; it is not a detach and is always available to the delegate. From open-pryv.io 2.0.0-rc.99 it acts on pending invites only: on an active or stale relationship it answers `404 delegation-not-found` and changes nothing (before, it removed the delegate's record of an active relationship and left the controlled account with an active delegate nobody could use). An active relationship ends by the controlled account's [detach](#removing-a-delegate--the-genuine-login-rule).
 
 **3. Either side can list its relationships.**
 
@@ -118,6 +126,20 @@ await caregiverConn.api([{ method: 'delegations.listControlled' }]);
 ```
 
 `origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `created` when the delegate created the account ([create a controlled account](#create-a-controlled-account)), `attached` when the account invited the delegate, whatever the `status`. It is read-only and set by the platform; a relationship made by an earlier release gets the value from its history.
+
+From open-pryv.io 2.0.0-rc.99 relationships are read by status: an active one is always listed and always found by `getToken`, `acceptAttach` and `refuseAttach`, whatever the number of pending invites the account received (until 2.0.0-rc.98, an account that received more than 1000 invites lost its older relationships from these calls). Expired invites are left out (an account-transfer invite stays listed for its owner). Both lists answer `truncated: true` when the account holds more relationships of one status than one answer carries (20 000); the key is absent otherwise.
+
+### Limits
+
+From open-pryv.io 2.0.0-rc.99 (operator settings, defaults shown; a value that is not a positive integer means the default):
+
+| Limit | Default | Setting | Past it |
+|---|---|---|---|
+| Pending invites one account holds as a delegate | 50 | `delegation.maxPendingInvitesReceived` | `requestAttach` answers `429 delegation-too-many-pending-invites`, `data.side: "received"`: the delegate must accept or refuse some first |
+| Pending invites one account has sent | 20 | `delegation.maxPendingInvitesSent` | `requestAttach` answers `429 delegation-too-many-pending-invites`, `data.side: "sent"` with `data.limit`: cancel some first |
+| Controlled accounts one account creates a day | 20 | `delegation.accountCreation.maxPerDay` | `createAccount` answers `429 delegation-too-many-accounts-created` with `Retry-After` and `data: { limit, retryAfterSeconds }` |
+
+The two invite limits are capped at 500. Invites sent for an [account transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) are outside both. A failed creation does not count toward the daily limit, except one refused for its invitation token. Until 2.0.0-rc.98 the delegate's core refusing an invite was answered `503 delegation-delivery-failed`; it still is for any refusal other than the limit.
 
 A pending invite can be withdrawn by the controlled account with `delegations.cancelInvite` (this is subject to the same genuine-login rule as detach, below).
 
@@ -454,8 +476,9 @@ Requests attachment of a delegate. Creates a pending `invite` relationship and d
 | --- | --- | --- |
 | 404 | `delegation-unknown-username` | The delegate username does not resolve to an account. |
 | 400 | `delegation-self-not-allowed` | An account cannot delegate to itself. |
-| 409 | `delegation-already-exists` | A pending or active relationship to this delegate already exists. |
-| 503 | `delegation-delivery-failed` | The delegate's core could not be reached; the request leaves no trace. |
+| 409 | `delegation-already-exists` | A pending or active relationship to this delegate already exists (from 2.0.0-rc.99, an expired invite does not count). |
+| 429 | `delegation-too-many-pending-invites` | From 2.0.0-rc.99: `data.side: "received"`, the delegate holds too many invites awaiting its answer; `data.side: "sent"` (with `data.limit`), this account sent too many (see [Limits](#limits)). |
+| 503 | `delegation-delivery-failed` | The delegate's core could not be reached, or refused the invite for another reason than the limit; the request leaves no trace. |
 | 400 | `invalid-operation` | From 2.0.0-rc.95, `data.id: account-holds-admin-role`: the account holds an active administrator role (revoke it first). |
 | 403 | `forbidden` | A non-personal (app or shared) token was used; a personal token is required. |
 
@@ -484,7 +507,7 @@ Accepts a pending invite, activating the relationship. `{username}` is the contr
 | Status | Error id | |
 | --- | --- | --- |
 | 404 | `delegation-not-found` | No pending invite from this account. |
-| 410 | `delegation-invite-expired` | The invite has expired. |
+| 410 | `delegation-invite-expired` | The invite has expired. From 2.0.0-rc.99 an invite older than its 30 days is refused without calling the controlled account's core and is removed. |
 | 400 | `delegation-delegate-mismatch` | The invite was not addressed to this account. |
 | 503 | `delegation-delivery-failed` | The controlled account's core could not be reached. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
@@ -499,6 +522,12 @@ Accepts a pending invite, activating the relationship. `{username}` is the contr
 | token | personal (delegate tokens included) |
 
 Declines a pending invite. This is a handshake decline, not a detach, and is always available to the delegate. Result: `HTTP 200 OK`, empty body.
+
+**Errors**
+
+| Status | Error id | |
+| --- | --- | --- |
+| 404 | `delegation-not-found` | No pending invite from this account; from 2.0.0-rc.99 also on an active or stale relationship, which this call no longer touches. |
 
 ### Cancel a pending invite
 
@@ -537,7 +566,7 @@ Lists the accounts that control this account. Token values, control endpoints, a
   "origin": "attached" } ] }
 ```
 
-`origin` is `created` (the delegate created this account) or `attached` (this account invited the delegate), from open-pryv.io 2.0.0-rc.93.
+`origin` is `created` (the delegate created this account) or `attached` (this account invited the delegate), from open-pryv.io 2.0.0-rc.93. From 2.0.0-rc.99 expired invites are left out (an account-transfer invite stays listed), and `truncated: true` is added when the account holds more than 20 000 relationships of one status (absent otherwise).
 
 ### List accounts I manage
 
@@ -557,7 +586,7 @@ Lists the accounts this account controls. A row's `status` may be `invite`, `act
   "status": "active", "requestedAt": 1789000000, "activatedAt": 1789000100, "origin": "created" } ] }
 ```
 
-`origin` is `created` (this account created the controlled account) or `attached` (the controlled account invited this account), from open-pryv.io 2.0.0-rc.93.
+`origin` is `created` (this account created the controlled account) or `attached` (the controlled account invited this account), from open-pryv.io 2.0.0-rc.93. From 2.0.0-rc.99 expired invites are left out, and `truncated: true` is added when the account holds more than 20 000 relationships of one status (absent otherwise).
 
 ### Get a delegate token
 
@@ -605,6 +634,7 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
 | `password` | string (optional) — omit for an account reachable only through its delegates. |
 | `core` | string (optional) — target core on a multi-core platform; defaults to the caller's own core. |
 | `language` | string (optional) — the account's language. |
+| `invitationToken` | string (optional): from 2.0.0-rc.99, an invitation token where the platform's registration needs one (see [Invitation tokens and the registration policy](#creating-a-controlled-account-from-a-delegate)). |
 
 **Result** `HTTP 201 Created`
 
@@ -620,6 +650,10 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
 | 409 | `delegation-username-taken` | The requested username is already in use. |
 | 400 | `delegation-unknown-core` | The requested target core is unknown to this platform. |
 | 400 | `delegation-self-not-allowed` | The username matches the caller. |
+| 409 | `item-already-exists` | From 2.0.0-rc.99: another account holds the email given, `data: { email }` (until 2.0.0-rc.98: `delegation-username-taken`). |
+| 400 | `invitationToken-invalid` | From 2.0.0-rc.99: registration needs an invitation token on this platform, and none or an unknown one was given; nothing is created. |
+| 403 | `forbidden` | From 2.0.0-rc.99: the platform setup is pending (registration is not open yet). |
+| 429 | `delegation-too-many-accounts-created` | From 2.0.0-rc.99: this account created as many accounts in a day as it may; `Retry-After`, `data: { limit, retryAfterSeconds }`. |
 | 502 | `delegation-creation-failed` | Account creation failed; any partial state is rolled back. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
 
