@@ -84,7 +84,7 @@ An app's working records live in the publisher account, on the **app's stream** 
 - **drafts**, type `oauth-app/draft`, whose content is a registration as in step 2;
 - tester proposals and review thread messages written by the team (the server never acts on them).
 
-A **draft changes nothing by itself**. For a group account, a team member holds a membership with `contribute` on the app's stream and writes drafts there, but calls none of the developer API methods: the owner or a delegate submits. These streams are not hidden: an access of the publisher account that reaches them reads drafts and threads, so never write a secret there.
+A **draft changes nothing by itself**. For a group account, a team member holds a membership with `contribute` on the app's stream and writes drafts there, but calls none of the developer API methods: the owner or a delegate submits. These streams are not hidden: an access of the publisher account that reaches them reads drafts and threads, so never write a secret there. From open-pryv.io 2.0.0-rc.98, a team member, or an active delegate of a team member, who is also a platform reviewer is refused the review acts on the account's apps ([separation of duties](/customer-resources/oauth-review/#separation-of-duties)).
 
 ## 4. Submit a draft
 

@@ -242,6 +242,8 @@ The access lives on the controlled account, like any app access its owner could 
 
 **Removing the delegate revokes what it granted.** [`delegations.detachDelegate`](#remove-a-delegate) deletes, together with the delegate token, every access granted through that delegation: the app accesses the delegate granted and the accesses those apps created. The app's token stops working on its next request. Accesses the account's owner granted are untouched; the owner can grant the app again from their own login.
 
+**Relationship credentials it already read stay valid.** A delegate token reads the account's `:_cmc:inbox` as the account's owner does, so it can read the endpoints of the account's [relationships](/guides/cross-account-messaging/) delivered there (the endpoint of a [membership](/guides/group-accounts/) included). Removing the delegate does not revoke the relationship credentials it already read: they are credentials of the other account, not accesses of this one. The account rotates them by ending the relationship and creating it again (for a membership, the member leaves and asks again).
+
 ### Grants a delegate cannot make
 
 Some grant paths write accesses outside `accesses.create` and cannot yet record that they came through a delegation, so those grants would outlive it. A delegate token, and any access granted through a delegation, is refused on them; only the account's owner, signed in genuinely, can make these grants:
