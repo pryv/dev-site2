@@ -59,7 +59,7 @@ Nothing is written; the refusal is recorded in the platform trail like other ref
 
 Consequences: an owner whose home core refuses replicated grants (a strict [local policy](/customer-resources/admin-roles/#local-policy)) is reviewed only by an administrator holding a local grant there, or with the admin key; a client or publisher row whose account exists on no core (a deleted account) answers 421 on every core to a session, and is decided with the admin key or `bin/oauth-client.js`.
 
-**What it does not cover.** The rule compares accounts and direct active delegations, nothing more. It does not see a team member of a group publisher who drafted what is reviewed, a delegate of a delegate of the owner, one person holding two accounts, a relationship ended just before the act or begun just after it, nor the admin key and shell access, which are the operator's. Who receives the `app-reviewer` role remains an organisational decision.
+**What it does not cover.** The rule compares accounts and direct active delegations, nothing more. It does not see a team member of a group publisher who drafted what is reviewed, a delegate of a delegate of the owner (from open-pryv.io 2.0.0-rc.98 such an account no longer obtains a token on the owner's account through the delegate's token, see [No delegation chains](/guides/account-delegation/#no-delegation-chains); it still can by setting the intermediate account's password and signing in as it), one person holding two accounts, a relationship ended just before the act or begun just after it, nor the admin key and shell access, which are the operator's. Who receives the `app-reviewer` role remains an organisational decision.
 
 ## Developers' submissions
 

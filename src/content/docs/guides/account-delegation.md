@@ -14,7 +14,7 @@ A **delegation relationship** is a directed link between exactly two accounts:
 - The **controlled account** is the account being managed. This is the child, or the dependent adult.
 - The **delegate** is the account holding control. This is the parent, or the caregiver.
 
-The same account can sit on both sides of different relationships: a parent's account is a delegate of their child's account, while another caregiver may in turn be a delegate of the parent's own account.
+The same account can sit on both sides of different relationships: a parent's account is a delegate of their child's account, while another caregiver may in turn be a delegate of the parent's own account. Control does not pass along: that caregiver manages the parent's account, not the child's (see [No delegation chains](#no-delegation-chains)).
 
 Two phrasings describe a relationship from each side:
 
@@ -34,7 +34,7 @@ An account can have **several delegates at once** (for example both parents of a
 
 ## The trust model — what a delegate can do
 
-A delegate holds an **owner-equivalent** token over the controlled account. It cannot remove a delegation relationship, and a few consent grants stay reserved to the account owner (see [Grants a delegate cannot make](#grants-a-delegate-cannot-make)). Everything else an account owner can do, a delegate can do.
+A delegate holds an **owner-equivalent** token over the controlled account. It cannot remove a delegation relationship, a few consent grants stay reserved to the account owner (see [Grants a delegate cannot make](#grants-a-delegate-cannot-make)), and from open-pryv.io 2.0.0-rc.98 it does not reach the accounts the controlled account itself manages (see [No delegation chains](#no-delegation-chains)). Everything else an account owner can do on the account, a delegate can do.
 
 > **A delegate has full control of the controlled account.** A delegate can read and change all of its data; manage its streams and accesses; change its password and email; delete the account entirely; and add further delegates. Because a delegate can set the account's password, a delegate can also log in to the account directly, which includes the power to change its MFA (MFA changes need the account's own login) and to remove other delegates. Removing any delegate requires logging in to the controlled account itself. Every credential change, login, and removal is recorded in the account's audit trail.
 
@@ -136,11 +136,13 @@ const kidConn = new pryv.Connection(apiEndpoint /* with token */);
 await kidConn.api([{ method: 'events.get', params: { limit: 20 } }]);
 ```
 
-The delegate token is a **personal-class token**: it can do everything the account owner could do. It is minted freshly each time and follows the same lifetime as a normal login session; calling `getToken` again re-issues it. The control channel that authorizes minting never leaves the delegate's core; only the delegate token and the controlled account's endpoint are returned to the client.
+The delegate token is a **personal-class token**: it can do everything the account owner could do on the account, with the exceptions of [the trust model](#the-trust-model--what-a-delegate-can-do). It is minted freshly each time and follows the same lifetime as a normal login session; calling `getToken` again re-issues it. The control channel that authorizes minting never leaves the delegate's core; only the delegate token and the controlled account's endpoint are returned to the client.
 
 The token is the delegate's session on the account, **shared by every client of the same delegate**: while that session lives, `getToken` answers the same token to each of them. A client must not call `auth/logout` with it (that ends it for the delegate's other clients too); it calls `getToken` again when a call answers `invalid-access-token`. From open-pryv.io 2.0.0-rc.95 the token answered after the session ended (a logout, the idle expiry) works, on the same delegate access, and `apiEndpoint` always carries the answered token; on 2.0.0-rc.93 and rc.94 such a token was refused by every route until the account detached and attached the delegate again.
 
 **A delegate is not an administrator of the account.** From 2.0.0-rc.95 the administration routes refuse a delegate token, and an account that has a delegate (in any status, until it is detached) opens no administrator session and is granted no role; an account holding an administrator role cannot invite a delegate (`400 invalid-operation`, `data.id: account-holds-admin-role`). See [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated).
+
+**A delegate token does not act as a delegate.** From open-pryv.io 2.0.0-rc.98, it cannot get a delegate token, accept a delegate invite or create a controlled account for the account it operates (`403 delegation-chain-not-allowed`); those calls need a sign-in of the account itself. See [No delegation chains](#no-delegation-chains).
 
 When a delegate token calls [`access-info`](/reference/#access-info), the result carries an additive `delegation` field so the client knows it is operating a delegated account (see [Recognising a delegated token](#recognising-a-delegated-token)).
 
@@ -257,6 +259,8 @@ Accepting a CMC consent (`consent/accept-cmc`) is not on this list: since open-p
 
 A delegate token manages all the accesses of the controlled account, but it receives the credentials (`token` and `apiEndpoint`) of an access only for itself and for the accesses it created. The owner's own tokens (login sessions, apps, shares) would otherwise be handed to the delegate and outlive the delegation. This applies to [accesses.get](/reference/#get-accesses), [accesses.getOne](/reference/#get-one-access) (and its history), [accesses.update](/reference/#update-access) and [accesses.checkApp](/reference/#check-app-authorization): the other accesses are returned without `token` and `apiEndpoint`, and `accesses.checkApp` reports a `matchingAccess` only for an app access the delegate created, so an authorization flow run by the delegate creates its own access (removed with the delegation).
 
+**Delegation's own accesses are listed without credentials.** From open-pryv.io 2.0.0-rc.98, the accesses the platform keeps for a delegation (the control and notify channels, a pending invite's capability, the delegate's token) are returned without `token` and `apiEndpoint` by the same four methods, for every caller except the access itself: the account's own sign-in does not see its delegate's token, and a delegate does not see the control or notify credential. `clientData.delegation` still identifies them. Accesses a delegate granted (apps, shares, consents) are unchanged.
+
 ## Consent given by a delegate
 
 A delegate can give the consent a [cross-account messaging](/guides/cross-account-messaging/) request asks for, on behalf of the account it manages: with its [delegate token](#acting-as-a-controlled-account), it writes the `consent/accept-cmc` event on the controlled account as the owner would. This requires open-pryv.io 2.0.0-rc.30 or later on the controlled account's core.
@@ -321,11 +325,21 @@ await controlledConn.api([{ method: 'delegations.detachDelegate', params: {
 
 Attempting this with a delegate token is rejected with `delegation-genuine-login-required` (403).
 
-A detach immediately and permanently destroys the delegate's token and control channel on the controlled account, so the delegate loses access on its very next request, regardless of network reachability between cores. It also deletes every access granted through the delegation (see [When the delegate is removed](#when-the-delegate-is-removed)). When the delegate gave consents for the account, the owner chooses which of them to keep (see [Consent given by a delegate](#consent-given-by-a-delegate)). Delegation resources cannot be deleted through the generic `accesses.*` or `events.*` APIs by any token, so this rule cannot be side-stepped. (Accesses granted *through* a delegation are not delegation resources: they are ordinary accesses that anyone entitled to revoke an access may revoke.)
+A detach immediately and permanently destroys the delegate's token and control channel on the controlled account, so the delegate loses access on its very next request, regardless of network reachability between cores. It also deletes every access granted through the delegation (see [When the delegate is removed](#when-the-delegate-is-removed)). When the delegate gave consents for the account, the owner chooses which of them to keep (see [Consent given by a delegate](#consent-given-by-a-delegate)). Delegation resources cannot be deleted through the generic `accesses.*` or `events.*` APIs by any token, so this rule cannot be side-stepped; from 2.0.0-rc.98 the accesses methods do not return their credentials either (see [Credentials of the account's other accesses](#credentials-of-the-accounts-other-accesses)). (Accesses granted *through* a delegation are not delegation resources: they are ordinary accesses that anyone entitled to revoke an access may revoke.)
 
 There is deliberately **no delegate-initiated detach** in this version: a delegate cannot walk away on its own. A parent who created a passwordless child account must not be able to abandon it and strand it with no way in. The way a delegate is released is always through the controlled account logging in genuinely, as in the handover below.
 
 > **The exact boundary.** The rule proves the *token* came from the controlled account's login flow; it does not prove *who* performed the login. A delegate that holds the account's credentials can set its password, log in as the account, obtain a genuine-login token, and use it to remove other delegates. This is a direct consequence of the owner-equivalent trust model, not a gap. Each such step (the password change, the login, the removal) is recorded and attributed in the audit trail.
+
+## No delegation chains
+
+**A delegate token does not act as a delegate.** From open-pryv.io 2.0.0-rc.98, a delegate token used on the controlled account is refused with `403 delegation-chain-not-allowed` on the three calls that would give it control of another account: [get a delegate token](#get-a-delegate-token) for the accounts the controlled account itself manages, [accept a delegate invite](#accept-a-delegate-invite) addressed to the controlled account, and [create a controlled account](#create-a-controlled-account) for it (also inside a batch call). These calls need a sign-in of the account itself. Otherwise a delegate of a delegate would hold an owner-equivalent token on an account whose owner never chose it and whose records do not name it.
+
+Listing the account's relationships, refusing an invite, dismissing a stale row and inviting another delegate for the account ([request a delegate](#request-a-delegate)) stay available to a delegate token.
+
+A token obtained through such a chain before the upgrade is the delegate's own session on that account: it ends with that session (which stays alive while it is used, `auth.sessionMaxAge` after its last use) and can no longer be renewed through the chain. To end it at once, the delegate signs out with its delegate token and asks a new one, or the account detaches and invites the delegate again. On a multi-core platform the rule holds once every core runs 2.0.0-rc.98 or later.
+
+The limit described in [the exact boundary](#removing-a-delegate--the-genuine-login-rule) still holds: a delegate that sets the account's password can sign in as the account, and that genuine sign-in may act as a delegate of the accounts it manages. Each step is recorded in the audit trail.
 
 ## Worked walkthroughs
 
@@ -403,7 +417,7 @@ All methods below belong to the `delegations.*` family, under the `/delegations`
 
 Two token requirements appear:
 
-- **Personal token** — a standard personal (login) token. A delegate token counts as personal for every method except detach and invite-cancel.
+- **Personal token**: a standard personal (login) token. A delegate token counts as personal for every method except detach and invite-cancel and, from open-pryv.io 2.0.0-rc.98, get a delegate token, accept a delegate invite and create a controlled account (`403 delegation-chain-not-allowed`, see [No delegation chains](#no-delegation-chains)).
 - **Genuine login** — a personal token that came from the account's own login flow and carries no delegation marker. A delegate token is rejected.
 
 The whole family can be switched off by an operator via the `delegation:active` configuration flag (enabled by default); when disabled, none of these methods are registered.
@@ -452,7 +466,7 @@ From open-pryv.io 2.0.0-rc.96 the `delegation-delivery-failed` (503) and `delega
 | id | `delegations.acceptAttach` |
 | HTTP | `POST /delegations/controlled/{username}/accept` |
 | side | delegate |
-| token | personal (delegate tokens included) |
+| token | personal; from 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`) |
 
 Accepts a pending invite, activating the relationship. `{username}` is the controlled account.
 
@@ -471,6 +485,7 @@ Accepts a pending invite, activating the relationship. `{username}` is the contr
 | 410 | `delegation-invite-expired` | The invite has expired. |
 | 400 | `delegation-delegate-mismatch` | The invite was not addressed to this account. |
 | 503 | `delegation-delivery-failed` | The controlled account's core could not be reached. |
+| 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
 
 ### Refuse a delegate invite
 
@@ -549,7 +564,7 @@ Lists the accounts this account controls. A row's `status` may be `invite`, `act
 | id | `delegations.getToken` |
 | HTTP | `POST /delegations/controlled/{username}/token` |
 | side | delegate |
-| token | personal (delegate tokens included) |
+| token | personal; from 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`) |
 
 Mints a fresh delegate token for an active controlled account and returns it with the controlled account's API endpoint. The control channel stays server-side; only the token and endpoint reach the client.
 
@@ -566,6 +581,7 @@ Mints a fresh delegate token for an active controlled account and returns it wit
 | 404 | `delegation-not-found` | No relationship with this account. |
 | 410 | `delegation-not-active` | The relationship is no longer active on the controlled account (the local row is marked `stale`). |
 | 503 | `delegation-delivery-failed` | The controlled account's core could not be reached. |
+| 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
 
 ### Create a controlled account
 
@@ -574,7 +590,7 @@ Mints a fresh delegate token for an active controlled account and returns it wit
 | id | `delegations.createAccount` |
 | HTTP | `POST /delegations/controlled` |
 | side | delegate |
-| token | personal (delegate tokens included) |
+| token | personal; from 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`) |
 
 Creates a brand-new account controlled by the caller. The relationship is `active` immediately.
 
@@ -603,6 +619,7 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
 | 400 | `delegation-unknown-core` | The requested target core is unknown to this platform. |
 | 400 | `delegation-self-not-allowed` | The username matches the caller. |
 | 502 | `delegation-creation-failed` | Account creation failed; any partial state is rolled back. |
+| 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
 
 ### Remove a delegate
 

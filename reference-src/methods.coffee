@@ -1953,6 +1953,8 @@ module.exports = exports =
 
                    A delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) also lists all accesses, but receives `token` and `apiEndpoint` only for itself and for the accesses it created; the other accesses are returned without them.
 
+                   From open-pryv.io 2.0.0-rc.98, the accesses the platform keeps for a delegation (the control and notify channels, a pending invite's capability, a delegate's token; `clientData.delegation` identifies them) are returned without `token` and `apiEndpoint` to every caller except the access itself, the account's own sign-in included. Accesses a delegate granted (apps, shares, consents) are unchanged.
+
                    In v2 the returned `id`, `createdBy`, and `modifiedBy` fields use the composite reference format `<base>:<serial>` for accesses that have been updated at least once. Never-updated accesses still serialise as bare cuid (`<base>`) for full backwards-compatibility. Parse with `pryv.utils.parseAccessRef(ref)` if you need to extract the version.
 
                    Called with a personal access (the account owner's, or a delegate's personal access), every access listed, deletion records (`includeDeletions`) included, carries `usage`: approximate lifetime call counts of that access, per method and summed by class (see `usage` in the [access](##{dataStructure.getDocId("access")}) structure). `usage` is absent when access tracking is off on the platform (`accessTracking.isActive`), and app and shared callers never receive it (an app reads its own counters with [Access info](#methods-getAccessInfo)). Available from 2.0.0-rc.84.
@@ -2023,7 +2025,7 @@ module.exports = exports =
 
                    App callers can only fetch their own access (self) or shared accesses they directly manage; other access ids return `404 unknown-resource` to avoid info leakage.
 
-                   A delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) receives `token` and `apiEndpoint` (in `access` and in `history`) only for itself and for the accesses it created.
+                   A delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) receives `token` and `apiEndpoint` (in `access` and in `history`) only for itself and for the accesses it created. From open-pryv.io 2.0.0-rc.98, an access the platform keeps for a delegation (`clientData.delegation`: the control and notify channels, a pending invite's capability, a delegate's token) is returned without them to every caller except that access itself.
 
                    A non-personal access fetching its own id gets its `clientData` with the user part (the token) of every URL in it removed, as in [access info](#access-info), since 2.0.0-rc.90.
 
@@ -5133,9 +5135,9 @@ module.exports = exports =
     description: """
                  Methods to manage account delegation: letting one account (a *delegate*, e.g. a parent or guardian) control another (a *controlled account*, e.g. a child or dependent).
 
-                 A controlled account invites a delegate with [invite a delegate](##{_getDocId("delegations", "delegations.requestAttach")}); the delegate accepts with [accept a delegation](##{_getDocId("delegations", "delegations.acceptAttach")}). A delegate may also create a controlled account outright with [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")}), and obtain a delegate access token for an active relationship with [get a delegate token](##{_getDocId("delegations", "delegations.getToken")}). A delegate token is a personal-class token that can do everything on the controlled account **except** remove a delegation: removing a delegation (detach, cancel invite) requires a *genuine* direct login on the controlled account, never a delegated session. See the [Account delegation guide](/guides/account-delegation/).
+                 A controlled account invites a delegate with [invite a delegate](##{_getDocId("delegations", "delegations.requestAttach")}); the delegate accepts with [accept a delegation](##{_getDocId("delegations", "delegations.acceptAttach")}). A delegate may also create a controlled account outright with [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")}), and obtain a delegate access token for an active relationship with [get a delegate token](##{_getDocId("delegations", "delegations.getToken")}). A delegate token is a personal-class token that can do everything on the controlled account **except** remove a delegation: removing a delegation (detach, cancel invite) requires a *genuine* direct login on the controlled account, never a delegated session. From open-pryv.io 2.0.0-rc.98 a delegate token does not act as a delegate either: [get a delegate token](##{_getDocId("delegations", "delegations.getToken")}), [accept a delegation](##{_getDocId("delegations", "delegations.acceptAttach")}) and [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")}) refuse it with `403 delegation-chain-not-allowed` (no delegation chains); inviting another delegate stays allowed. See the [Account delegation guide](/guides/account-delegation/#no-delegation-chains).
 
-                 Requires the `delegation:active` platform setting (default on). All methods below require a personal access token; the genuine-login-only methods additionally reject delegate tokens. A set of internal core-to-core endpoints under `/delegations/controlled-side/*` handles cross-core handshake delivery and token issuance; they are authorized by plugin-minted marker credentials and are not called directly by clients.
+                 Requires the `delegation:active` platform setting (default on). All methods below require a personal access token; the genuine-login-only methods additionally reject delegate tokens, and from 2.0.0-rc.98 so do the three methods above. A set of internal core-to-core endpoints under `/delegations/controlled-side/*` handles cross-core handshake delivery and token issuance; they are authorized by plugin-minted marker credentials and are not called directly by clients.
                  """
     sections: [
       id: "delegations.requestAttach"
@@ -5217,7 +5219,7 @@ module.exports = exports =
       v2Tag: true
       http: "POST /delegations/controlled/{username}/accept"
       description: """
-                   Called by an invited delegate to accept a pending delegation from the controlled account `{username}`. Idempotent: re-accepting an already active relationship returns the settled record. Requires a personal access token.
+                   Called by an invited delegate to accept a pending delegation from the controlled account `{username}`. Idempotent: re-accepting an already active relationship returns the settled record. Requires a personal access token; from open-pryv.io 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`).
                    """
       params:
         properties: [
@@ -5255,6 +5257,12 @@ module.exports = exports =
         http: "503"
         description: """
                      The controlled account's core could not be reached to confirm activation. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
+                     """
+      ,
+        key: "delegation-chain-not-allowed"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.98: called with a delegate token. Accepting an invite needs a sign-in of the account itself (no delegation chains).
                      """
       ]
       examples: [
@@ -5419,7 +5427,7 @@ module.exports = exports =
       v2Tag: true
       http: "POST /delegations/controlled"
       description: """
-                   Called by a delegate to create a brand-new controlled account, active from birth, with this account as its delegate. The new account has no email and no usable password unless supplied, so it is reachable only through its delegates until someone sets real credentials. On a multi-core platform the target core defaults to the delegate's own core. Requires a personal access token.
+                   Called by a delegate to create a brand-new controlled account, active from birth, with this account as its delegate. The new account has no email and no usable password unless supplied, so it is reachable only through its delegates until someone sets real credentials. On a multi-core platform the target core defaults to the delegate's own core. Requires a personal access token; from open-pryv.io 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`).
                    """
       params:
         properties: [
@@ -5496,6 +5504,12 @@ module.exports = exports =
         description: """
                      The target core could not create the account. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log).
                      """
+      ,
+        key: "delegation-chain-not-allowed"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.98: called with a delegate token. Creating a controlled account needs a sign-in of the account itself (no delegation chains).
+                     """
       ]
       examples: [
         params:
@@ -5519,7 +5533,7 @@ module.exports = exports =
       v2Tag: true
       http: "POST /delegations/controlled/{username}/token"
       description: """
-                   Called by a delegate to obtain a delegate access token for an active controlled account `{username}`. The returned token is a personal-class token over the controlled account, and its `apiEndpoint` points at the controlled account's core so the delegate's client talks to that core directly. Re-issuing while the session is alive returns the same token. Requires a personal access token.
+                   Called by a delegate to obtain a delegate access token for an active controlled account `{username}`. The returned token is a personal-class token over the controlled account, and its `apiEndpoint` points at the controlled account's core so the delegate's client talks to that core directly. Re-issuing while the session is alive returns the same token. Requires a personal access token; from open-pryv.io 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`): a delegate token does not reach the accounts the controlled account itself manages.
 
                    The token is the delegate's session on the account, shared by every client of the same delegate: a client must not call `auth/logout` with it (that ends it for the delegate's other clients too) and asks for a token again when a call answers `invalid-access-token`. From open-pryv.io 2.0.0-rc.95 a token asked for after that session ended (a logout, the idle expiry) works, on the same delegate access, and `apiEndpoint` always carries the answered token; two clients asking at once get the same live token. On 2.0.0-rc.93 and rc.94 such a token was refused by every route until the delegate was detached and attached again.
                    """
@@ -5565,6 +5579,12 @@ module.exports = exports =
         http: "503"
         description: """
                      The controlled account's core could not be reached to issue a token. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
+                     """
+      ,
+        key: "delegation-chain-not-allowed"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.98: called with a delegate token. Getting a delegate token needs a sign-in of the account itself (no delegation chains).
                      """
       ]
       examples: [
