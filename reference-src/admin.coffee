@@ -21,12 +21,16 @@ since93 = "From open-pryv.io 2.0.0-rc.93."
 since94 = "From open-pryv.io 2.0.0-rc.94."
 since96 = "From open-pryv.io 2.0.0-rc.96."
 
+# The team-member relation of the separation of duties (2.0.0-rc.98).
+memberConflict = "From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`)."
+membersUnavailable = "(from 2.0.0-rc.98 also its memberships)"
+
 # The personal-token routes (session, renewal, step-up, claim, first administrator) since 2.0.0-rc.95.
 delegateRefused = "From 2.0.0-rc.95 a delegate token of the account (account delegation) is refused (404), as a wrong token is: the token must come from a sign-in of the account itself. An account that has a delegate is refused with its own sign-in too (`400 invalid-operation`, `data.id: account-has-delegate`): see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated)."
 accountHasDelegate = "From 2.0.0-rc.95: `data.id: account-has-delegate`, the account has a delegate (a pending request, an active or a stale relationship): detach the delegates, or cancel the request, first."
 
 # The review acts that check the separation of duties (2.0.0-rc.96).
-reviewConflict = "From 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties)."
+reviewConflict = "From 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account as a team member of a group account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties)."
 notifiedText = "From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices))."
 
 homeCore = "A personal token is accepted on its account's home core only: elsewhere the call answers `400 invalid-operation` with `data.homeCoreUrl`, the URL of the core to send it to."
@@ -1176,7 +1180,7 @@ module.exports = exports =
 
                  From 2.0.0-rc.94, with the [developer API](/guides/publish-an-app/): the review of developers' submissions (on the owner's home core) and decision notices to developers. See [Review apps and publishers](/customer-resources/oauth-review/).
 
-                 From 2.0.0-rc.96, **separation of duties**: an administrator session does not decide about its own account's applications. `approve`, `unvalidate`, `resume`, `submission/approve`, `submission/reject` and the publisher decisions are refused to a session whose account owns the client or is the publisher, or is an active delegate of that account: `403 review-conflict-of-interest`, `data: { clientId | publisherUserId, reason }`, `reason` one of `own-account`, `delegate-of-owner`, `delegation-unverified`. Nothing is written; the refusal is recorded in the platform trail (its target naming the reason, `conflict`). For a session these acts are served by **the owner's home core only** (the delegation records live in the owner's account): any other core answers `421 not-home-core` with `data.check: 'review-conflict'`; a lookup that fails answers `503 review-conflict-unavailable` (nothing done, retry). `suspend` stays open to such an administrator and on every core; the admin key is not concerned. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).
+                 From 2.0.0-rc.96, **separation of duties**: an administrator session does not decide about its own account's applications. `approve`, `unvalidate`, `resume`, `submission/approve`, `submission/reject` and the publisher decisions are refused to a session whose account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account (a team member of a group account, whatever its team and level): `403 review-conflict-of-interest`, `data: { clientId | publisherUserId, reason }`, `reason` one of `own-account`, `delegate-of-owner`, `delegation-unverified`, and from 2.0.0-rc.98 `member-of-owner`, `membership-unverified` (a membership recorded without its member's account id, whose member the owner's core cannot tell apart from the administrator). Nothing is written; the refusal is recorded in the platform trail (its target naming the reason, `conflict`). For a session these acts are served by **the owner's home core only** (the delegation records and the memberships live in the owner's account): any other core answers `421 not-home-core` with `data.check: 'review-conflict'`; a lookup that fails answers `503 review-conflict-unavailable` (nothing done, retry). `suspend` stays open to such an administrator and on every core; the admin key is not concerned. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).
                  """
     sections: [
       id: "oauth-clients-list"
@@ -1405,7 +1409,7 @@ module.exports = exports =
         key: "review-conflict-of-interest"
         http: "403"
         description: """
-                     #{since96} The session's account owns the client, or is an active delegate of its owner (`data: { clientId, reason }`).
+                     #{since96} The session's account owns the client, or is an active delegate of its owner (`data: { clientId, reason }`). #{memberConflict}
                      """
       ,
         key: "not-home-core"
@@ -1417,7 +1421,7 @@ module.exports = exports =
         key: "review-conflict-unavailable"
         http: "503"
         description: """
-                     #{since96} The owner's delegations could not be read (`data.check: 'review-conflict'`); nothing done, retry.
+                     #{since96} The owner's delegations #{membersUnavailable} could not be read (`data.check: 'review-conflict'`); nothing done, retry.
                      """
       ]
     ,
@@ -1449,7 +1453,7 @@ module.exports = exports =
         key: "review-conflict-of-interest"
         http: "403"
         description: """
-                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     #{since96} The session's account owns the client, or is an active delegate of its owner. #{memberConflict}
                      """
       ,
         key: "not-home-core"
@@ -1461,7 +1465,7 @@ module.exports = exports =
         key: "review-conflict-unavailable"
         http: "503"
         description: """
-                     #{since96} The owner's delegations could not be read; retry.
+                     #{since96} The owner's delegations #{membersUnavailable} could not be read; retry.
                      """
       ]
     ,
@@ -1525,7 +1529,7 @@ module.exports = exports =
         key: "review-conflict-of-interest"
         http: "403"
         description: """
-                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     #{since96} The session's account owns the client, or is an active delegate of its owner. #{memberConflict}
                      """
       ,
         key: "not-home-core"
@@ -1537,7 +1541,7 @@ module.exports = exports =
         key: "review-conflict-unavailable"
         http: "503"
         description: """
-                     #{since96} The owner's delegations could not be read; retry.
+                     #{since96} The owner's delegations #{membersUnavailable} could not be read; retry.
                      """
       ]
     ,
@@ -1673,13 +1677,13 @@ module.exports = exports =
         key: "review-conflict-of-interest"
         http: "403"
         description: """
-                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     #{since96} The session's account owns the client, or is an active delegate of its owner. #{memberConflict}
                      """
       ,
         key: "review-conflict-unavailable"
         http: "503"
         description: """
-                     #{since96} The owner's delegations could not be read; retry.
+                     #{since96} The owner's delegations #{membersUnavailable} could not be read; retry.
                      """
       ]
     ,
@@ -1743,7 +1747,7 @@ module.exports = exports =
         key: "review-conflict-of-interest"
         http: "403"
         description: """
-                     #{since96} The session's account owns the client, or is an active delegate of its owner.
+                     #{since96} The session's account owns the client, or is an active delegate of its owner. #{memberConflict}
                      """
       ,
         key: "not-home-core"
@@ -1755,7 +1759,7 @@ module.exports = exports =
         key: "review-conflict-unavailable"
         http: "503"
         description: """
-                     #{since96} The owner's delegations could not be read; retry.
+                     #{since96} The owner's delegations #{membersUnavailable} could not be read; retry.
                      """
       ]
     ,
@@ -1840,7 +1844,7 @@ module.exports = exports =
 
                    **From 2.0.0-rc.94, possibly breaking for review tools:** an account writes its own publisher row when it asks for a validation (`oauthPublisher.request`, with the name it asks for). So a decision `validated` on a row `none` or `pending` must say what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read); with neither it answers `400`. Any decision may carry `ifUpdatedAt`. The trail's `diff` records the name before and after. A decision keeps the row's `agreement`. A change of status is noticed to an account that entered the developer space itself (accepted the developer terms, asked for a validation, or holds a developer client), on its home core; about any other account it is recorded only. #{notifiedText}
 
-                   From 2.0.0-rc.96, for an administrator session, separation of duties: a decision about the session's own account, or about an account it is an active delegate of, is refused (`403 review-conflict-of-interest`, `data: { publisherUserId, reason }`), and a session's decision is served by the publisher account's home core only (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).
+                   From 2.0.0-rc.96, for an administrator session, separation of duties: a decision about the session's own account, or about an account it is an active delegate of or, from 2.0.0-rc.98, holds an active membership of (a team member of a group account), is refused (`403 review-conflict-of-interest`, `data: { publisherUserId, reason }`), and a session's decision is served by the publisher account's home core only (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).
 
                    #{credential("publishers:review", false)}
                    """
@@ -1944,7 +1948,7 @@ module.exports = exports =
         key: "review-conflict-of-interest"
         http: "403"
         description: """
-                     #{since96} The session's account is the publisher, or an active delegate of it.
+                     #{since96} The session's account is the publisher, or an active delegate of it. From 2.0.0-rc.98 also when it holds an active membership of the publisher account (`data.reason` `member-of-owner`, or `membership-unverified`).
                      """
       ,
         key: "not-home-core"
@@ -1956,7 +1960,7 @@ module.exports = exports =
         key: "review-conflict-unavailable"
         http: "503"
         description: """
-                     #{since96} The publisher account's delegations could not be read; retry.
+                     #{since96} The publisher account's delegations #{membersUnavailable} could not be read; retry.
                      """
       ]
     ]

@@ -12531,7 +12531,7 @@
       {
         "id": "oauth-review",
         "title": "OAuth app review",
-        "description": "From open-pryv.io 2.0.0-rc.92. The review acts of `bin/oauth-client.js` and the decisions about app publishers, over HTTP. None asks for a second factor; none is break-glass. These permissions come only from grants at scope `platform` or `region:<r>`, and each route keeps to the rows the caller's grants cover by region: a row out of reach answers 404, as a missing one. See [OAuth control levels and app review](/customer-resources/oauth-app-review/#review-over-http). Answers carry `Cache-Control: no-store`, never a secret hash, and mask a capability URL's token. The acts are recorded in the platform trail, in the acting administrator's trail and in the client owner's or publisher's trail; the reads are not audited (except a submission read, from 2.0.0-rc.94).\n\nFrom 2.0.0-rc.94, with the [developer API](/guides/publish-an-app/): the review of developers' submissions (on the owner's home core) and decision notices to developers. See [Review apps and publishers](/customer-resources/oauth-review/).\n\nFrom 2.0.0-rc.96, **separation of duties**: an administrator session does not decide about its own account's applications. `approve`, `unvalidate`, `resume`, `submission/approve`, `submission/reject` and the publisher decisions are refused to a session whose account owns the client or is the publisher, or is an active delegate of that account: `403 review-conflict-of-interest`, `data: { clientId | publisherUserId, reason }`, `reason` one of `own-account`, `delegate-of-owner`, `delegation-unverified`. Nothing is written; the refusal is recorded in the platform trail (its target naming the reason, `conflict`). For a session these acts are served by **the owner's home core only** (the delegation records live in the owner's account): any other core answers `421 not-home-core` with `data.check: 'review-conflict'`; a lookup that fails answers `503 review-conflict-unavailable` (nothing done, retry). `suspend` stays open to such an administrator and on every core; the admin key is not concerned. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).",
+        "description": "From open-pryv.io 2.0.0-rc.92. The review acts of `bin/oauth-client.js` and the decisions about app publishers, over HTTP. None asks for a second factor; none is break-glass. These permissions come only from grants at scope `platform` or `region:<r>`, and each route keeps to the rows the caller's grants cover by region: a row out of reach answers 404, as a missing one. See [OAuth control levels and app review](/customer-resources/oauth-app-review/#review-over-http). Answers carry `Cache-Control: no-store`, never a secret hash, and mask a capability URL's token. The acts are recorded in the platform trail, in the acting administrator's trail and in the client owner's or publisher's trail; the reads are not audited (except a submission read, from 2.0.0-rc.94).\n\nFrom 2.0.0-rc.94, with the [developer API](/guides/publish-an-app/): the review of developers' submissions (on the owner's home core) and decision notices to developers. See [Review apps and publishers](/customer-resources/oauth-review/).\n\nFrom 2.0.0-rc.96, **separation of duties**: an administrator session does not decide about its own account's applications. `approve`, `unvalidate`, `resume`, `submission/approve`, `submission/reject` and the publisher decisions are refused to a session whose account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account (a team member of a group account, whatever its team and level): `403 review-conflict-of-interest`, `data: { clientId | publisherUserId, reason }`, `reason` one of `own-account`, `delegate-of-owner`, `delegation-unverified`, and from 2.0.0-rc.98 `member-of-owner`, `membership-unverified` (a membership recorded without its member's account id, whose member the owner's core cannot tell apart from the administrator). Nothing is written; the refusal is recorded in the platform trail (its target naming the reason, `conflict`). For a session these acts are served by **the owner's home core only** (the delegation records and the memberships live in the owner's account): any other core answers `421 not-home-core` with `data.check: 'review-conflict'`; a lookup that fails answers `503 review-conflict-unavailable` (nothing done, retry). `suspend` stays open to such an administrator and on every core; the admin key is not concerned. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).",
         "sections": [
           {
             "id": "oauth-clients-list",
@@ -12696,7 +12696,7 @@
             "type": "method",
             "title": "Approve an OAuth client",
             "http": "POST /system/admin/oauth/clients/{clientId}/approve",
-            "description": "Validates the row as the reviewer read it. On a developer's client it records the app review; on a client under review it also approves the held changes (back to `active`); on a suspended one it approves the changes made meanwhile (it stays suspended). The answer does not give the new digest: read the client again.\n\nFrom 2.0.0-rc.94: it also brings back a client of any kind left under review; on a developer's client waiting with a submission, it clears the submission when the submission's digest is the one approved (its content is the row's), while a submission holding other content keeps waiting for [Approve a submission](#approve-a-submission) or [Reject a submission](#reject-a-submission). From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
+            "description": "Validates the row as the reviewer read it. On a developer's client it records the app review; on a client under review it also approves the held changes (back to `active`); on a suspended one it approves the changes made meanwhile (it stays suspended). The answer does not give the new digest: read the client again.\n\nFrom 2.0.0-rc.94: it also brings back a client of any kind left under review; on a developer's client waiting with a submission, it clears the submission when the submission's digest is the one approved (its content is the row's), while a submission holding other content keeps waiting for [Approve a submission](#approve-a-submission) or [Reject a submission](#reject-a-submission). From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account as a team member of a group account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
             "params": {
               "properties": [
                 {
@@ -12740,7 +12740,7 @@
               {
                 "key": "review-conflict-of-interest",
                 "http": "403",
-                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner (`data: { clientId, reason }`)."
+                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner (`data: { clientId, reason }`). From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`)."
               },
               {
                 "key": "not-home-core",
@@ -12750,7 +12750,7 @@
               {
                 "key": "review-conflict-unavailable",
                 "http": "503",
-                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations could not be read (`data.check: 'review-conflict'`); nothing done, retry."
+                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations (from 2.0.0-rc.98 also its memberships) could not be read (`data.check: 'review-conflict'`); nothing done, retry."
               }
             ]
           },
@@ -12759,7 +12759,7 @@
             "type": "method",
             "title": "Withdraw an app review",
             "http": "POST /system/admin/oauth/clients/{clientId}/unvalidate",
-            "description": "Withdraws a developer's client review: it is no longer App Validated. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
+            "description": "Withdraws a developer's client review: it is no longer App Validated. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account as a team member of a group account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
             "params": {
               "properties": [
                 {
@@ -12777,7 +12777,7 @@
               {
                 "key": "review-conflict-of-interest",
                 "http": "403",
-                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner."
+                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner. From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`)."
               },
               {
                 "key": "not-home-core",
@@ -12787,7 +12787,7 @@
               {
                 "key": "review-conflict-unavailable",
                 "http": "503",
-                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations could not be read; retry."
+                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations (from 2.0.0-rc.98 also its memberships) could not be read; retry."
               }
             ]
           },
@@ -12816,7 +12816,7 @@
             "type": "method",
             "title": "Resume an OAuth client",
             "http": "POST /system/admin/oauth/clients/{clientId}/resume",
-            "description": "Serves a suspended client again. Refused for a client under review or holding unapproved changes: approve it first. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
+            "description": "Serves a suspended client again. Refused for a client under review or holding unapproved changes: approve it first. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account as a team member of a group account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
             "params": {
               "properties": [
                 {
@@ -12840,7 +12840,7 @@
               {
                 "key": "review-conflict-of-interest",
                 "http": "403",
-                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner."
+                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner. From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`)."
               },
               {
                 "key": "not-home-core",
@@ -12850,7 +12850,7 @@
               {
                 "key": "review-conflict-unavailable",
                 "http": "503",
-                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations could not be read; retry."
+                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations (from 2.0.0-rc.98 also its memberships) could not be read; retry."
               }
             ]
           },
@@ -12901,7 +12901,7 @@
             "type": "method",
             "title": "Approve a submission",
             "http": "POST /system/admin/oauth/clients/{clientId}/submission/approve",
-            "description": "From open-pryv.io 2.0.0-rc.94. Applies the submitted draft to the client and records the app review on the content approved (a `statusLog` entry `validate` with the reviewed `fields` changed); held changes are approved as [Approve an OAuth client](#approve-an-oauth-client) does, and `pending` is cleared. Never taken from a draft: the secret, the owner, the origin, the kind, the regions. On the owner's home core only (`421 not-home-core` elsewhere). From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
+            "description": "From open-pryv.io 2.0.0-rc.94. Applies the submitted draft to the client and records the app review on the content approved (a `statusLog` entry `validate` with the reviewed `fields` changed); held changes are approved as [Approve an OAuth client](#approve-an-oauth-client) does, and `pending` is cleared. Never taken from a draft: the secret, the owner, the origin, the kind, the regions. On the owner's home core only (`421 not-home-core` elsewhere). From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account as a team member of a group account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
             "params": {
               "properties": [
                 {
@@ -12968,12 +12968,12 @@
               {
                 "key": "review-conflict-of-interest",
                 "http": "403",
-                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner."
+                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner. From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`)."
               },
               {
                 "key": "review-conflict-unavailable",
                 "http": "503",
-                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations could not be read; retry."
+                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations (from 2.0.0-rc.98 also its memberships) could not be read; retry."
               }
             ]
           },
@@ -12982,7 +12982,7 @@
             "type": "method",
             "title": "Reject a submission",
             "http": "POST /system/admin/oauth/clients/{clientId}/submission/reject",
-            "description": "From open-pryv.io 2.0.0-rc.94. Clears the submission (`statusLog` entry `reject` with the reason), nothing else: the live version keeps serving. Content already applied at submit (an app without a standing review) stays live: the answer says so with `applied: true`; suspend the client to stop it. Needs no account data: valid on any core with the admin key (but the notice and the mail are written by the owner's home core only); from 2.0.0-rc.96 an administrator session is served by the owner's home core, where the separation of duties is checked. `bin/oauth-client.js reject-submission <clientId> --digest <d> --reason <text>` does the same. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
+            "description": "From open-pryv.io 2.0.0-rc.94. Clears the submission (`statusLog` entry `reject` with the reason), nothing else: the live version keeps serving. Content already applied at submit (an app without a standing review) stays live: the answer says so with `applied: true`; suspend the client to stop it. Needs no account data: valid on any core with the admin key (but the notice and the mail are written by the owner's home core only); from 2.0.0-rc.96 an administrator session is served by the owner's home core, where the separation of duties is checked. `bin/oauth-client.js reject-submission <clientId> --digest <d> --reason <text>` does the same. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account as a team member of a group account (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `oauthClients:review`.",
             "params": {
               "properties": [
                 {
@@ -13028,7 +13028,7 @@
               {
                 "key": "review-conflict-of-interest",
                 "http": "403",
-                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner."
+                "description": "From open-pryv.io 2.0.0-rc.96. The session's account owns the client, or is an active delegate of its owner. From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`)."
               },
               {
                 "key": "not-home-core",
@@ -13038,7 +13038,7 @@
               {
                 "key": "review-conflict-unavailable",
                 "http": "503",
-                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations could not be read; retry."
+                "description": "From open-pryv.io 2.0.0-rc.96. The owner's delegations (from 2.0.0-rc.98 also its memberships) could not be read; retry."
               }
             ]
           },
@@ -13119,7 +13119,7 @@
             "type": "method",
             "title": "Decide about a publisher",
             "http": "PUT /system/admin/oauth/publishers/{userId}",
-            "description": "Sets a publisher's status: `validated` makes its apps Publisher Validated, on every core, from their next consent offer or refresh. Creating a row (none stored yet) needs a grant at scope `platform`; a reviewer scoped to a region decides only the rows assigned to its region, and may only leave them in regions it covers. Suspending a publisher does not un-validate its reviewed apps: suspend each such client to stop it.\n\n**From 2.0.0-rc.94, possibly breaking for review tools:** an account writes its own publisher row when it asks for a validation (`oauthPublisher.request`, with the name it asks for). So a decision `validated` on a row `none` or `pending` must say what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read); with neither it answers `400`. Any decision may carry `ifUpdatedAt`. The trail's `diff` records the name before and after. A decision keeps the row's `agreement`. A change of status is noticed to an account that entered the developer space itself (accepted the developer terms, asked for a validation, or holds a developer client), on its home core; about any other account it is recorded only. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, separation of duties: a decision about the session's own account, or about an account it is an active delegate of, is refused (`403 review-conflict-of-interest`, `data: { publisherUserId, reason }`), and a session's decision is served by the publisher account's home core only (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `publishers:review`.",
+            "description": "Sets a publisher's status: `validated` makes its apps Publisher Validated, on every core, from their next consent offer or refresh. Creating a row (none stored yet) needs a grant at scope `platform`; a reviewer scoped to a region decides only the rows assigned to its region, and may only leave them in regions it covers. Suspending a publisher does not un-validate its reviewed apps: suspend each such client to stop it.\n\n**From 2.0.0-rc.94, possibly breaking for review tools:** an account writes its own publisher row when it asks for a validation (`oauthPublisher.request`, with the name it asks for). So a decision `validated` on a row `none` or `pending` must say what the reviewer saw: `displayName` (the name validated) or `ifUpdatedAt` (the row's `updatedAt` as read); with neither it answers `400`. Any decision may carry `ifUpdatedAt`. The trail's `diff` records the name before and after. A decision keeps the row's `agreement`. A change of status is noticed to an account that entered the developer space itself (accepted the developer terms, asked for a validation, or holds a developer client), on its home core; about any other account it is recorded only. From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices)).\n\nFrom 2.0.0-rc.96, for an administrator session, separation of duties: a decision about the session's own account, or about an account it is an active delegate of or, from 2.0.0-rc.98, holds an active membership of (a team member of a group account), is refused (`403 review-conflict-of-interest`, `data: { publisherUserId, reason }`), and a session's decision is served by the publisher account's home core only (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `publishers:review`.",
             "params": {
               "properties": [
                 {
@@ -13211,7 +13211,7 @@
               {
                 "key": "review-conflict-of-interest",
                 "http": "403",
-                "description": "From open-pryv.io 2.0.0-rc.96. The session's account is the publisher, or an active delegate of it."
+                "description": "From open-pryv.io 2.0.0-rc.96. The session's account is the publisher, or an active delegate of it. From 2.0.0-rc.98 also when it holds an active membership of the publisher account (`data.reason` `member-of-owner`, or `membership-unverified`)."
               },
               {
                 "key": "not-home-core",
@@ -13221,7 +13221,7 @@
               {
                 "key": "review-conflict-unavailable",
                 "http": "503",
-                "description": "From open-pryv.io 2.0.0-rc.96. The publisher account's delegations could not be read; retry."
+                "description": "From open-pryv.io 2.0.0-rc.96. The publisher account's delegations (from 2.0.0-rc.98 also its memberships) could not be read; retry."
               }
             ]
           }
