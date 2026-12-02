@@ -78,7 +78,7 @@ A core serves user routes in one of two URL shapes, and the rules below match bo
 | Attachments | upload: multipart `POST /{username}/events` or `POST /{username}/events/{id}`; download: `GET /{username}/events/{id}/{fileId}[/{fileName}]` (token or `readToken`) | access token | token, plus body size |
 | High-frequency series | `POST`/`GET /{username}/events/{id}/series`, `POST /{username}/series/batch` (served by the HFS worker, port 4000) | access token | token |
 | Real-time | `/socket.io/` (WebSocket) | access token in the query | concurrent connections per IP |
-| Admin | `/system/...`, `/reg/admin/...` | `adminAccessKey` | client IP, with your admin and core hosts exempt |
+| Admin | `/system/...`, `/reg/admin/...` | `adminAccessKey` or an administrator session | client IP, with your admin and core hosts exempt; loose enough for the platform portal (several calls per page and per core) |
 
 **Pryv matches paths regardless of letter case, and with or without a trailing slash**: `/alice/auth/login`, `/alice/Auth/Login` and `/alice/auth/login/` reach the same method. Every rule that singles out a route must match the same way, or a client escapes the stricter limit with a one-character change. The configuration below uses case-insensitive locations (`~*`) ending in `/?$`, and fail2ban filters with a case-insensitive group (`(?i:...)`).
 
@@ -184,8 +184,10 @@ limit_req_zone $binary_remote_addr zone=pryv_poll:10m          rate=3r/s;
 # OAuth2, same values as the reference vhost shipped with open-pryv.io.
 limit_req_zone $binary_remote_addr zone=pryv_oauth_token:10m   rate=60r/m;
 limit_req_zone $binary_remote_addr zone=pryv_oauth_auth:10m    rate=300r/m;
-# Admin surface: protects the admin key against guessing.
-limit_req_zone $pryv_admin_key     zone=pryv_admin:1m          rate=30r/m;
+# Admin surface: protects the admin key against guessing. The platform portal
+# makes several admin calls per page and per core: below 300r/m, burst 100, an
+# administrator browsing it gets refused.
+limit_req_zone $pryv_admin_key     zone=pryv_admin:1m          rate=300r/m;
 # Per-token data traffic. One app instance for one user.
 limit_req_zone $pryv_token_write   zone=pryv_tok_write:20m     rate=5r/s;
 limit_req_zone $pryv_token_read    zone=pryv_tok_read:20m      rate=10r/s;
@@ -346,7 +348,7 @@ server {
 
     # ---------- Admin routes ----------
     location ~* ^/(?:system|reg/admin)(?:/|$) {
-        limit_req zone=pryv_admin burst=20 nodelay;
+        limit_req zone=pryv_admin burst=100 nodelay;
         # Some admin calls run long (a forced certificate renewal waits for the
         # ACME order): above the 60 s default, nginx would answer 504.
         proxy_read_timeout 300s;
@@ -444,7 +446,7 @@ With `dns.domain` set, apps address `https://alice.example.com/...` and the path
            proxy_pass http://pryv_api;
        }
        location ~* ^(?:/reg)?/access/ { limit_req zone=pryv_poll burst=10 nodelay; proxy_pass http://pryv_api; }
-       location ~* ^(?:/reg)?/admin(?:/|$) { limit_req zone=pryv_admin burst=20 nodelay; proxy_pass http://pryv_api; }
+       location ~* ^(?:/reg)?/admin(?:/|$) { limit_req zone=pryv_admin burst=100 nodelay; proxy_pass http://pryv_api; }
        location / { limit_req zone=pryv_lookup burst=20 nodelay; proxy_pass http://pryv_api; }
    }
    ```
@@ -688,8 +690,8 @@ frontend pryv
     # Access-request creation 6/min + 5; polling 3/s + 10.
     http-request set-var(txn.pryv_zone) str(pryv_access_create) if c_access_new pryv_post { sc_http_req_rate(2) gt 11 }
     http-request set-var(txn.pryv_zone) str(pryv_poll)          if c_poll         { sc_http_req_rate(1) gt 40 }
-    # Admin surface 30/min + 20, exempt hosts not counted.
-    http-request set-var(txn.pryv_zone) str(pryv_admin)         if c_admin !admin_exempt { sc_http_req_rate(2) gt 50 }
+    # Admin surface 300/min + 100, exempt hosts not counted.
+    http-request set-var(txn.pryv_zone) str(pryv_admin)         if c_admin !admin_exempt { sc_http_req_rate(2) gt 400 }
     # OAuth2, the values of the reference nginx vhost shipped with open-pryv.io.
     http-request set-var(txn.pryv_zone) str(pryv_oauth_token)   if c_oauth_token  { sc_http_req_rate(2) gt 70 }
     http-request set-var(txn.pryv_zone) str(pryv_oauth_auth)    if c_oauth_auth   { sc_http_req_rate(2) gt 330 }
@@ -855,7 +857,7 @@ http:
     pryv-oauth-auth:
       rateLimit: { average: 300, period: 1m, burst: 30 }
     pryv-admin:
-      rateLimit: { average: 30, period: 1m, burst: 20 }
+      rateLimit: { average: 300, period: 1m, burst: 100 }
     pryv-ip:
       rateLimit: { average: 20, period: 1s, burst: 100 }
     # Per token: keyed on the Authorization header as sent.
@@ -1135,8 +1137,8 @@ core.example.com {
 				not client_ip 127.0.0.1 ::1 10.0.0.0/8
 			}
 			key {client_ip}
-			events 20
-			window 40s
+			events 100
+			window 20s
 		}
 		zone pryv_oauth_token {
 			match {
