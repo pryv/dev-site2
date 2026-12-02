@@ -2334,7 +2334,7 @@ module.exports = exports =
           key: "requestedPermissions"
           type: "array of permission request objects"
           description: """
-                       An array of permission request objects, which are identical to stream permission objects of [accesses](##{dataStructure.getDocId("access")}) except that each stream permission object must have a `defaultName` property specifying the name the stream should be created with later if missing.
+                       An array of permission request objects, which are identical to stream permission objects of [accesses](##{dataStructure.getDocId("access")}) except that each stream permission object must have a `defaultName` property specifying the name the stream should be created with later if missing. A `none` permission is the exception: it never creates a stream, so it needs no `defaultName` (one given is dropped).
                        """
         ]
       result:
@@ -2344,7 +2344,7 @@ module.exports = exports =
           type: "array of permission request objects"
           description: """
                        Set if no matching access already exists.
-                       A updated copy of the `requestedPermissions` parameter, with the `defaultName` property of stream permissions replaced by `name` for each existing stream (set to the actual name of the item). (For missing streams the `defaultName` property is left untouched.) If streams already exist with the same name but a different `id`, `defaultName` is updated with a valid alternative proposal (in such cases the result also has an `error` property to signal the issue).
+                       A updated copy of the `requestedPermissions` parameter, with the `defaultName` property of stream permissions replaced by `name` for each existing stream (set to the actual name of the item). (For missing streams the `defaultName` property is left untouched.) If streams already exist with the same name but a different `id`, `defaultName` is updated with a valid alternative proposal (in such cases the result also has an `error` property to signal the issue). A `none` permission comes back without `defaultName`, with `name` when its stream exists, and is never given an alternative proposal.
                        """
         ,
           key: "mismatchingAccess"

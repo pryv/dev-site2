@@ -346,13 +346,13 @@
                       },
                       {
                         "key": "level",
-                        "type": "`read`|`contribute`|`manage`",
-                        "description": "The required permission level."
+                        "type": "`read`|`contribute`|`manage`|`create-only`|`none`",
+                        "description": "The required permission level; `none` withholds a stream that another requested permission would cover (not with `consent`, see below)."
                       },
                       {
                         "key": "defaultName",
                         "type": "string",
-                        "description": "The name to create the stream if needed (in the language of the user)."
+                        "description": "The name to create the stream if needed (in the language of the user). Not needed for a `none` permission, which never creates a stream."
                       }
                     ]
                   },
@@ -3729,7 +3729,7 @@
                   {
                     "key": "requestedPermissions",
                     "type": "array of permission request objects",
-                    "description": "An array of permission request objects, which are identical to stream permission objects of [accesses](#data-structure-access) except that each stream permission object must have a `defaultName` property specifying the name the stream should be created with later if missing."
+                    "description": "An array of permission request objects, which are identical to stream permission objects of [accesses](#data-structure-access) except that each stream permission object must have a `defaultName` property specifying the name the stream should be created with later if missing. A `none` permission is the exception: it never creates a stream, so it needs no `defaultName` (one given is dropped)."
                   }
                 ]
               },
@@ -3739,7 +3739,7 @@
                   {
                     "key": "checkedPermissions",
                     "type": "array of permission request objects",
-                    "description": "Set if no matching access already exists.\nA updated copy of the `requestedPermissions` parameter, with the `defaultName` property of stream permissions replaced by `name` for each existing stream (set to the actual name of the item). (For missing streams the `defaultName` property is left untouched.) If streams already exist with the same name but a different `id`, `defaultName` is updated with a valid alternative proposal (in such cases the result also has an `error` property to signal the issue)."
+                    "description": "Set if no matching access already exists.\nA updated copy of the `requestedPermissions` parameter, with the `defaultName` property of stream permissions replaced by `name` for each existing stream (set to the actual name of the item). (For missing streams the `defaultName` property is left untouched.) If streams already exist with the same name but a different `id`, `defaultName` is updated with a valid alternative proposal (in such cases the result also has an `error` property to signal the issue). A `none` permission comes back without `defaultName`, with `name` when its stream exists, and is never given an alternative proposal."
                   },
                   {
                     "key": "mismatchingAccess",
@@ -8051,12 +8051,12 @@
                     "tag"
                   ],
                   "type": "[identifier](#data-structure-identifier) | string",
-                  "description": "To be used with `level` property only.\nThe id of the stream or the tag the permission applies to, or `*` for all streams/tags. Stream permissions are recursively applied to child streams.\n\n`*` does not cover the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams): a permission on it names its streams, or the store root `:_managed:`, explicitly. The holder's personal access and every access it creates hold at most what the platform's managed-store policy gives.\n\nA stream permission may name a stream that does not exist yet: it is stored as given and applies once a stream with that id is created. To have the stream created along with the permission, add a `defaultName` (the name to give it); [create access](#methods-accesses-accesses-create) and [update access](#methods-accesses-accesses-update) called with a personal access then create it (at the root of its store) or untrash it, and `defaultName` is not stored."
+                  "description": "To be used with `level` property only.\nThe id of the stream or the tag the permission applies to, or `*` for all streams/tags. Stream permissions are recursively applied to child streams.\n\n`*` does not cover the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams): a permission on it names its streams, or the store root `:_managed:`, explicitly. The holder's personal access and every access it creates hold at most what the platform's managed-store policy gives.\n\nA stream permission may name a stream that does not exist yet: it is stored as given and applies once a stream with that id is created. To have the stream created along with the permission, add a `defaultName` (the name to give it); [create access](#methods-accesses-accesses-create) and [update access](#methods-accesses-accesses-update) called with a personal access then create it (at the root of its store) or untrash it, and `defaultName` is not stored. A `none` permission never creates nor untrashes its stream, with or without `defaultName`."
                 },
                 {
                   "key": "level",
-                  "type": "`read`|`contribute`|`manage`|`create-only`",
-                  "description": "Used only with `streamId` or `tag` permissions.\nThe level of access to the stream. With `contribute`, one can see and manipulate events for the stream/tag (and child streams for stream permissions); with `manage`, one can in addition create, modify and delete child streams.\n\nThe `create-only` level - only available for stream-based permissions - allows to read the stream and create events on it and its children."
+                  "type": "`read`|`contribute`|`manage`|`create-only`|`none`",
+                  "description": "Used only with `streamId` or `tag` permissions.\nThe level of access to the stream. With `contribute`, one can see and manipulate events for the stream/tag (and child streams for stream permissions); with `manage`, one can in addition create, modify and delete child streams.\n\nThe `create-only` level - only available for stream-based permissions - allows to read the stream and create events on it and its children.\n\nThe `none` level withholds the stream and its children from an access whose other permissions would cover them (`*` or a parent stream)."
                 },
                 {
                   "key": [

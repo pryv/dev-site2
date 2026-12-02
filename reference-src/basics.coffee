@@ -626,15 +626,15 @@ module.exports = exports =
                          """
           ,
             key: "level"
-            type: "`read`|`contribute`|`manage`"
+            type: "`read`|`contribute`|`manage`|`create-only`|`none`"
             description: """
-                         The required permission level.
+                         The required permission level; `none` withholds a stream that another requested permission would cover (not with `consent`, see below).
                          """
           ,
             key: "defaultName"
             type: "string"
             description: """
-                         The name to create the stream if needed (in the language of the user).
+                         The name to create the stream if needed (in the language of the user). Not needed for a `none` permission, which never creates a stream.
                          """
           ]
         ,

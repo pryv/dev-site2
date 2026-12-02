@@ -330,16 +330,18 @@ module.exports = exports =
 
                      `*` does not cover the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams): a permission on it names its streams, or the store root `:_managed:`, explicitly. The holder's personal access and every access it creates hold at most what the platform's managed-store policy gives.
 
-                     A stream permission may name a stream that does not exist yet: it is stored as given and applies once a stream with that id is created. To have the stream created along with the permission, add a `defaultName` (the name to give it); [create access](#methods-accesses-accesses-create) and [update access](#methods-accesses-accesses-update) called with a personal access then create it (at the root of its store) or untrash it, and `defaultName` is not stored.
+                     A stream permission may name a stream that does not exist yet: it is stored as given and applies once a stream with that id is created. To have the stream created along with the permission, add a `defaultName` (the name to give it); [create access](#methods-accesses-accesses-create) and [update access](#methods-accesses-accesses-update) called with a personal access then create it (at the root of its store) or untrash it, and `defaultName` is not stored. A `none` permission never creates nor untrashes its stream, with or without `defaultName`.
                      """
       ,
         key: "level"
-        type: "`read`|`contribute`|`manage`|`create-only`"
+        type: "`read`|`contribute`|`manage`|`create-only`|`none`"
         description: """
                      Used only with `streamId` or `tag` permissions.
                      The level of access to the stream. With `contribute`, one can see and manipulate events for the stream/tag (and child streams for stream permissions); with `manage`, one can in addition create, modify and delete child streams.
 
                      The `create-only` level - only available for stream-based permissions - allows to read the stream and create events on it and its children.
+
+                     The `none` level withholds the stream and its children from an access whose other permissions would cover them (`*` or a parent stream).
                      """
       ,
         key: [ "feature"]
