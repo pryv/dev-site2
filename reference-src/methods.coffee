@@ -5508,7 +5508,7 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       Optional language of the new account: a language tag of 1 to 5 characters (`en`, `pt-BR`).
+                       Optional two-letter language code for the new account.
                        """
         ]
       result:
