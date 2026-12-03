@@ -322,7 +322,7 @@ await aliceConn.api([{ method: 'events.create', params: {
   streamIds: [':_cmc:apps:my-study:cohort-2026'],
   type: 'consent/revoke-cmc',
   content: {
-    accessId: backChannelAccessId,         // the local access being revoked
+    accessId: backChannelAccessId,         // the local access being revoked (with or without its serial)
     reason: { en: 'study complete' }
   }
 }}]);
@@ -354,6 +354,16 @@ The plugin tears down both sides of the access pair. The chat / collectors histo
 To change the terms of a relationship (wider permissions, `accessType: 'app'`), send one new invite on the same scope: the person's accept replaces the old consent in one step. On a core of an earlier release, or for invites accepted before this rule, two invites can read `accepted` for one `backChannelAccessId`: the one with the latest `acceptedAt` is the live one. The consent offers an OAuth client registers (`cmc:<name>` scopes) follow the same rule: publish each one on its own scope stream, or authorizing one ends the grant of the other (see [OAuth2 scopes](/customer-resources/auth-oauth2/#scopes)).
 
 **The chat and collector streams outlive the relationship.** A revoke, from either side, deletes the relationship accesses but keeps each side's `chats:<peer>` and `collectors:<peer>` streams and their events. Once no relationship access serves that scope and counterparty any more, the account owner may delete them with [`streams.delete`](/reference/#methods-streams-streams-delete): trash, then delete, with `mergeEventsWithParent: false`, which deletes the messages with the stream (from open-pryv.io 2.0.0-rc.72; earlier releases refuse it with `cmc-reserved-stream-undeletable`). An expired relationship access still counts: delete it first. The collector stream also carries your own alerts, scope requests and, when you posted it there, your revoke record: deleting it erases those too, so keep it if you need the trail. A stream trashed but not yet deleted is restored when the same peer accepts again under the same scope. While the relationship lasts they stay undeletable, `mergeEventsWithParent: true` is refused (it would move the messages into the plugin's `chats` / `collectors` parent), and the parents stay reserved.
+
+### Access ids that carry a serial
+
+After an [`accesses.update`](/reference/#methods-accesses-accesses-update), the API gives an access's id as `<base>:<serial>`. From open-pryv.io 2.0.0-rc.100 the consent triggers read both forms:
+
+- **`consent/revoke-cmc`**: the part before `:` designates the access, whatever the serial, an outdated one included: a withdrawal is never refused because the grant was updated meanwhile. The write gate judges that same access, so a writer that may not end it gets `403 cmc-revoke-forbidden` at once.
+- **`consent/scope-update-cmc`**: `accessId` is optional. Given with a serial, it must be the access's current one: an id read before a later update fails with `content.failure.reason: 'stale-access-id'` (`failure.detail = { accessId, currentSerial }`), nothing changed, not retried: read the access again and decide again. Without a serial no version is named.
+- **A value that is no reference** (`x:0`, `x:abc`, `x:1e0`, `x:1:2`) designates nothing. A serial is read in plain decimal digits only, by every method that takes an access id.
+
+**On earlier releases** (from 2.0.0-rc.10 for the revoke, 2.0.0-rc.21 for the scope update), the id of an updated access was not found: the revoke trigger failed with `cmc-revoke-counterparty-access-not-found` and the relationship stood, by the accepter, the requester, a group removing a member or a member leaving; the scope update failed with `cmc-scope-update-target-not-counterparty`. `accesses.delete` was not affected. Against such a core, send the part before `:` (`accessId.split(':')[0]`). If your app recorded revocations that failed with that reason, send them again once the platform is upgraded.
 
 ### Closing an open link
 
