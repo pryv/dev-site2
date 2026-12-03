@@ -5150,7 +5150,7 @@ module.exports = exports =
 
                    From open-pryv.io 2.0.0-rc.95, an account holding an active administrator role cannot ask for a delegate (`400 invalid-operation`, `data.id: account-holds-admin-role`): its role is revoked first. An account that has a delegate is never an administrator (see [First boot and administrators](/customer-resources/administrators/#no-administration-while-delegated)).
 
-                   From open-pryv.io 2.0.0-rc.99, an invite expires 30 days after it is made (`expiresAt`): an expired invite is no longer listed, is deleted at the account's next delegation write, and no longer blocks a new invite to the same delegate. Pending invites are limited: an account holds at most 50 pending invites received as a delegate and 20 sent (platform settings `delegation.maxPendingInvitesReceived` / `delegation.maxPendingInvitesSent`); past either this method answers `429 delegation-too-many-pending-invites`. Invites sent for an [account transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) are outside both limits. See [Limits](/guides/account-delegation/#limits).
+                   From open-pryv.io 2.0.0-rc.99, an invite expires 30 days after it is made (`expiresAt`): an expired invite is no longer listed and no longer blocks a new invite to the same delegate. Expired invites are deleted, at most 200 per write, on the requesting account by its next call of this method, and on the delegate's account by the next invite it receives, accepts or refuses; [cancel a sent invite](##{_getDocId("delegations", "delegations.cancelInvite")}) and the lists delete none. Pending invites are limited: an account holds at most 50 pending invites received as a delegate and 20 sent (platform settings `delegation.maxPendingInvitesReceived` / `delegation.maxPendingInvitesSent`); past either this method answers `429 delegation-too-many-pending-invites`. An account already holding 1000 or more pending invites (written before that release) is refused every new invite the same way, whatever the configured limit, until enough of them have expired and been deleted. Invites sent for an [account transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) are outside both limits. See [Limits](/guides/account-delegation/#limits).
                    """
       params:
         properties: [
@@ -5191,7 +5191,7 @@ module.exports = exports =
         key: "delegation-too-many-pending-invites"
         http: "429"
         description: """
-                     From 2.0.0-rc.99: one side holds as many pending invites as it may. `data.side` is `"received"` (the delegate holds too many invites awaiting its answer: it must accept or refuse some first) or `"sent"` (this account sent too many: cancel some first; `data.limit` gives the limit).
+                     From 2.0.0-rc.99: one side holds as many pending invites as it may (or, for an account already holding 1000 or more older ones, until they are deleted). `data.side` is `"received"` (the delegate holds too many invites awaiting its answer: it must accept or refuse some first; this tells the requesting account that the named account is at its limit) or `"sent"` (this account sent too many: cancel some first; `data.limit` gives the limit).
                      """
       ,
         key: "delegation-delivery-failed"
@@ -5455,7 +5455,7 @@ module.exports = exports =
       description: """
                    Called by a delegate to create a brand-new controlled account, active from birth, with this account as its delegate. The new account has no email and no usable password unless supplied, so it is reachable only through its delegates until someone sets real credentials. On a multi-core platform the target core defaults to the delegate's own core. Requires a personal access token; from open-pryv.io 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`).
 
-                   From open-pryv.io 2.0.0-rc.99 the creation follows the registration policy of the core that creates the account: where registration needs an [invitation token](/reference-admin/#invitation-tokens), so does this method (`invitationToken`; a stored token is consumed, and given back when the creation fails), and while the platform setup is pending it answers `403 forbidden`, as registration does. A platform may opt out (`delegation.accountCreation.followRegistrationPolicy: false`). One account creates at most 20 accounts a day (`delegation.accountCreation.maxPerDay`), whatever the policy; a failed creation does not count, except one refused for its invitation token. The email address given is not proved, also on a platform that requires a verified email at registration. See [Limits](/guides/account-delegation/#limits).
+                   From open-pryv.io 2.0.0-rc.99 the creation follows the registration policy of the core that creates the account: where registration needs an [invitation token](/reference-admin/#invitation-tokens), so does this method (`invitationToken`; a stored token is consumed, and given back when the creation fails), and while the platform setup is pending it answers `403 forbidden`, as registration does (checked by the core the request reaches and again by the core that creates the account). A platform may opt out (`delegation.accountCreation.followRegistrationPolicy: false`). One account creates at most 20 accounts a day (`delegation.accountCreation.maxPerDay`), whatever the policy; a failed creation does not count, except one refused for a wrong invitation token or for an email held by another account, which both count. The email address given is not proved, also on a platform that requires a verified email at registration. See [Limits](/guides/account-delegation/#limits).
                    """
       params:
         properties: [
@@ -5537,19 +5537,19 @@ module.exports = exports =
         key: "item-already-exists"
         http: "409"
         description: """
-                     From 2.0.0-rc.99: another account holds the email address given, `data: { email }`, as registration answers it (until 2.0.0-rc.98 it was answered `delegation-username-taken`).
+                     From 2.0.0-rc.99: another account holds the email address given, `data: { email }`, as registration answers it (until 2.0.0-rc.98 it was answered `delegation-username-taken`). Counts toward the daily creation limit.
                      """
       ,
         key: "invitationToken-invalid"
         http: "400"
         description: """
-                     From 2.0.0-rc.99: the platform's registration needs an invitation token, and none or an unknown one was given. Nothing is created.
+                     From 2.0.0-rc.99: the platform's registration needs an invitation token, and none or an unknown one was given. Nothing is created; counts toward the daily creation limit.
                      """
       ,
         key: "forbidden"
         http: "403"
         description: """
-                     From 2.0.0-rc.99: the platform setup is pending, registration is not open yet.
+                     From 2.0.0-rc.99: the platform setup is pending, registration is not open yet (on the core the request reaches or on the core that creates the account).
                      """
       ,
         key: "delegation-too-many-accounts-created"

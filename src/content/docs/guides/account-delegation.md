@@ -74,10 +74,10 @@ On a multi-core platform, `core` selects which core hosts the new account (it de
 **Invitation tokens and the registration policy** (from open-pryv.io 2.0.0-rc.99). Creating a controlled account follows the registration policy of the core that creates it, as registration does:
 
 - On a platform where registration needs an [invitation token](/reference-admin/#invitation-tokens), pass one as `invitationToken`. A stored token is consumed by the creation, and given back when the creation fails. Without a valid one the call answers `400 invitationToken-invalid` and creates nothing (until 2.0.0-rc.98 it created the account).
-- While the platform setup is pending, the call answers `403 forbidden`, as registration does.
+- While the platform setup is pending, the call answers `403 forbidden`, as registration does. The core the request reaches checks it, and so does the core that creates the account, whatever asked it.
 - An operator may let any account create controlled accounts whatever the registration policy (`delegation.accountCreation.followRegistrationPolicy: false`).
 
-The platform does not say beforehand whether a token is needed: a client that does not know shows a token field once the call answers `invitationToken-invalid`. One account creates a limited number of accounts a day, whatever the policy (see [Limits](#limits)). An email already held by another account answers `409 item-already-exists` with `data: { email }`, as registration answers it (until 2.0.0-rc.98: `409 delegation-username-taken`). The address given is not proved, also on a platform that requires a verified email at registration.
+The platform does not say beforehand whether a token is needed: a client that does not know shows a token field once the call answers `invitationToken-invalid`. One account creates a limited number of accounts a day, whatever the policy (see [Limits](#limits)). An email already held by another account answers `409 item-already-exists` with `data: { email }`, as registration answers it (until 2.0.0-rc.98: `409 delegation-username-taken`); like a wrong token, such a refusal counts toward the daily limit. The address given is not proved, also on a platform that requires a verified email at registration.
 
 ## Requesting a delegate — the attach handshake
 
@@ -92,7 +92,7 @@ const res = await principalConn.api([{ method: 'delegations.requestAttach', para
 // res[0].delegation = { relId, delegate: { username }, status: 'invite', requestedAt, expiresAt }
 ```
 
-This creates a pending invite. On a multi-core platform, the request is delivered to the delegate's core automatically. The invite carries an expiry (30 days by default). From open-pryv.io 2.0.0-rc.99 the expiry applies on both sides: an invite not answered within its 30 days is no longer listed, is deleted on each account at its next delegation write, no longer blocks a new request to the same delegate (until then, `409 delegation-already-exists` until cancelled), and accepting it answers `410 delegation-invite-expired`. Invites made by earlier releases follow the same rule from the day they were made. The number of pending invites is limited (see [Limits](#limits)).
+This creates a pending invite. On a multi-core platform, the request is delivered to the delegate's core automatically. The invite carries an expiry (30 days by default). From open-pryv.io 2.0.0-rc.99 the expiry applies on both sides: an invite not answered within its 30 days is no longer listed, no longer blocks a new request to the same delegate (until then, `409 delegation-already-exists` until cancelled), and accepting it answers `410 delegation-invite-expired` and deletes it. Expired invites are deleted, at most 200 per write, on the requesting account by its next `requestAttach`, and on the delegate's account by the next invite it receives, accepts or refuses; other calls (`cancelInvite`, the lists) delete none. Invites made by earlier releases follow the same rule from the day they were made. The number of pending invites is limited (see [Limits](#limits)).
 
 **2. The delegate accepts (or refuses).**
 
@@ -131,7 +131,7 @@ From open-pryv.io 2.0.0-rc.99 relationships are read by status: an active one is
 
 ### Limits
 
-From open-pryv.io 2.0.0-rc.99 (operator settings, defaults shown; a value that is not a positive integer means the default):
+From open-pryv.io 2.0.0-rc.99 (operator settings, defaults shown). Each limit takes a positive integer (a decimal string too, as from an environment variable); 0 or below means the default; any other value stops the delegation methods from starting (`Invalid delegation configuration`). `delegation.accountCreation.followRegistrationPolicy` takes a boolean.
 
 | Limit | Default | Setting | Past it |
 |---|---|---|---|
@@ -139,7 +139,13 @@ From open-pryv.io 2.0.0-rc.99 (operator settings, defaults shown; a value that i
 | Pending invites one account has sent | 20 | `delegation.maxPendingInvitesSent` | `requestAttach` answers `429 delegation-too-many-pending-invites`, `data.side: "sent"` with `data.limit`: cancel some first |
 | Controlled accounts one account creates a day | 20 | `delegation.accountCreation.maxPerDay` | `createAccount` answers `429 delegation-too-many-accounts-created` with `Retry-After` and `data: { limit, retryAfterSeconds }` |
 
-The two invite limits are capped at 500. Invites sent for an [account transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) are outside both. A failed creation does not count toward the daily limit, except one refused for its invitation token. Until 2.0.0-rc.98 the delegate's core refusing an invite was answered `503 delegation-delivery-failed`; it still is for any refusal other than the limit.
+The two invite limits are capped at 500. Invites sent for an [account transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) are outside both.
+
+- **Accounts already holding many invites.** An account that holds 1000 or more pending invites (written before 2.0.0-rc.99) is refused every new invite with `429 delegation-too-many-pending-invites`, whatever the configured limit, until enough of them have expired and been deleted (at most 200 per write, see the expiry above).
+- **What `data.side: "received"` tells.** The answer tells the inviting account that the named account is at its limit of invites received.
+- **What counts toward the daily creation limit.** A failed creation does not count, except one refused for a wrong invitation token or for an email held by another account: both count, which bounds token guessing and address probing through this call.
+
+Until 2.0.0-rc.98 the delegate's core refusing an invite was answered `503 delegation-delivery-failed`; it still is for any refusal other than the limit.
 
 A pending invite can be withdrawn by the controlled account with `delegations.cancelInvite` (this is subject to the same genuine-login rule as detach, below).
 
@@ -477,7 +483,7 @@ Requests attachment of a delegate. Creates a pending `invite` relationship and d
 | 404 | `delegation-unknown-username` | The delegate username does not resolve to an account. |
 | 400 | `delegation-self-not-allowed` | An account cannot delegate to itself. |
 | 409 | `delegation-already-exists` | A pending or active relationship to this delegate already exists (from 2.0.0-rc.99, an expired invite does not count). |
-| 429 | `delegation-too-many-pending-invites` | From 2.0.0-rc.99: `data.side: "received"`, the delegate holds too many invites awaiting its answer; `data.side: "sent"` (with `data.limit`), this account sent too many (see [Limits](#limits)). |
+| 429 | `delegation-too-many-pending-invites` | From 2.0.0-rc.99: `data.side: "received"`, the delegate holds too many invites awaiting its answer; `data.side: "sent"` (with `data.limit`), this account sent too many; also for an account already holding 1000 or more older invites (see [Limits](#limits)). |
 | 503 | `delegation-delivery-failed` | The delegate's core could not be reached, or refused the invite for another reason than the limit; the request leaves no trace. |
 | 400 | `invalid-operation` | From 2.0.0-rc.95, `data.id: account-holds-admin-role`: the account holds an active administrator role (revoke it first). |
 | 403 | `forbidden` | A non-personal (app or shared) token was used; a personal token is required. |
@@ -650,9 +656,9 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
 | 409 | `delegation-username-taken` | The requested username is already in use. |
 | 400 | `delegation-unknown-core` | The requested target core is unknown to this platform. |
 | 400 | `delegation-self-not-allowed` | The username matches the caller. |
-| 409 | `item-already-exists` | From 2.0.0-rc.99: another account holds the email given, `data: { email }` (until 2.0.0-rc.98: `delegation-username-taken`). |
-| 400 | `invitationToken-invalid` | From 2.0.0-rc.99: registration needs an invitation token on this platform, and none or an unknown one was given; nothing is created. |
-| 403 | `forbidden` | From 2.0.0-rc.99: the platform setup is pending (registration is not open yet). |
+| 409 | `item-already-exists` | From 2.0.0-rc.99: another account holds the email given, `data: { email }` (until 2.0.0-rc.98: `delegation-username-taken`); counts toward the daily limit. |
+| 400 | `invitationToken-invalid` | From 2.0.0-rc.99: registration needs an invitation token on this platform, and none or an unknown one was given; nothing is created; counts toward the daily limit. |
+| 403 | `forbidden` | From 2.0.0-rc.99: the platform setup is pending (registration is not open yet), on the core the request reaches or on the core that creates the account. |
 | 429 | `delegation-too-many-accounts-created` | From 2.0.0-rc.99: this account created as many accounts in a day as it may; `Retry-After`, `data: { limit, retryAfterSeconds }`. |
 | 502 | `delegation-creation-failed` | Account creation failed; any partial state is rolled back. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
