@@ -352,6 +352,7 @@ Pryv provides the membership, the per-member access, the attribution and the off
 - **The app.** Signing in, showing and scanning the membership QR code, listing the member's patients, asking again for an access when it expires or when the answer says to retry.
 - **The teams.** Creating the team streams, choosing who is granted which, and at which level (`contribute` lets a member edit or delete the team's patient invites). Deleting a team stream for good offboards its members from the patients under it.
 - **Watching the sweeps.** Keeping the retry loop on, checking residuals after an offboarding, and contacting the patients' operators when a core stays unreachable.
+- **Listing the platforms, on a closed deployment.** With [`cmc.allowedPeerHosts`](/guides/cross-account-messaging/#closed-deployments-cmcallowedpeerhosts) set (from open-pryv.io 2.0.0-rc.100), the platforms of the members and of the patients must be in the list: others can neither join, nor be invited, nor be written to. The offboarding sweeps and revocations still reach a platform taken off the list.
 - **Everything outside Pryv.** The group's agreements with its members and patients, its role under the applicable regulations, and how data read by members is used once it leaves Pryv.
 
 ## Several cores and older releases

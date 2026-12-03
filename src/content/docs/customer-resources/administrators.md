@@ -149,6 +149,7 @@ node bin/admin.js roles grant <userId|username> --role <role> --scope <scope> [-
 node bin/admin.js roles revoke <userId|username> [--role <role>] [--scope <scope>] [--force]
 node bin/admin.js sessions revoke <userId|username>
 node bin/admin.js limits report [--account <userId|username>] [--assume <limit>=<value>]... [--json]
+node bin/admin.js cmc audit-peers [--username <name>] [--offline] [--json] [--max-hosts <n>]
 node bin/admin.js audit tail [--method <id>] [--account <userId> | --username <name|->] [--since 90m|12h|30d|<ISO date>] [--limit <n>]
 node bin/admin.js audit export --out <file> [--since <when>] [--until <when>]
 node bin/admin.js audit prune --before <when> --dry-run | --yes
@@ -162,7 +163,7 @@ Each act of the tool (code replaced, setup finished, claim code minted, role gra
 
 **Run it as the server's user.** From 2.0.0-rc.93 an act whose platform-trail record the tool cannot write (the trail belongs to another operating-system user or is not writable, as with `docker exec` as root) is refused before it is done, with a message naming the fix: `docker exec -u node <container> node bin/admin.js ...` in the image.
 
-**Reports on the accounts of a core.** `limits report` (from 2.0.0-rc.100) lists what each account of the core holds against the account quotas, and the stored items larger than each size limit: see [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report). It reads the core's own storage, so run it on every core; it changes nothing.
+**Reports on the accounts of a core.** `limits report` (from 2.0.0-rc.100) lists what each account of the core holds against the account quotas, and the stored items larger than each size limit: see [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report). `cmc audit-peers` (from 2.0.0-rc.100) lists the consent relationships whose counterparty does not verify against the host it names, or is outside `cmc.allowedPeerHosts`: see [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers). Both read the core's own storage, so run them on every core; they change nothing.
 
 ## Configuration
 

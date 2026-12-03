@@ -109,6 +109,8 @@ Apps must NEVER write to `:_cmc:_internal:*`. They write to their own `:_cmc:app
 
 **An offer cannot ask for these streams** (from open-pryv.io 2.0.0-rc.53). A `consent/request-cmc` whose `request.permissions` names a stream the plugin manages on the accepter's account (`:_cmc:inbox`, the `:_cmc:_internal` subtree, a `chats:<peer>` or `collectors:<peer>` stream, the `:_cmc:apps` root) is refused when written, with `400 invalid-operation` and `error.data.id: 'cmc-invalid-event-content'` (the stream named in `error.data.errors`). The accepter's core refuses such an offer again when accepting it (`content.failure.reason: 'cmc-offer-stream-not-offerable'`, not retried), whatever the requester's core checked. `*` and the accepter's own `:_cmc:apps:<app>[:<path>]` streams stay offerable; either one includes the chat and collector streams of every relationship under it, which the consent screen should make plain. On earlier releases such an offer was accepted, and only the order of two permission entries kept the accepter's inbox unreadable to the requester.
 
+**No token writes in `:_cmc:_internal`** (from open-pryv.io 2.0.0-rc.100). Creating an event there, or moving one into it (the retry queue, the member records, the responses of an invite), is refused with `403 forbidden` and `error.data.id: 'cmc-protected-event-write'` for every token, the account owner's personal token included, as it already was for app and shared tokens. An invite's own access still writes its responses. On earlier releases a personal token could store such an event; the plugin never acted on it.
+
 ## Event types
 
 CMC types follow the Pryv `<class>/<format>` convention. Implementation formats are suffixed with `-cmc` so the [data-types directory](/event-types/) groups CMC entries together within shared classes.
@@ -280,6 +282,8 @@ await aliceConn.api([{ method: 'events.create', params: {
 ```
 
 The plugin delivers the chat to Bob's matching chat stream within ~100ms. Bob's app subscribes to the same stream-id pattern (with Alice's slug) to read incoming chats.
+
+**Slugs.** A counterparty's slug is `<username>--<host slug>`, the host with every `.` replaced by `-`. Build and read it with `counterpartySlug` and `parseCounterpartySlug` of `@pryv/cmc`, never by splitting on `--`: a name may hold a double hyphen itself (an account `ab--cd`, a punycode host `xn--...`), and from open-pryv.io 2.0.0-rc.100 such a run of two or more hyphens is written with one more, so that the separator is the only run of exactly two (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`). Before that release an account or a platform with such a name could not accept or receive a consent. Every slug and stream id that exists is unchanged. Both platforms of such a relationship must run that release: against an older core the handshake still fails (on the older side), and a grant the newer accepter made stays without its back-channel until then (revoke it, or accept again once the other platform is upgraded). The helpers follow the rule in the `@pryv/cmc` release after 3.26.0.
 
 A delivered chat carries `content.from = { username, host }`, the sending account, stamped by the receiving core from the access the chat arrived with. From open-pryv.io 2.0.0-rc.97 it may also carry **`content.sentBy = { username, host }`**: a member of a [group account](/guides/group-accounts/#replying-to-a-patient) who wrote it, the group being `from`. `sentBy` is set by the platform: a value sent by an app is dropped when the chat is created and kept as stored on update, and a receiving core keeps a delivered one only when it is exactly two plain strings. It is the sending core's claim about its member, as trustworthy as that core. Show it as "sent by" under `from`; a core of an earlier release stores a delivered `sentBy` without that check.
 
@@ -540,6 +544,7 @@ cmc.errorIds.SYSTEM_MESSAGING_DISABLED;       // 'cmc-system-messaging-disabled'
 cmc.errorIds.CLIENTDATA_CMC_FORBIDDEN;        // 'cmc-clientdata-cmc-forbidden'
 cmc.errorIds.RESERVED_STREAM_UNDELETABLE;     // 'cmc-reserved-stream-undeletable'
 cmc.errorIds.COUNTERPARTY_IDENTITY_MISSING;   // 'cmc-counterparty-identity-missing'
+cmc.errorIds.PEER_HOST_NOT_ALLOWED;           // 'cmc-peer-host-not-allowed' (release after 3.26.0)
 // + the lifecycle / handler / chat-routing ids — see source for the full list.
 ```
 
@@ -679,6 +684,39 @@ The core checks the list the page posts: the same number of entries as the reque
 ### Where the capability URLs are kept
 
 A capability URL lets whoever holds it read the offer. The URLs stay in the access request, which lives only in the memory of the core that created it: at most one hour, and 120 seconds after its outcome is first read. Whoever holds the request's poll key can read them, as the rest of the request (the `NEED_SIGNIN` poll carries the list). Share the poll URL no more widely than the invites themselves.
+
+## Closed deployments: `cmc.allowedPeerHosts`
+
+By default a platform exchanges consents and messages with any other platform. From open-pryv.io 2.0.0-rc.100 its operator can limit them to a list, in each core's configuration file (the same list on every core of the platform):
+
+```yaml
+cmc:
+  allowedPeerHosts: ['partner.example', 'lab.example:8443']   # default null: no restriction; []: this platform only
+```
+
+- **An entry is an identity host**: the host of `user@host` as the peer names itself, with its port if it has one. It is compared exactly: no subdomain, no wildcard, no scheme. The platform itself is always allowed. The value is checked at boot and by `bin/check-config.js`, which also warn about an empty list and about a host pinned in `cmc.trustedPeers` that the list leaves out: a pin does not allow its host.
+- **Both directions, before anything is read.** An invite of another host can be neither accepted nor refused, an accept coming from one is refused, nothing is delivered to or taken from one. An OAuth consent offer published on such a host is answered `invalid_scope`.
+- **What an app sees.** The trigger (accept, refuse, chat, system message, scope change) fails with `content.failure.reason: 'cmc-peer-host-not-allowed'` and `failure.detail = { host, stage }`, not retried. An account of an excluded host gets `403` with that id when it writes in `:_cmc:`, or creates or changes an access through its grant; so does an access it made through its grant, before the list included, for what it writes in `:_cmc:`.
+- **Relationships that exist with an excluded host are kept.** They stay readable, and either side can revoke them: the notice is delivered and enforced. The revoke such a counterparty sends is taken on `:_cmc:inbox` without its text (no reason, protocol fields only); one naming an earlier accept than the current one ends nothing and is refused. The access the counterparty holds, with those it made through it, **keeps its data permissions until it is revoked**; an `accesses.update` by the owner still changes what it may read, and the counterparty is not told. The list therefore closes the exchanges of consents and messages, not the access already granted: list the relationships with [`cmc audit-peers`](#auditing-the-counterparties-cmc-audit-peers) and have them revoked where they must end.
+- **First contact.** The first call of a handshake may reach a host under an allowed domain (`<label>.<allowed host>`, or `<label>.<domain>` for a listed `x.<domain>` whose domain has two labels or more: a listed `x.co.uk` opens `<label>.co.uk`) before the identity it claims is refused: an invite is read there, or a refusal delivered.
+
+### Auditing the counterparties: `cmc audit-peers`
+
+```
+node bin/admin.js cmc audit-peers [--username <name>] [--offline] [--json] [--max-hosts <n>]
+```
+
+Lists, for the accounts of the core it runs on (run it on each core, as the server's operating-system user), the consent relationships whose counterparty does not verify against the host it names, and those whose host `cmc.allowedPeerHosts` excludes, then the peer hosts with their number of relationships (what to copy into the list). New handshakes are verified when they are made; a relationship recorded before that check existed never was.
+
+| Verdict | Meaning |
+|---|---|
+| `verified` | The recorded endpoint is the one the named host gives that user. |
+| `unverified` | It is not, with the cause. A platform that changed its `api` template shows as `unverified (endpoint-mismatch)`: review before revoking. |
+| `not-allowed` | The host is outside the list. It is not contacted. |
+| `unreachable`, `not-checked` | The platform could not be reached; or it was not asked (`--offline`, or past `--max-hosts`, 100 by default). |
+| `unpaired` | No endpoint was recorded: a relationship of before the check in this state was never verified and cannot be. Listed apart, for review, not a finding. |
+
+It changes nothing and reads no token; the only calls are service-information reads of the peers' platforms, under the limits of a handshake, none with `--offline`. Exit status: 0 nothing found, 3 findings (`not-allowed`, `unverified`), 4 no finding but incomplete, 1 failed, 2 usage. The output names accounts and whom they relate to: keep it out of shared logs. Each run is recorded in the [platform trail](/customer-resources/admin-audit/) (`admin.cli.cmc.peersAudited`: counts, and the account id with `--username`, never a name nor a host).
 
 ## Further reading
 
