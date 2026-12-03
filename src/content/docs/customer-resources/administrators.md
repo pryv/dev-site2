@@ -149,7 +149,10 @@ node bin/admin.js roles grant <userId|username> --role <role> --scope <scope> [-
 node bin/admin.js roles revoke <userId|username> [--role <role>] [--scope <scope>] [--force]
 node bin/admin.js sessions revoke <userId|username>
 node bin/admin.js audit tail [--method <id>] [--account <userId> | --username <name|->] [--since 90m|12h|30d|<ISO date>] [--limit <n>]
+node bin/admin.js audit export --out <file> [--since <when>] [--until <when>]
 ```
+
+`audit export` (from 2.0.0-rc.99) writes the platform trail of the core as JSON Lines with a manifest holding its SHA-256, and records the export in the trail: see [Export it](/customer-resources/admin-audit/#export-it).
 
 `setup-code` without option prints the setup state and the pending code's times; `--new` replaces the code and prints it once; `--hash` prints a code and its SHA-256 for `setup.codeHash` (no store access). `roles grant`, `roles list` and `audit tail` come with 2.0.0-rc.92, `audit tail --account` and `--username -` with 2.0.0-rc.93. `--config <file>` layers a host configuration file, as for `bin/master.js`. A username is looked up on the core the tool runs on: give the user id for an account of another core. A name given on the command line lands in the shell history: prefer `--account <userId>`, or `--username -`, which reads the name from the standard input. A code is printed once: keep the output out of shared logs.
 
