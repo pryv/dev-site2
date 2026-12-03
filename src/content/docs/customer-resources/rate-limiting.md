@@ -38,6 +38,8 @@ Pryv **does** bound, by itself, the checks of a credential (passwords, second fa
 | Shape of the parameters: nesting depth 64, 10 000 keys in any one object; past either `400 invalid-parameters-format` before the method runs | every call | `limits.json.maxDepth`, `limits.json.maxObjectKeys` | 2.0.0-rc.90 |
 | socket.io, per API worker: 20 connections per access and 100 per account (refused at the handshake, `connect_error` with `data.id: 'too-many-requests'`), 16 calls in progress per connection (`too-many-requests`), 100 subscription scopes per connection (`invalid-operation`) | `/socket.io/` | `socketIO.maxConnectionsPerAccess`, `maxConnectionsPerUser`, `maxInflightCallsPerConnection`, `maxScopesPerConnection` | 2.0.0-rc.90 |
 | Stream tree: 32 levels deep and 10 000 streams per account (trashed ones included); 100 distinct stream ids per event; past them the write answers `400` (`invalid-operation` for the tree, `invalid-parameters-format` for the ids). What an account already holds stays readable. | `streams.create`, `streams.update`, `accesses.create` / `.update` with a `defaultName`, `events.create`, `events.update` | `limits.streams.maxDepth`, `limits.streams.maxPerAccount`, `limits.events.maxStreamIds` | 2.0.0-rc.90 |
+| Size of stored fields: an event's `content` 10 MiB, its `clientData` and `description` 64 KiB each, 100 files per event; a stream's or an access's `clientData` and one profile set 64 KiB; 1000 permissions per access. Past one, `400` (`invalid-parameters-format`, `invalid-operation` for the files), for what is written from then on: see [Stored sizes and account quotas](#stored-sizes-and-account-quotas). | `events.create` / `.update`, attachments, `streams.*`, `accesses.create` / `.update` / `.checkApp`, `profile.update*` | `limits.events.maxContentBytes`, `maxAttachments`, `limits.fields.maxClientDataBytes`, `maxDescriptionBytes`, `limits.accesses.maxPermissions` | 2.0.0-rc.100 |
+| Account quotas, **off by default**: events, bytes of attached files, app and shared accesses of one account; past one, creations answer `403 quota-exceeded` | `events.create`, attachments, `accesses.create`, OAuth consents | `limits.account.maxEvents`, `maxAttachmentBytes`, `maxAccesses` | 2.0.0-rc.100 |
 | Webhooks: 10 per access, 100 per account (`400 invalid-operation` on create), 20 scopes per webhook (`400 invalid-parameters-format`); existing webhooks keep working | `webhooks.create`, `webhooks.update` | `webhooks.maxPerAccess`, `webhooks.maxPerUser`, `webhooks.maxScopes` | 2.0.0-rc.90 |
 | Streamed audit reads: one at a time per access and worker; a further read waits for its turn up to 30 s, then `429 too-many-requests` | `events.get` on `:_audit:` streams | `limits.audit.maxConcurrentReadsPerAccess`, `limits.audit.maxReadWaitMs` | 2.0.0-rc.90 |
 | Idle connections: an HTTP connection with no traffic either way for 120 s is closed (a client that stopped reading no longer holds a database cursor); websockets are not affected | every HTTP route | `http.responseIdleTimeoutMs` | 2.0.0-rc.90 |
@@ -94,6 +96,56 @@ A core serves user routes in one of two URL shapes, and the rules below match bo
 - The core's ports must not be reachable except through nginx, or clients bypass the limits. Keep `http.ip: 127.0.0.1` (the default) when nginx runs on the same host, or firewall ports 3000 and 4000 to the nginx host otherwise.
 - Cores before open-pryv.io 2.0.0-rc.36 take `X-Forwarded-For` as is from any peer: there, overwriting it and closing the core's ports are the only protection of the recorded address.
 - If nginx itself sits behind a load balancer or CDN, use nginx's `real_ip` module (shown below) so that `$remote_addr`, and every per-IP limit, is the real client.
+
+
+## Stored sizes and account quotas
+
+From open-pryv.io 2.0.0-rc.100 a core bounds what one call may store (on by default) and, if you ask for it, what one account may hold (off by default). Neither is a request-rate limit, and neither is enforced at the proxy.
+
+### Size limits of stored fields
+
+| Key | Default | Bounds |
+|---|---|---|
+| `limits.events.maxContentBytes` | `10485760` (10 MiB) | an event's `content` |
+| `limits.fields.maxClientDataBytes` | `65536` (64 KiB) | the `clientData` of an event, a stream or an access; one profile set |
+| `limits.fields.maxDescriptionBytes` | `65536` | an event's `description` |
+| `limits.accesses.maxPermissions` | `1000` | the `permissions` entries of one access, as sent |
+| `limits.events.maxAttachments` | `100` | the files attached to one event |
+
+- **How sizes are counted.** The UTF-8 bytes of the JSON (of the text for a description); on an update, of the merged `clientData` or profile set. Encrypted payloads in `content` count as sent: base64 makes them 4/3 of the plain size.
+- **What is stored already is not touched.** Larger items stay readable, can be trashed, deleted and updated; only an update that makes the field larger is refused.
+- **The answer** is `400 invalid-parameters-format` with `data.field` (`update` for a profile set) and `data.maxBytes` (or `data.maxItems` for permissions), and `400 invalid-operation` with `data.maxAttachments` for files.
+- **`0` turns a limit off.** `uploads.maxSizeMb` (50 by default) bounds the request body anyway.
+- **Media in `content`.** An app that stores pictures as base64 in `content` (type `picture/base64`) can pass 10 MiB: it should use attachments, or you raise `limits.events.maxContentBytes` (up to `uploads.maxSizeMb`).
+- **Restores through the API** (the client-side restore of [`@pryv/account-backup`](/customer-resources/subject-account-backup/)) meet these limits and the quotas. For an owner restoring larger items, raise the limit meanwhile. A restore with `bin/backup.js` is not concerned.
+
+### Account quotas
+
+| Key | Default | Counts |
+|---|---|---|
+| `limits.account.maxEvents` | `0` (none) | the account's events, trashed ones included; not the history versions, deletion records, account fields nor high-frequency points |
+| `limits.account.maxAttachmentBytes` | `0` | the total size of the files attached to those events |
+| `limits.account.maxAccesses` | `0` | app and shared accesses: expired ones count, as do those made for relationships and OAuth consent grants; sign-in sessions, OAuth sessions and the platform's own accesses do not |
+
+Set the same values on every core of a platform. Past one, creating an event, attaching a file or creating an access answers `403 quota-exceeded` with `data.quota` and `data.limit`. Account holders see their figures in [`account.get`](/reference/#methods-account-account-get) (`quotas`). Events of other stores (managed storage, custom stores) are not counted.
+
+- **What keeps working on a full account:** reads, exports, updates, trash, deletions, account settings, sign-ins. A quota therefore never stands between a person and reading, exporting, correcting or erasing their data.
+- **Ending a relationship is never refused for the quota.** A `consent/revoke-cmc` naming a relationship the account holds and a `consent/invalidate-link-cmc` naming a link still open pass (16 KiB each, 20 stored per relationship or link), and so does a `consent/refuse-cmc` (1000 stored). What a counterparty delivers passes too: per type, up to 100 stored deliveries of 256 KiB at most per relationship (or per link, for a refusal). Past a bound, delete earlier ones, or end the relationship by deleting its access (`accesses.delete`, never refused). An update that turns such an event into another one is judged like a creation while the account is above its quota.
+- **OAuth consents** are refused before anything is written or withdrawn, `403 access_denied` with `reason: "quota-exceeded"`, when the account has no room for what the consent creates. See [OAuth2](/customer-resources/auth-oauth2/#multi-core-deployments-the-apiendpoint-extension).
+- **Approximate.** An account can end above a quota by the calls processed at once, and by what the other API workers accept within 5 seconds (1 second for files). Room freed by a deletion shows within 5 seconds.
+- **Not a bound on storage.** Updates always pass; history versions (`versioning.forceKeepHistory`) and deletion records do not count. Size the storage and watch it as before.
+
+### Before you upgrade: the report
+
+```
+node bin/admin.js limits report [--account <userId|username>] [--assume <limit>=<value>]... [--json]
+```
+
+Run it on **each** core, as the server's operating-system user, before and after the upgrade. Per account of that core, it gives the three quota figures and how many stored items are larger than each size limit, with the largest; `--assume` evaluates another value (`--assume events.maxContentBytes=1000000`). It reads only, and prints usernames and counts, never content. On PostgreSQL the stored form is slightly larger than the JSON sent, so an item listed just above a limit may fit. Look first for media kept in `content`, and raise the limit before the upgrade if an app relies on it. Exit status 1: an account could not be read.
+
+**Boot check.** Every `limits.*` key, the ones that existed before included, must be a whole number of 0 or more, or the core refuses to start; `node bin/check-config.js` says it beforehand. Until 2.0.0-rc.99 an invalid value silently became the default. `limits.batch.maxTotalItems: 0` and a key under `limits` that is no setting are warnings.
+
+**Custom storage.** The `baseStorage` interface is at version 3: a storage engine kept outside the project that declares version 2 is refused at start. A custom store replacing the built-in `local` store must be able to count for `maxEvents` and `maxAttachmentBytes` to be set: otherwise the core stops at start, naming the key and the missing methods. With no quota nothing changes.
 
 
 ## nginx configuration

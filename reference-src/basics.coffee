@@ -1267,7 +1267,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors.
+                     The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors. From open-pryv.io 2.0.0-rc.100 it is also the answer to a stored field over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas): `data` is then an object naming it, with `data.field` and `data.maxBytes` (or `data.maxItems`).
                      """
       ,
         key: "unknown-referenced-resource"
@@ -1286,6 +1286,12 @@ module.exports = exports =
         http: "403"
         description: """
                      The given access token does not grant permission for this operation. See [accesses](##{dataStructure.getDocId("access")}) for more details about accesses and permissions.
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From open-pryv.io 2.0.0-rc.100: the account reached one of the quotas its platform sets. `data.quota` is `events`, `attachmentBytes` or `accesses`, `data.limit` the value set. It is not a missing permission: retrying or asking for more permissions does not help; something must be deleted, or the operator asked. Only creations get it (an event, an attached file, an access, and an event turned into another one while the account is above its quota); reads, updates, deletions and sign-ins keep working. See [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas).
                      """
       ,
         key: "unknown-resource"

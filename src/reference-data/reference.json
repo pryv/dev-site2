@@ -845,7 +845,7 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors."
+                  "description": "The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors. From open-pryv.io 2.0.0-rc.100 it is also the answer to a stored field over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas): `data` is then an object naming it, with `data.field` and `data.maxBytes` (or `data.maxItems`)."
                 },
                 {
                   "key": "unknown-referenced-resource",
@@ -861,6 +861,11 @@
                   "key": "forbidden",
                   "http": "403",
                   "description": "The given access token does not grant permission for this operation. See [accesses](#data-structure-access) for more details about accesses and permissions."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From open-pryv.io 2.0.0-rc.100: the account reached one of the quotas its platform sets. `data.quota` is `events`, `attachmentBytes` or `accesses`, `data.limit` the value set. It is not a missing permission: retrying or asking for more permissions does not help; something must be deleted, or the operator asked. Only creations get it (an event, an attached file, an access, and an event turned into another one while the account is above its quota); reads, updates, deletions and sign-ins keep working. See [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)."
                 },
                 {
                   "key": "unknown-resource",
@@ -2160,12 +2165,22 @@
                 {
                   "key": "invalid-operation",
                   "http": "400",
-                  "description": "The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](#methods-account-account-update))."
+                  "description": "The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](#methods-account-account-update)). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default)."
                 },
                 {
                   "key": "invalid-event-type",
                   "http": "400",
                   "description": "The type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the account reached its quota of events, or its quota of attached bytes when the request carries files (`data: { quota, limit }`). What ends a relationship passes, see [Account quotas](/customer-resources/rate-limiting/#account-quotas)."
                 }
               ],
               "examples": [
@@ -2277,6 +2292,16 @@
                   "key": "invalid-event-type",
                   "http": "400",
                   "description": "The new type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit. Judged on what would be stored (the merged `clientData`), and refused only when the update makes the field larger: an event already over the limit stays updatable."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the update attaches files past the quota of attached bytes; or, while the account is above its quota of events, it turns an event that ends a relationship into another one (another type, other streams, another content, a larger size). `data: { quota, limit }`."
                 }
               ],
               "examples": [
@@ -2331,6 +2356,18 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-operation",
+                  "http": "400",
+                  "description": "From 2.0.0-rc.100: the event would carry more files than one event may (`data.maxAttachments`, 100 by default, `limits.events.maxAttachments`)."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the account reached its quota of attached bytes (`data: { quota: 'attachmentBytes', limit }`)."
+                }
+              ],
               "examples": [
                 {
                   "title": "cURL",
@@ -3103,6 +3140,11 @@
                   "key": "invalid-item-id",
                   "http": "400",
                   "description": "The specified id is invalid: a reserved word such as `null` or `..`, or (since 2.0.0-rc.85) a path-style id (`:_cmc:…`, kept as given) holding whitespace or a control character."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default). `data: { field: 'clientData', maxBytes }`."
                 }
               ],
               "examples": [
@@ -3169,6 +3211,11 @@
                   "key": "item-already-exists",
                   "http": "409",
                   "description": "A similar stream already exists. The error's `data` contains the conflicting properties."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default) once merged, and larger than what is stored. `data: { field: 'clientData', maxBytes }`."
                 }
               ],
               "examples": [
@@ -3513,12 +3560,17 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names (see [access](#data-structure-access)). The message names the entry and the known names; `data.feature` and `data.knownFeatures` give them too. Since 2.0.0-rc.90."
+                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names (see [access](#data-structure-access)). The message names the entry and the known names; `data.feature` and `data.knownFeatures` give them too. Since 2.0.0-rc.90.\n\nFrom 2.0.0-rc.100, also for more `permissions` entries than one access may hold (`data: { field: 'permissions', maxItems }`, 1000 by default) and for a `clientData` over its size limit (`data: { field: 'clientData', maxBytes }`, 64 KiB by default): see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)."
                 },
                 {
                   "key": "invalid-operation",
                   "http": "400",
                   "description": "With `randomAlias`: the account already holds `accesses.maxAliasesPerAccount` aliases (`data: { maxAliasesPerAccount }`). Delete the accesses the account no longer uses (an expired access keeps its alias until it is deleted), or create the access without `randomAlias`. No alias is reserved by a refused request.\n\nAlso answered for a permission on an [account stream](/customer-resources/system-streams/) that the access cannot hold (`data.param` names the stream id): an unknown account stream, a hidden account stream, a level other than `read` or `none` on an account field or on the account root stream.\n\nAlso answered, to a personal access, for a permission whose `streamId` is the name of an account field without its prefix (e.g. `email`, or `:local:email`), with a `defaultName`, when no stream with that id exists (`account-field-name-collision` message, since 2.0.0-rc.90): it would create an ordinary, empty stream instead of giving access to the field. `data.param` is the id sent and `data.accountStreamId` the field's id (e.g. `:system:email`). Nothing is created. Use the prefixed id, or create the stream first with [create stream](#methods-streams-streams-create)."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the account reached its quota of app and shared accesses (`data: { quota: 'accesses', limit }`). Expired accesses count until they are deleted. See [Account quotas](/customer-resources/rate-limiting/#account-quotas)."
                 }
               ],
               "examples": [
@@ -3601,7 +3653,7 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). An unknown name the access already holds may stay, so permissions read from the access can be written back."
+                  "description": "Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). An unknown name the access already holds may stay, so permissions read from the access can be written back. From 2.0.0-rc.100, also for more `permissions` entries or a larger `clientData` (as merged) than allowed, as for create access; an access already over a limit is refused only what makes it larger."
                 },
                 {
                   "key": "invalid-operation",
@@ -3757,7 +3809,7 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). Since 2.0.0-rc.90."
+                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). Since 2.0.0-rc.90. From 2.0.0-rc.100, also for more `requestedPermissions` entries than one access may hold (`data.maxItems`, 1000 by default)."
                 },
                 {
                   "key": "invalid-operation",
@@ -5328,6 +5380,13 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`."
+                }
+              ],
               "examples": [
                 {
                   "params": {
@@ -5398,6 +5457,13 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`."
+                }
+              ],
               "examples": []
             },
             {
@@ -5434,6 +5500,13 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`."
+                }
+              ],
               "examples": []
             }
           ]
@@ -7835,7 +7908,7 @@
               "key": "content",
               "type": "any type",
               "optional": true,
-              "description": "The `type`-specific content of the event, if any."
+              "description": "The `type`-specific content of the event, if any.\n\nFrom open-pryv.io 2.0.0-rc.100 at most 10 MiB by default (the UTF-8 bytes of its JSON; `limits.events.maxContentBytes`, see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)). Pictures and other media belong in attachments, not in `content` as base64, which makes them 4/3 of their size."
             },
             {
               "key": "tags",
@@ -8473,6 +8546,13 @@
                   "description": "Bytes used by attached files."
                 }
               ]
+            },
+            {
+              "key": "quotas",
+              "type": "object",
+              "optional": true,
+              "readOnly": true,
+              "description": "From open-pryv.io 2.0.0-rc.100, when the platform sets at least one [account quota](/customer-resources/rate-limiting/#account-quotas): one entry per quota set, `events`, `attachmentBytes`, `accesses`, each `{ limit, used }`. `used` is counted up to one above the limit for `events` and `accesses`: `limit + 1` means above it. The field is absent when no quota is set, and when a figure cannot be counted."
             }
           ],
           "examples": []
@@ -14824,7 +14904,7 @@
       {
         "id": "operator-clis",
         "title": "Operator CLIs",
-        "description": "The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:\n\n- **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99). See [First boot and administrators](/customer-resources/administrators/#binadminjs).\n- **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).\n- **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.\n- **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).\n- **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.\n- **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.\n- **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).\n- **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.\n- **integrity-check.js**, **backfill-access-index.js**, **breach-scope.js**, **reconcile-user-cores.js**: maintenance.\n- **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.\n\nRun each with `--help` for its full options."
+        "description": "The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:\n\n- **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99). See [First boot and administrators](/customer-resources/administrators/#binadminjs).\n- **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).\n- **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).\n- **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.\n- **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).\n- **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.\n- **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.\n- **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).\n- **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.\n- **integrity-check.js**, **backfill-access-index.js**, **breach-scope.js**, **reconcile-user-cores.js**: maintenance.\n- **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.\n\nRun each with `--help` for its full options."
       }
     ]
   }

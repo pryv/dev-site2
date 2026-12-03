@@ -1180,13 +1180,25 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})).
+                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default).
                      """
       ,
         key: "invalid-event-type"
         http: "400"
         description: """
                      The type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix.
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit.
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the account reached its quota of events, or its quota of attached bytes when the request carries files (`data: { quota, limit }`). What ends a relationship passes, see [Account quotas](/customer-resources/rate-limiting/#account-quotas).
                      """
       ]
       examples: [
@@ -1253,6 +1265,18 @@ module.exports = exports =
         description: """
                      The new type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix.
                      """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit. Judged on what would be stored (the merged `clientData`), and refused only when the update makes the field larger: an event already over the limit stays updatable.
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the update attaches files past the quota of attached bytes; or, while the account is above its quota of events, it turns an event that ends a relationship into another one (another type, other streams, another content, a larger size). `data: { quota, limit }`.
+                     """
       ]
       examples: [
         title: "Changing streams"
@@ -1283,6 +1307,19 @@ module.exports = exports =
                        The updated event.
                        """
         ]
+      errors: [
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     From 2.0.0-rc.100: the event would carry more files than one event may (`data.maxAttachments`, 100 by default, `limits.events.maxAttachments`).
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the account reached its quota of attached bytes (`data: { quota: 'attachmentBytes', limit }`).
+                     """
+      ]
       examples: [
         title: "cURL"
         content: """
@@ -1802,6 +1839,12 @@ module.exports = exports =
         description: """
                      The specified id is invalid: a reserved word such as `null` or `..`, or (since 2.0.0-rc.85) a path-style id (`:_cmc:…`, kept as given) holding whitespace or a control character.
                      """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default). `data: { field: 'clientData', maxBytes }`.
+                     """
       ]
       examples: [
         title: "Create sub-stream 'white-cells' of 'blood'"
@@ -1853,6 +1896,12 @@ module.exports = exports =
         http: "409"
         description: """
                      A similar stream already exists. The error's `data` contains the conflicting properties.
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default) once merged, and larger than what is stored. `data: { field: 'clientData', maxBytes }`.
                      """
       ]
       examples: [
@@ -2134,6 +2183,8 @@ module.exports = exports =
         http: "400"
         description: """
                      Among other format errors: a feature permission whose `feature` is not one of the known names (see [access](##{dataStructure.getDocId("access")})). The message names the entry and the known names; `data.feature` and `data.knownFeatures` give them too. Since 2.0.0-rc.90.
+
+                     From 2.0.0-rc.100, also for more `permissions` entries than one access may hold (`data: { field: 'permissions', maxItems }`, 1000 by default) and for a `clientData` over its size limit (`data: { field: 'clientData', maxBytes }`, 64 KiB by default): see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas).
                      """
       ,
         key: "invalid-operation"
@@ -2144,6 +2195,12 @@ module.exports = exports =
                      Also answered for a permission on an [account stream](/customer-resources/system-streams/) that the access cannot hold (`data.param` names the stream id): an unknown account stream, a hidden account stream, a level other than `read` or `none` on an account field or on the account root stream.
 
                      Also answered, to a personal access, for a permission whose `streamId` is the name of an account field without its prefix (e.g. `email`, or `:local:email`), with a `defaultName`, when no stream with that id exists (`account-field-name-collision` message, since 2.0.0-rc.90): it would create an ordinary, empty stream instead of giving access to the field. `data.param` is the id sent and `data.accountStreamId` the field's id (e.g. `:system:email`). Nothing is created. Use the prefixed id, or create the stream first with [create stream](##{_getDocId("streams", "streams.create")}).
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the account reached its quota of app and shared accesses (`data: { quota: 'accesses', limit }`). Expired accesses count until they are deleted. See [Account quotas](/customer-resources/rate-limiting/#account-quotas).
                      """
       ]
       examples: [
@@ -2221,7 +2278,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). An unknown name the access already holds may stay, so permissions read from the access can be written back.
+                     Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). An unknown name the access already holds may stay, so permissions read from the access can be written back. From 2.0.0-rc.100, also for more `permissions` entries or a larger `clientData` (as merged) than allowed, as for create access; an access already over a limit is refused only what makes it larger.
                      """
       ,
         key: "invalid-operation"
@@ -2363,7 +2420,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). Since 2.0.0-rc.90.
+                     Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). Since 2.0.0-rc.90. From 2.0.0-rc.100, also for more `requestedPermissions` entries than one access may hold (`data.maxItems`, 1000 by default).
                      """
       ,
         key: "invalid-operation"
@@ -3781,6 +3838,13 @@ module.exports = exports =
                        The updated app profile set.
                        """
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`.
+                     """
+      ]
       examples: [
         params:
           setting1: "new value",
@@ -3846,6 +3910,13 @@ module.exports = exports =
                        The updated public profile set.
                        """
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`.
+                     """
+      ]
       examples: []
 
     ,
@@ -3891,6 +3962,13 @@ module.exports = exports =
                        The updated private profile set.
                        """
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`.
+                     """
+      ]
       examples: []
     ]
 

@@ -90,6 +90,8 @@ module.exports = exports =
       optional: true
       description: """
                    The `type`-specific content of the event, if any.
+
+                   From open-pryv.io 2.0.0-rc.100 at most 10 MiB by default (the UTF-8 bytes of its JSON; `limits.events.maxContentBytes`, see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)). Pictures and other media belong in attachments, not in `content` as base64, which makes them 4/3 of their size.
                    """
     ,
       key: "tags"
@@ -533,6 +535,14 @@ module.exports = exports =
                      Bytes used by attached files.
                      """
       ]
+    ,
+      key: "quotas"
+      type: "object"
+      optional: true
+      readOnly: true
+      description: """
+                   From open-pryv.io 2.0.0-rc.100, when the platform sets at least one [account quota](/customer-resources/rate-limiting/#account-quotas): one entry per quota set, `events`, `attachmentBytes`, `accesses`, each `{ limit, used }`. `used` is counted up to one above the limit for `events` and `accesses`: `limit + 1` means above it. The field is absent when no quota is set, and when a figure cannot be counted.
+                   """
     ]
     examples: []
 
