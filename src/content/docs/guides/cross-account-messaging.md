@@ -345,7 +345,7 @@ From open-pryv.io 2.0.0-rc.97, the requester's core keeps one `consent/relations
 | `acceptedAt` | The latest accept, in seconds (the event's `time` is the first one). |
 | `endedAt`, `endedBy` | When ended: `self` (a revoke or `accesses.delete` on this account), `counterparty` (the other side's revoke arrived) or `unknown` (found gone, for instance by a group member's access request). |
 
-- **One record per scope and counterparty.** A new accept by the same account (after a revoke, or through another invite on the same scope) updates it and marks it `live` again; the event's history keeps the transitions.
+- **One record per scope and counterparty** (from the open-pryv.io release after 2.0.0-rc.98, the exact identity, not its slug: see [One counterparty per slug](#one-counterparty-per-slug)). A new accept by the same account (after a revoke, or through another invite on the same scope) updates it and marks it `live` again; the event's history keeps the transitions.
 - **Identities and state only:** no endpoint, token, access id or capability id.
 - **Written by the server only.** A client create is refused for every token, and an update or a delete by an app or shared access (`403`, `cmc-protected-event-write`). The account owner's personal token may delete one (the next accept then writes a new one); its updates keep the stored content.
 - **No record for older relationships.** Relationships accepted before the requester's core ran this release have none, and none is written for them later. For those, a single-use invite's status (`cmc.getInviteStatus`) and, with a token that lists accesses, the relationship accesses (`cmc.listInviteAccepters`) still say who accepted.
@@ -357,6 +357,30 @@ const { relationships, truncated } = await cmc.listRelationships(conn, {
 });
 // truncated: the read reached `limit` (1000 by default); page back with toTime.
 ```
+
+## One counterparty per slug
+
+A counterparty is named in stream ids by its slug, `<username>--<host slug>`, which drops a port and maps every `.` of the host to `-`: `bob@clinic.example.com`, `bob@clinic-example.com` and `bob@clinic.example.com:8443` share `bob--clinic-example-com`. Two such counterparties of one account would share its per-peer `chats:<slug>` and `collectors:<slug>` streams and its relationship record. From the open-pryv.io release after 2.0.0-rc.98 an account holds at most one counterparty per slug: a **new** relationship (an accept on the accepter's side, an arriving accept on the requester's side, a [group membership](/guides/group-accounts/) included) is refused when its slug is the one of another counterparty of the account. Nothing is created, minted or delivered.
+
+| Id | Where | Retried |
+|---|---|---|
+| `cmc-counterparty-identity-conflict` | `content.failure.reason` of the accept trigger (accepter's side; `acceptInvite` throws a `CmcError` with that id), or of the arriving accept on the requester's core. `failure.detail = { cause, counterparty, scopeStreamId }`, `counterparty` being the refused identity: the other one is never named. | No |
+| `cmc-counterparty-conflict-check-failed` | Same places: the check could not be made (the account's accesses, streams or relationship records could not be read), or, on the accepter's side, a per-peer stream of the new relationship could not be created or read back (no grant is minted). | Yes, by the [retry loop](#retries-and-the-retry-loop) |
+
+| `cause` | Meaning | Way out |
+|---|---|---|
+| `live-relationship` | Another counterparty with the same slug holds a live relationship with the account, in any scope. | End every relationship with the other counterparty. |
+| `anchor-stream` | The per-peer streams of this scope belong to another counterparty (they outlive its relationship, see [Revoking](#revoking)). | End its relationships, then delete those streams with `streams.delete`. |
+| `relationship-record` | Same, for per-peer streams made by an earlier release, judged by the scope's relationship record. | As for `anchor-stream`. |
+| `own-identity` | The slug is the account's own under another spelling. | None: use another account. |
+
+- **Identities are compared exactly**: the user name and the host in lower case, one trailing dot of the host removed, the port kept. `bob@clinic.example.com.` (trailing dot) has another slug than `bob@clinic.example.com`, hence other streams, and never counts as the same counterparty for them. The same account reached on the same endpoint under another spelling of the same slug is not a conflict.
+- **What is not new is never refused**: a counterparty accepting again in a scope where it holds a relationship (a re-delivery, a retry, a second invite), and a counterparty accepting again after a revoke, work as before.
+- **The per-peer streams name their counterparty**: `…:chats:<slug>` and `…:collectors:<slug>` carry `clientData.cmc.counterparty = { username, host }`, written when they are created or next used. Stream ids are unchanged and nothing is migrated.
+- **First come.** A lookalike host that relates to an account first keeps the other one out of that account until the owner acts. An app may say so on a refused accept ("you already have a contact with a nearly identical address"), without naming it.
+- **On the requester's side** the refusal is recorded on the arriving accept, in the plugin's own streams, and in the core's log: no app of the requester sees it, the invite stays unanswered, and the accepter's grant, delivered already, stays until revoked.
+
+Two counterparties that already shared a slug on an account before that release keep their relationships, and each keeps its own relationship record; the core logs a warning naming their accesses (`two counterparties of this account share a slug`). Operators have nothing to configure; a refusal is logged at warn level by the core that makes it.
 
 ## Retries and the retry loop
 
