@@ -1449,6 +1449,8 @@ module.exports = exports =
 
                     **Redaction.** A secret, or a subtree that can carry credentials (SMS provider endpoints, telemetry headers, data-store settings, OAuth extension options), is `{ redacted: true, class, set, type }` with optionally `placeholder: true` (the value is a template one such as `REPLACE ME`), `size` (entries of a redacted list or subtree) and `fingerprint`: 12 hex characters of an HMAC keyed by `auth.filesReadTokenSecret` over the path and the value. Equal values on two cores show the same fingerprint; a guessed value cannot be tested against it without `auth.filesReadTokenSecret`. Every entry that hides all or part of its value carries one (a sanitised URL too), except `auth.adminAccessKey` and `auth.filesReadTokenSecret`. No fingerprint at all when `auth.filesReadTokenSecret` is a placeholder, a value published with the server's development or test configuration, or shorter than 16 characters (`configMeta.secretFingerprints: false`). The protection of the fingerprints rests on that secret: use 32 or more random characters (`openssl rand -base64 32`). `class` is `secret`, `opaque`, `unclassified` (a key no rule names, such as an unknown member of the OAuth, syslog or data-store settings, or a shown key whose name looks like a secret), `value-pattern` (a value that contains a configured secret or its base64 or URL-encoded form, a PEM block, a `Bearer`/`Basic` credential, a JWT, key-like material or a `user:password@host` shape, or a URL that does not parse cleanly), `shape-mismatch` (a value where the defaults hold a section, or the reverse) or `unsupported-type`. A shown URL loses its credentials, query values, `;` parameters and fragment (`sanitized: true`); some URLs (service endpoints) show their origin only.
 
+                    **Files report** (from open-pryv.io 2.0.0-rc.99). `files` says, for every key set in this core's own files, environment or command line, what that line does now that the platform store can hold values: `removable` (it changes nothing: its value is the default, or the platform store value this core applies), `movable` (the platform store can hold it) or `floor` (it stays in this core's files), with the `reason` and the `layers` that set it. No value is in it. See [Slimming a core's files](/customer-resources/platform-configuration/#slimming-a-cores-files). `keys` and the digests are unchanged by it.
+
                     **Digests.** `configMeta.digests.platform` and `.full` are the SHA-256 (hex) of the canonical JSON of `{ format, keys }` (object keys sorted in UTF-16 code unit order, as JavaScript sorts strings; no whitespace), the entries without `source` and `scope`: `platform` over the `platform` entries, to compare cores, and `full` over all entries, to compare a core with an earlier snapshot. Anyone holding the document can recompute them. Redacted values enter the digests through their fingerprints, so without fingerprints (`secretFingerprints: false`) a change of a hidden value does not change them.
                     """
         params:
@@ -1475,6 +1477,13 @@ module.exports = exports =
             type: "object"
             description: """
                         The entries, as described above. Absent with `digest=true`.
+                        """
+          ,
+            key: "files"
+            type: "object"
+            optional: true
+            description: """
+                        From 2.0.0-rc.99: the files report, `{ <key>: { status, reason, layers } }`, `status` one of `removable`, `movable`, `floor`, `layers` the layers that set the key, the one in force first (`override-file`, `bootstrap-file`, `host-config`, `argv`, `env`, `base-file`). A subtree reported as one redacted entry in `keys` is one key here, and an array is one key. Absent with `digest=true`, and when the report could not be made (`keys` are still answered).
                         """
           ]
         errors: [

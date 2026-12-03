@@ -21,6 +21,7 @@ since93 = "From open-pryv.io 2.0.0-rc.93."
 since94 = "From open-pryv.io 2.0.0-rc.94."
 since96 = "From open-pryv.io 2.0.0-rc.96."
 since98 = "From open-pryv.io 2.0.0-rc.98."
+since99 = "From open-pryv.io 2.0.0-rc.99."
 
 # The team-member relation of the separation of duties, and the delegates of members (2.0.0-rc.98).
 memberConflict = "From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`), or is an active delegate of such a member whose account is on the owner's home core (`delegate-of-member`, or `member-delegation-unverified`)."
@@ -80,7 +81,7 @@ module.exports = exports =
       id: "step-up"
       title: "Step-up"
       description: """
-                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
+                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method), restarting a core's workers (from 2.0.0-rc.99) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
                    """
     ]
   ,
@@ -931,7 +932,11 @@ module.exports = exports =
     description: """
                  #{since92} The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.
 
-                 Keys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93).
+                 Keys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97).
+
+                 **When a change applies** (`appliesAt`): `live`, at once; `restart`, read by the workers when they start ([Restart a core's workers](#restart-a-cores-workers) applies it, from 2.0.0-rc.99); `host-restart` (from 2.0.0-rc.99), read by the master process when it starts: restart the service on the host. No key of 2.0.0-rc.99 is `host-restart`. From 2.0.0-rc.99 the master process loads the platform store's values too, right after it reaches the store.
+
+                 From 2.0.0-rc.99: a key marked `ownerOnly` also needs `config:security` from a grant at scope `platform` (role `owner`; no key of 2.0.0-rc.99 is marked); a write of the value the row already holds changes nothing (same revision, no history entry, no restart asked); the last 100 changes are kept ([List the platform configuration history](#list-the-platform-configuration-history)).
 
                  From 2.0.0-rc.93: a write of a key of another capability than `config` also needs that capability's `:write` permission from a grant at scope `platform` (`oauthClients:write`: in practice an owner); a key this core pins to its own files (`platform.configStore.localOnly`) is not written through this core; `ifRev` makes a write conditional on the platform revision.
                  """
@@ -957,7 +962,7 @@ module.exports = exports =
           key: "entries"
           type: "array of objects"
           description: """
-                       Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live` or `restart`), `sensitive`, `stepUp`, `capability`, `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; `source` is then `local`).
+                       Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live`, `restart`, or from 2.0.0-rc.99 `host-restart`), `sensitive`, `stepUp`, `capability`, `ownerOnly` (from 2.0.0-rc.99: a write also needs `config:security`), `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; `source` is then `local`).
                        """
         ,
           key: "coresBehind"
@@ -966,10 +971,45 @@ module.exports = exports =
                        `[{ coreId, rev }]`: the cores whose last reporting process has not loaded the latest revision (`rev`: the revision it loaded, or `null`). A core that ignores the store or pins a key records its revision too: it is not listed although it does not apply that key (its own list route tells).
                        """
         ,
+          key: "restartPending"
+          type: "array of strings"
+          description: """
+                       #{since99} The ids of the cores whose workers started before the last change of a key with `appliesAt: restart`: [restart their workers](#restart-a-cores-workers). A core that recorded no start revision (an earlier release, or a start while the platform store did not answer) is listed once such a change exists.
+                       """
+        ,
+          key: "hostRestartPending"
+          type: "array of strings"
+          description: """
+                       #{since99} The ids of the cores whose master process started before the last change of a key with `appliesAt: host-restart`: restart the service on those hosts.
+                       """
+        ,
           key: "configStore"
           type: "object"
           description: """
                        From 2.0.0-rc.93: this core's own switch (`platform.configStore` in its files): `ignore` (`true`: it applies no stored value) and `localOnly` (the keys or key prefixes it takes from its files).
+                       """
+        ]
+    ,
+      id: "platform-config-history"
+      type: "method"
+      title: "List the platform configuration history"
+      http: "GET /system/admin/platform-config/history"
+      description: """
+                   #{since99} The last 100 changes of the platform configuration, newest first. Takes no parameter. Not audited.
+
+                   **Reverting a change** has no route of its own: write the `before` value back with [Set a platform configuration key](#set-a-platform-configuration-key), or [delete the key](#delete-a-platform-configuration-key) when `before` is `null`, with the same permissions, step-up and checks as any write (send `ifRev` so that a change made meanwhile is not overwritten). `node bin/platform-config.js revert <rev>` reverts every key of one change from a core's shell.
+
+                   #{credential("config:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "entries"
+          type: "array of objects"
+          description: """
+                       One entry per change: `rev` (the revision the change made), `at` (milliseconds since the epoch), `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and `changes`, one item per key changed (several for one `seed` of the shell tool): `{ key, before, after, revertible, notRevertible? }`.
+
+                       `before` and `after` are `{ value }`, `{ set: true, fingerprint? }` for a sensitive key and for a key this release does not know (the value is not kept), or `null` when no value was stored. `revertible` is `false` with the reason in `notRevertible`: a sensitive value, a key this release does not know, or a key changed again since.
                        """
         ]
     ,
@@ -1012,9 +1052,11 @@ module.exports = exports =
       title: "Set a platform configuration key"
       http: "PUT /system/admin/platform-config/{key}"
       description: """
-                   Writes the value for every core. The core that served the call reads it at once, the others within `platform.configPollSeconds` (15); a key with `appliesAt: restart` is read again at each core's next start.
+                   Writes the value for every core. The core that served the call reads it at once, the others within `platform.configPollSeconds` (15); a key with `appliesAt: restart` is read again when each core's workers start ([Restart a core's workers](#restart-a-cores-workers), from 2.0.0-rc.99).
 
-                   #{credential("config:write", false)} For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`.
+                   **Checking a value without writing it** (from 2.0.0-rc.99): with `validateOnly: true` in the body, every check of the write runs (schema, permissions, lockdown, pin, `ifRev`, and the startup checks of the key's area with the value applied), nothing is written and no second factor is asked; the call is not recorded in the trail. **Send it in the body.** `?validateOnly=true` in the query works too (and wins over the body), but a core of an earlier release ignores an unknown query parameter and writes the value, while it refuses an unknown body parameter (`400 invalid-parameters-format`).
+
+                   #{credential("config:write", false)} For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`, and, from 2.0.0-rc.99, a key marked `ownerOnly` also needs `config:security`.
                    """
       params:
         properties: [
@@ -1038,6 +1080,13 @@ module.exports = exports =
           description: """
                        From 2.0.0-rc.93: write only while the platform revision is this one (the `rev` read before), else `409 platform-config-rev-moved`.
                        """
+        ,
+          key: "validateOnly"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{since99} `true`: run every check and write nothing (see above).
+                       """
         ]
       result:
         http: "200 OK"
@@ -1045,32 +1094,45 @@ module.exports = exports =
           key: "entry"
           type: "object"
           description: """
-                       The key after the write.
+                       The key after the write. Absent with `validateOnly: true`.
                        """
         ,
           key: "appliesAt"
           type: "string"
           description: """
-                       `live` or `restart`.
+                       `live`, `restart`, or from 2.0.0-rc.99 `host-restart`.
                        """
         ,
           key: "rev"
           type: "number"
           description: """
-                       The new revision.
+                       The new revision (from 2.0.0-rc.99, unchanged when the row already held the value). Absent with `validateOnly: true`.
+                       """
+        ,
+          key: "valid"
+          type: "boolean"
+          optional: true
+          description: """
+                       With `validateOnly: true` only: `true`. The answer is `{ valid, key, appliesAt, stepUp }`, where `stepUp` says whether the write itself will need a recent second factor.
                        """
         ]
       errors: [
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     The body is not `{ "value": ... }` (with an optional `ifRev`), or the value does not match the key's schema (`data.errors`).
+                     The body is not `{ "value": ... }` (with an optional `ifRev` and, from 2.0.0-rc.99, `validateOnly`), or the value does not match the key's schema (`data.errors`).
+                     """
+      ,
+        key: "platform-config-cross-check"
+        http: "400"
+        description: """
+                     #{since99} The startup checks of the key's area refuse this core's configuration with the value applied (`data.key`, `data.problems`: the list of reasons). Only the problems the value adds count. Nothing is written.
                      """
       ,
         key: "forbidden"
         http: "403"
         description: """
-                     A session without a recent second factor (`data.stepUp: true`), or, from 2.0.0-rc.93, without the key's capability permission from a grant at scope `platform` (`data.permission`, for example `oauthClients:write`).
+                     A session without a recent second factor (`data.stepUp: true`), or, from 2.0.0-rc.93, without the key's capability permission from a grant at scope `platform` (`data.permission`, for example `oauthClients:write`); from 2.0.0-rc.99, also without `config:security` for a key marked `ownerOnly`.
                      """
       ,
         key: "admin-lockdown-key"
@@ -1103,9 +1165,9 @@ module.exports = exports =
       title: "Delete a platform configuration key"
       http: "DELETE /system/admin/platform-config/{key}"
       description: """
-                   Removes the stored value: each core reads its configuration files again. A key this release does not know (a row left by a newer release) can be deleted too, and is treated as needing a second factor. A key this core pins can be removed through it (from 2.0.0-rc.93): it gives no added power, and the pin still protects what this core reads; the other cores then read their own files, which may be laxer than the removed value.
+                   Removes the stored value: each core reads its configuration files again. A key this release does not know (a row left by a newer release) can be deleted too, and is treated as needing a second factor and, from 2.0.0-rc.99, `config:security` (a later release may mark it owner-only). A key this core pins can be removed through it (from 2.0.0-rc.93): it gives no added power, and the pin still protects what this core reads; the other cores then read their own files, which may be laxer than the removed value.
 
-                   #{credential("config:write", false)} The same step-up and capability rules as for a write.
+                   #{credential("config:write", false)} The same step-up, capability and `ownerOnly` rules as for a write.
                    """
       params:
         properties: [
@@ -1157,7 +1219,7 @@ module.exports = exports =
         key: "forbidden"
         http: "403"
         description: """
-                     A session without a recent second factor (`data.stepUp: true`), or without the key's capability permission (`data.permission`).
+                     A session without a recent second factor (`data.stepUp: true`), or without the key's capability permission (`data.permission`; from 2.0.0-rc.99 `config:security` for a key marked `ownerOnly` or not known to this release).
                      """
       ,
         key: "admin-lockdown-key"
@@ -2046,7 +2108,97 @@ module.exports = exports =
           key: "cores"
           type: "array of objects"
           description: """
-                       One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean), `userCount`.
+                       One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean), `userCount`; from 2.0.0-rc.99 also `release` (the open-pryv.io version the core recorded at its last start, or `null`) and `secretFingerprints`.
+
+                       `secretFingerprints` maps the platform-wide secrets of the core's own files to 8 hex characters computed from the secret: two cores that show the same fingerprint hold the same value, a core that differs holds another one. No value leaves a core. Keys: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey`, `storages.engines.rqlite.auth.password`. A key is absent when the secret is not set on that core, or is too weak to fingerprint (shorter than 16 characters, a placeholder, or a value published for development). Answered to the holders of `config:security` at scope `platform` (the admin key included); `{}` for anyone else, and for a core of an earlier release. See [Comparing the secrets of the cores](/customer-resources/platform-configuration/#comparing-the-secrets-of-the-cores).
+                       """
+        ]
+    ,
+      id: "core-restart-workers"
+      type: "method"
+      title: "Restart a core's workers"
+      http: "POST /system/admin/core/restart-workers"
+      description: """
+                   #{since99} Restarts the API and HFS workers of **the core that answers**, one at a time, without stopping the core: it applies a change of a platform configuration key with `appliesAt: restart`. Takes no parameter. Answered at once; read the progress with [Get the state of a workers restart](#get-the-state-of-a-workers-restart). See [Restarting the workers of a core](/customer-resources/platform-configuration/#restarting-the-workers-of-a-core) for what users notice.
+
+                   The settings the master process reads, and the previews worker, are not restarted: restart the service on the host for those.
+
+                   Recorded in the platform trail (`system.coreWorkers.restart`, target the core id). Answered with `Cache-Control: no-store`.
+
+                   #{credential("cores:write", false)} `cores:write` comes only from a grant at scope `platform` (roles `owner` and `operator`). #{stepUp}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "coreId"
+          type: "string"
+          description: """
+                       The core whose workers are restarted.
+                       """
+        ,
+          key: "restart"
+          type: "object"
+          description: """
+                       The state, as [Get the state of a workers restart](#get-the-state-of-a-workers-restart) answers it: `state: running`.
+                       """
+        ]
+      errors: [
+        key: "core-restart-running"
+        http: "409"
+        description: """
+                     A restart is already running on this core (or its service is stopping): `data.coreId`, and the state in `data.restart`. Wait for it to end.
+                     """
+      ,
+        key: "core-restart-unavailable"
+        http: "503"
+        description: """
+                     Without `data.noAnswer`: this core runs as a single process, without a master that could restart workers: restart the service on its host. With `data.noAnswer: true`: the master did not answer within 3 seconds and **may still start the restart**: read the state before asking again. `data.coreId` in both cases.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`).
+                     """
+      ,
+        key: "admin-lockdown-capability"
+        http: "403"
+        description: """
+                     This core's lockdown of `cores` refuses it.
+                     """
+      ]
+    ,
+      id: "core-restart-workers-get"
+      type: "method"
+      title: "Get the state of a workers restart"
+      http: "GET /system/admin/core/restart-workers"
+      description: """
+                   #{since99} The state of the current or last workers restart of **the core that answers**. Takes no parameter. Not audited. Answered with `Cache-Control: no-store`.
+
+                   The state is kept in the memory of the core's master process. Once a restart started it never reads `idle` again on that master, so after your `POST`: `idle` with a `masterStartedAt` later than the `POST` means that the service itself was restarted meanwhile (which replaced every worker); `idle` with an earlier `masterStartedAt` means that no restart was started.
+
+                   #{credential("cores:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "coreId"
+          type: "string"
+          description: """
+                       The core that answers.
+                       """
+        ,
+          key: "restart"
+          type: "object"
+          description: """
+                       `state`:
+                       - `idle`: no restart since the master started;
+                       - `running`: in progress;
+                       - `done`: every worker was replaced;
+                       - `failed`: stopped, the reason in `error`; the workers not replaced yet keep serving;
+                       - `unavailable`: the core has no master, or its master did not answer within 3 seconds (no other field).
+
+                       Except for `unavailable`, `masterStartedAt` says when the master process started; once a restart started, `startedAt`, `total` (workers to replace) and `replaced` (replaced so far); once it ended, `finishedAt`. Times in milliseconds since the epoch.
                        """
         ]
     ,
@@ -3265,7 +3417,7 @@ module.exports = exports =
                  The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:
 
                  - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
-                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
+                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
                  - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.
                  - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).
                  - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.
