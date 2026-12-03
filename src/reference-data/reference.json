@@ -6960,13 +6960,26 @@
               "v2Tag": true,
               "http": "POST /account/verify-email",
               "httpOnly": true,
-              "description": "Marks an email address of the account as verified, with the token mailed to that address when it was added or resent through the `emails` operations of [update account information](#methods-account-account-update). The mailed link opens the page set by the platform (`auth.emailVerificationPageURL`) with the `verifyToken` and `username` query parameters; that page calls this method. See the [email verification guide](/guides/email-verification/).\n\nNo access token: the mailed token is the credential. This method requires that the `appId` and `Origin` (or `Referer`) header comply with the [trusted app verification](#basics-trusted-apps-verification).",
+              "description": "Marks an email address of the account as verified, with the token mailed to that address when it was added or resent through the `emails` operations of [update account information](#methods-account-account-update). The mailed link opens the page set by the platform (`auth.emailVerificationPageURL`) with the `verifyToken` and `username` query parameters; that page calls this method. See the [email verification guide](/guides/email-verification/).\n\nFrom the open-pryv.io release after 2.0.0-rc.98 the mail also carries a short code, `XXXX-XXXX`, which this method accepts as `code` (see [the short code](/guides/email-verification/#the-short-code)). Exactly one of `token` and `code` is expected. A code works once and expires with the link; it dies after `account.emailVerification.codeMaxAttempts` (5) wrong tries, and after `codeFailuresPerDay` (10) wrong tries on one address of the account within a day, codes for that address are refused until the day has passed (the link still works). Verifying by link or by code ends both.\n\nNo access token: the mailed token or code is the credential. This method requires that the `appId` and `Origin` (or `Referer`) header comply with the [trusted app verification](#basics-trusted-apps-verification).",
               "params": {
                 "properties": [
                   {
                     "key": "token",
                     "type": "string",
-                    "description": "The verification token mailed to the address (the `verifyToken` query parameter of the link)."
+                    "description": "The verification token mailed to the address (the `verifyToken` query parameter of the link). From the open-pryv.io release after 2.0.0-rc.98 it is optional: send `token` or `code`, not both. A value of 16 characters or less sent here is read as a code, so a page with one field can post what the holder pasted.",
+                    "optional": true
+                  },
+                  {
+                    "key": "code",
+                    "type": "string",
+                    "optional": true,
+                    "description": "From the open-pryv.io release after 2.0.0-rc.98: the short code printed in the mail (`XXXX-XXXX`, at most 32 characters sent). Case, spaces and dashes are ignored."
+                  },
+                  {
+                    "key": "email",
+                    "type": "string",
+                    "optional": true,
+                    "description": "From the open-pryv.io release after 2.0.0-rc.98, with a code: the address the code was mailed to. Without it, the code is tried on every address of the account awaiting verification, and a wrong value costs one try on each."
                   },
                   {
                     "key": "appId",
@@ -6995,13 +7008,29 @@
                 {
                   "key": "invalid-access-token",
                   "http": "401",
-                  "description": "The token is unknown, expired, already used or belongs to another account: one answer for all of them. Offer to send a new link."
+                  "description": "The token or code is unknown, expired, already used, spent by wrong tries or belongs to another account: one answer for all of them, with no detail (`The verification code is invalid or expired.` for a code). Offer to send a new email. A code presented while a wrong try on it is still being counted is refused once: retry."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "From the open-pryv.io release after 2.0.0-rc.98: neither `token` nor `code`, or both."
                 }
               ],
               "examples": [
                 {
                   "params": {
                     "token": "q8Hn2Lr5sT0vW3yZ6bC9dF1gJ4kM7nP0rS3uX6zA2cE",
+                    "appId": "my-app-id"
+                  },
+                  "result": {
+                    "email": "alice.work@example.com"
+                  }
+                },
+                {
+                  "title": "With the code of the mail",
+                  "params": {
+                    "code": "K7M4-P9RX",
+                    "email": "alice.work@example.com",
                     "appId": "my-app-id"
                   },
                   "result": {
