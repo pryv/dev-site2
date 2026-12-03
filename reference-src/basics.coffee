@@ -85,7 +85,7 @@ module.exports = exports =
       ,
         key: "_json"
         description: """
-                     Considered as the JSON request body if set (overriding all other body content, if any).
+                     Considered as the JSON request body if set (overriding all other body content, if any). From open-pryv.io 2.0.0-rc.100, a form holding it more than once is refused (`400 invalid-request-structure`), as a repeated `_method` or `_auth` already was; before, it was ignored and the form fields were taken as the parameters.
                      """
       ]
     ]

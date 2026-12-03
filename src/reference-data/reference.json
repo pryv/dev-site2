@@ -40,7 +40,7 @@
                 },
                 {
                   "key": "_json",
-                  "description": "Considered as the JSON request body if set (overriding all other body content, if any)."
+                  "description": "Considered as the JSON request body if set (overriding all other body content, if any). From open-pryv.io 2.0.0-rc.100, a form holding it more than once is refused (`400 invalid-request-structure`), as a repeated `_method` or `_auth` already was; before, it was ignored and the form fields were taken as the parameters."
                 }
               ]
             }
@@ -10874,7 +10874,7 @@
                     {
                       "key": "reserved",
                       "type": "boolean",
-                      "description": "`true` if registration would refuse the username: an account holds it (as its username or a former one), or the platform answers that name itself (reserved names, DNS records). `false` otherwise."
+                      "description": "`true` if registration would refuse the username: an account holds it (as its username or a former one), or the platform answers that name itself (reserved names, DNS records). `false` otherwise.\n\nFrom open-pryv.io 2.0.0-rc.100 the reserved names include the first segment of every account route: `access-info`, `accesses`, `delegations`, `events`, `oauth-apps`, `oauth-publisher`, `shared-secrets`, `streams`, `webhooks` joined `account`, `profile` and the others. An existing account of such a name keeps working by path (`https://{hostname}/events/events`) and restores from a backup; on its own host (`https://events.<domain>/events`) that path is read as the account's root."
                     }
                   ]
                 },

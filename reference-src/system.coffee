@@ -1832,6 +1832,8 @@ module.exports = exports =
             type: "boolean"
             description: """
                         `true` if registration would refuse the username: an account holds it (as its username or a former one), or the platform answers that name itself (reserved names, DNS records). `false` otherwise.
+
+                        From open-pryv.io 2.0.0-rc.100 the reserved names include the first segment of every account route: `access-info`, `accesses`, `delegations`, `events`, `oauth-apps`, `oauth-publisher`, `shared-secrets`, `streams`, `webhooks` joined `account`, `profile` and the others. An existing account of such a name keeps working by path (`https://{hostname}/events/events`) and restores from a backup; on its own host (`https://events.<domain>/events`) that path is read as the account's root.
                         """
           ]
         errors: [
