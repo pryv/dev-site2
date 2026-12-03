@@ -16,6 +16,8 @@ The [platform portal](/customer-resources/portal/) is a static build. A core exp
 | DNS | `https://<site>.<domain>/`, for example `https://admin.pryv.example.com/` | `https://reg.<domain>/` |
 | outside the platform | anywhere (`portal.url`) | `platform.apiRoot` in the portal's `settings.json` |
 
+**On the DNS topology, `platform.apiRoot` is a core's URL**, for example `https://core-1.pryv.example.com/` (the core's `publicUrl`), never `https://reg.<domain>/`. A core answers `/system/*` on its own host only: on `reg.<domain>` the path is read as a registration route (`/reg/system/...`), answers 404, and the portal says "The platform cannot be reached". As of open-pryv.io 2.0.0-rc.98 and portal 0.5.0 this also holds for the API root the portal derives at `https://<site>.<domain>/` (the DNS row above): until a release lifts it, a DNS-topology platform serves the portal with `static:` and its own `settings.json` naming a core, or hosts it outside the platform with `portal.url`.
+
 **One build serves every address.** Asset URLs are relative, and each route is published as a folder page, so the same files work at a host's root, under `/admin/`, under any other site name, or in any folder of a static host: there is no build per base path. Routes carry no path parameters; what a page is about (an account, a client, a core) is in the URL **fragment**, which a browser never sends: names and record ids stay out of the access logs of the core, a proxy or a static host, and out of `Referer`.
 
 ## The configuration
@@ -48,7 +50,7 @@ No inline script or style, no `data:` URL, nothing from another host: the portal
 
 **dnsLess shares one origin.** Without DNS, every hosted site is served on the API's origin, and the portal keeps the administrator session in that origin's `sessionStorage`: a page of another hosted site can read it. Host there only sites you would trust with an administrator session, or use the DNS topology, where each site has its own origin. `bin/check-config.js` warns about it, and about `portal.url` or an allowed origin on plain `http:` other than a loopback address.
 
-**The portal's own `settings.json`**, next to the build, holds defaults only: `platform.apiRoot` (where the API is: unset, derived from the portal's own address; set it for a portal hosted outside the platform), `session.idleMinutes` (1 to 60, default 15), `theme.default` (`light`, `dark` or `system`). What a platform shows is decided on the core ([portal settings](/customer-resources/portal/#choosing-what-a-platform-shows)), never there.
+**The portal's own `settings.json`**, next to the build, holds defaults only: `platform.apiRoot` (where the API is: unset, derived from the portal's own address; set it for a portal hosted outside the platform; on the DNS topology, to a core's URL, see above), `session.idleMinutes` (1 to 60, default 15), `theme.default` (`light`, `dark` or `system`). What a platform shows is decided on the core ([portal settings](/customer-resources/portal/#choosing-what-a-platform-shows)), never there.
 
 ## Published versions
 
