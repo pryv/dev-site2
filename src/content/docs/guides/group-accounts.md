@@ -323,6 +323,8 @@ Each of these is bounded by the access's own expiry. An access the sweep record 
 
 **A member access the patient updated on its own account** is deleted under its current id and looked for by its base id, from open-pryv.io 2.0.0-rc.100. Before, the patient's core answered `409 stale-resource`, the access stayed until its expiry as a residual, and a sweep could take one it had failed to delete for gone. The member access ask records and answers the base id.
 
+**A patient who narrows its consent with a scope update** narrows the member accesses made through it at the same time, from open-pryv.io 2.0.0-rc.100 on the patient's core (deleted when nothing is left, see [A scope update versions the grant](/guides/cross-account-messaging/#a-scope-update-versions-the-grant)). On an earlier patient core they keep their reach until they expire or the relationship ends.
+
 Expiry bounds every residual: at most 7 days with the default settings, 24 hours for an access asked with the default expiry, and never beyond the membership's own expiry. Keep `expireAfter` short to keep that window short. Residuals are listed on the sweep event (`residuals`) with their expiry.
 
 ## The trust boundary

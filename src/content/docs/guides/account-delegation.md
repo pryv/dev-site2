@@ -337,6 +337,7 @@ await controlledConn.api([{ method: 'delegations.detachDelegate', params: {
 
 - **A kept grant** becomes the owner's own consent: `clientData.delegation` is removed, [`access-info`](/reference/#access-info) with its token no longer reports a delegation, and the requester is told nothing. Its accept event records `content.ownerConfirmedAt` (the detach time, in seconds); `approvedBy` stays as history.
 - **A grant not kept** is deleted and its requester receives `consent/revoke-cmc`, as above. Its accept event records `content.withdrawal = { at, by: 'delegation-detach', relId }`, the same record the other ways of ending a consent write (see [Revoking](/guides/cross-account-messaging/#revoking)).
+- **Every id must be the grant's current one** (from open-pryv.io 2.0.0-rc.100): as [`accesses.get`](/reference/#methods-accesses-accesses-get) returns it, with its serial (`<base>:<serial>`) once the grant was updated, bare only when it never was. Otherwise the call is refused with `400 delegation-invalid-keep-list`, `error.data = { accessId, currentSerial }`, and nothing changes: read the grants again, show them to the owner again, or keep none. A delegate can widen a grant it gave; a list made on an outdated reading would keep what the owner did not review. A grant updated while the call runs is not kept. A detach with an empty list is never refused for this. From 2.0.0-rc.31 to 2.0.0-rc.99 an id with a serial made the whole call fail, and the bare id kept the grant whatever its version.
 - **Every id must be a consent grant given through the relationship being removed.** Otherwise the whole call is refused before anything is written, with `400 delegation-invalid-keep-list` (`error.data.accessId` names the first id refused). A `keepAccessIds` that is not an array of ids is refused the same way.
 
 `approvedBy`, `ownerConfirmedAt` and `withdrawal` are written by the server only: a client-supplied value is dropped on create, whatever the token, and an update keeps the stored value. The other accesses granted through the delegation are deleted whatever the keep list holds.
@@ -715,13 +716,13 @@ Removes a delegate, authoritatively and immediately, on the controlled account. 
 
 | | |
 | --- | --- |
-| `keepAccessIds` | array of access ids (optional, open-pryv.io 2.0.0-rc.31 or later): the consent grants the delegate gave that the owner keeps. Over HTTP, repeat the query parameter: `?keepAccessIds=<id>&keepAccessIds=<id>`. Nothing is kept by default. |
+| `keepAccessIds` | array of access ids (optional, open-pryv.io 2.0.0-rc.31 or later): the consent grants the delegate gave that the owner keeps, each by its current id (with its serial once updated, from 2.0.0-rc.100). Over HTTP, repeat the query parameter: `?keepAccessIds=<id>&keepAccessIds=<id>`. Nothing is kept by default. |
 
 **Errors**
 
 | Status | Error id | |
 | --- | --- | --- |
-| 400 | `delegation-invalid-keep-list` | `keepAccessIds` is not an array of ids, or names an id that is not a consent grant given through this relationship; nothing is written, and `error.data.accessId` names the first id refused. |
+| 400 | `delegation-invalid-keep-list` | `keepAccessIds` is not an array of ids, or names an id that is not a consent grant given through this relationship; nothing is written, and `error.data.accessId` names the first id refused. From 2.0.0-rc.100 also for a grant not named by its current id (`data: { accessId, currentSerial }`). |
 | 403 | `delegation-genuine-login-required` | Called with a delegated (or non-personal) token. |
 | 404 | `delegation-not-found` | No relationship with this delegate. |
 

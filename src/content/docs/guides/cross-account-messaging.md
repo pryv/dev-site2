@@ -109,6 +109,8 @@ Apps must NEVER write to `:_cmc:_internal:*`. They write to their own `:_cmc:app
 
 **An offer cannot ask for these streams** (from open-pryv.io 2.0.0-rc.53). A `consent/request-cmc` whose `request.permissions` names a stream the plugin manages on the accepter's account (`:_cmc:inbox`, the `:_cmc:_internal` subtree, a `chats:<peer>` or `collectors:<peer>` stream, the `:_cmc:apps` root) is refused when written, with `400 invalid-operation` and `error.data.id: 'cmc-invalid-event-content'` (the stream named in `error.data.errors`). The accepter's core refuses such an offer again when accepting it (`content.failure.reason: 'cmc-offer-stream-not-offerable'`, not retried), whatever the requester's core checked. `*` and the accepter's own `:_cmc:apps:<app>[:<path>]` streams stay offerable; either one includes the chat and collector streams of every relationship under it, which the consent screen should make plain. On earlier releases such an offer was accepted, and only the order of two permission entries kept the accepter's inbox unreadable to the requester.
 
+**What an offer says about its requester is bounded** (from open-pryv.io 2.0.0-rc.100). In a `consent/request-cmc`, `requesterMeta` holds at most 200 characters for `displayName`, `appId` and `username`, 2048 for `appUrl`, 253 for `host`, 1000 for any other string, and 8 KB of JSON in all; larger is refused when written (`cmc-invalid-event-content`). Offers already written, and those of another core, are read as before.
+
 **No token writes in `:_cmc:_internal`** (from open-pryv.io 2.0.0-rc.100). Creating an event there, or moving one into it (the retry queue, the member records, the responses of an invite), is refused with `403 forbidden` and `error.data.id: 'cmc-protected-event-write'` for every token, the account owner's personal token included, as it already was for app and shared tokens. An invite's own access still writes its responses. On earlier releases a personal token could store such an event; the plugin never acted on it.
 
 ## Event types
@@ -364,16 +366,37 @@ To change the terms of a relationship (wider permissions, `accessType: 'app'`), 
 After an [`accesses.update`](/reference/#methods-accesses-accesses-update), the API gives an access's id as `<base>:<serial>`. From open-pryv.io 2.0.0-rc.100 the consent triggers read both forms:
 
 - **`consent/revoke-cmc`**: the part before `:` designates the access, whatever the serial, an outdated one included: a withdrawal is never refused because the grant was updated meanwhile. The write gate judges that same access, so a writer that may not end it gets `403 cmc-revoke-forbidden` at once.
-- **`consent/scope-update-cmc`**: `accessId` is optional. Given with a serial, it must be the access's current one: an id read before a later update fails with `content.failure.reason: 'stale-access-id'` (`failure.detail = { accessId, currentSerial }`), nothing changed, not retried: read the access again and decide again. Without a serial no version is named.
+- **`consent/scope-update-cmc`**: `accessId` is optional. Given with a serial, it must be the access's current one: an id read before a later `accesses.update` or scope update fails with `content.failure.reason: 'stale-access-id'` (`failure.detail = { accessId, currentSerial }`), nothing changed, not retried: read the access again and decide again. Without a serial no version is named.
 - **A value that is no reference** (`x:0`, `x:abc`, `x:1e0`, `x:1:2`) designates nothing. A serial is read in plain decimal digits only, by every method that takes an access id.
 
 **On earlier releases** (from 2.0.0-rc.10 for the revoke, 2.0.0-rc.21 for the scope update), the id of an updated access was not found: the revoke trigger failed with `cmc-revoke-counterparty-access-not-found` and the relationship stood, by the accepter, the requester, a group removing a member or a member leaving; the scope update failed with `cmc-scope-update-target-not-counterparty`. `accesses.delete` was not affected. Against such a core, send the part before `:` (`accessId.split(':')[0]`). If your app recorded revocations that failed with that reason, send them again once the platform is upgraded.
+
+### A scope update versions the grant
+
+From open-pryv.io 2.0.0-rc.100 (**behaviour change**), a `consent/scope-update-cmc` that changes the grant's permissions, written on one's own initiative or to accept a scope request, raises the grant's serial as [`accesses.update`](/reference/#methods-accesses-accesses-update) does. Until then it wrote in place: the id did not change and the version before was lost.
+
+- **What changes on the grant.** Its id becomes `<base>:<serial + 1>`; the version before is in its history (`accesses.getOne` with `includeHistory`); `modified` / `modifiedBy` name the access that wrote the trigger; `accessesChanged` and `accessUpdated` are sent. Tokens are unchanged. Asking for exactly what the grant holds changes nothing, and neither do the plugin's own marks on an access.
+- **What the trigger says.** `accessId` stays the base id; the new `accessRef` is the current one (`<base>:<serial>`). `applied` and `accessRef` are the server's: a value a client writes is dropped, at create and at update.
+- **Two scope updates decided on the same version** (naming one serial): one applies, the other fails with `stale-access-id`. Before, both applied and the last one won.
+- **What was made through the grant follows it.** The accesses the counterparty made with it, a [group member's access](/guides/group-accounts/#opening-a-patients-data) among them, are narrowed with it, each as a new version, and deleted when nothing is left; its webhooks are re-scoped. Before, those accesses kept the reach the person had withdrawn until their own expiry or the end of the relationship.
+- **Retries.** A scope update delivered again by the [retry loop](#retries-and-the-retry-loop) does not write the permissions again once an attempt has: it undid a change made to the grant in between. A scope update of a grant deleted meanwhile fails with `cmc-scope-update-target-not-counterparty`.
+- **Past versions are not recreated.** The history of a grant changed by scope updates on earlier releases starts with the first change made on that release.
+
+**Before your platform upgrades, check your app.** Until now only an owner's `accesses.update` changed the id of a consent grant; a scope update is the common path. Your app is concerned when it:
+
+1. keeps the id of a relationship access and compares it with `===` with what `accesses.get`, `access-info` or a revocation lists: compare the part before `:`;
+2. passes the `accessId` of a scope-update trigger, or `newDataGrantAccessId` of `@pryv/cmc`, to `accesses.update` or `accesses.delete`: use `accessRef`, or read the access again (otherwise `409 stale-resource`);
+3. uses `@pryv/cmc` up to 3.26.0: `revocationMatches` and `listSweeps({ membershipAccessId })` do not match the id of an updated access. Upgrade it first.
+
+Revoking, events, tokens and what a counterparty's core holds are not concerned.
 
 ### Closing an open link
 
 An open-link invite (`mode: 'open-link'`) accepts several accounts until its requester closes it with `consent/invalidate-link-cmc` (`cmc.invalidateCapability` in `@pryv/cmc`), naming its `capabilityId`. Relationships already accepted are not touched: revoke them one by one (their [relationship records](#who-accepted-the-relationship-record) list them).
 
 From open-pryv.io 2.0.0-rc.53, the trigger must be written on the `:_cmc:apps:*` stream that holds the invite, or on a stream above it (the app root included). Written elsewhere, it fails with `content.failure.reason: 'cmc-invalidate-link-scope-mismatch'` (not retried) and the link stays open, so a token that can write in one app scope cannot close the invites of another by naming their capability ids. The invite's stream is read from the server's own copy of the offer, which no client can edit or delete, so an invite event deleted meanwhile does not keep the link open.
+
+From open-pryv.io 2.0.0-rc.100 its content is validated when written, as the other consent events': `capabilityId` a non-empty string, `reason` (optional) a localized text. Otherwise `400 invalid-operation` with `error.data.id: 'cmc-invalid-event-content'`.
 
 **The withdrawal is recorded on the person's consent.** However the consent ends, the `consent/accept-cmc` event the person wrote to accept it (in their `:_cmc:apps:<app>` scope) records it in `content.withdrawal = { at, by, accessId, revokeEventId? }`, `at` in seconds and `accessId` the data grant that was deleted. Requires open-pryv.io 2.0.0-rc.36 or later.
 
@@ -545,6 +568,7 @@ cmc.errorIds.CLIENTDATA_CMC_FORBIDDEN;        // 'cmc-clientdata-cmc-forbidden'
 cmc.errorIds.RESERVED_STREAM_UNDELETABLE;     // 'cmc-reserved-stream-undeletable'
 cmc.errorIds.COUNTERPARTY_IDENTITY_MISSING;   // 'cmc-counterparty-identity-missing'
 cmc.errorIds.PEER_HOST_NOT_ALLOWED;           // 'cmc-peer-host-not-allowed' (release after 3.26.0)
+cmc.errorIds.SCOPE_UPDATE_TARGET_STALE;       // 'stale-access-id' (release after 3.26.0)
 // + the lifecycle / handler / chat-routing ids — see source for the full list.
 ```
 

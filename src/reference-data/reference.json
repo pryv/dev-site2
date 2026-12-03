@@ -3648,7 +3648,7 @@
                 {
                   "key": "stale-resource",
                   "http": "409",
-                  "description": "The provided composite `{id}` does not match the current head's serial. Refetch via `accesses.getOne` and retry."
+                  "description": "The provided composite `{id}` does not match the current head's serial. Refetch via `accesses.getOne` and retry. From 2.0.0-rc.100 also when another update of the access was written at the same time (a CMC scope update included): the second one is refused and nothing of it is written, where both could be written under one serial before."
                 },
                 {
                   "key": "invalid-parameters-format",
@@ -7780,7 +7780,7 @@
                     "key": "keepAccessIds",
                     "type": "array of strings",
                     "optional": true,
-                    "description": "The ids of the consent grants (cross-account messaging data grants) the delegate gave for this account that the account owner keeps. Over HTTP, repeat the query parameter: `?keepAccessIds=<id>&keepAccessIds=<id>`. Nothing is kept by default.\n\nA kept grant becomes the account owner's own consent: its delegation lineage (`clientData.delegation`) is removed, `access-info` no longer reports a delegation, the requester is told nothing, and its accept event records `content.ownerConfirmedAt` (seconds). A grant not kept is deleted, its requester receives `consent/revoke-cmc`, and its accept event records `content.withdrawal = { at, by: 'delegation-detach', relId }` (the same server-owned record the other ways of ending a consent write, see [Revoking](/guides/cross-account-messaging/#revoking)). The other accesses granted through the delegation are deleted whatever this list holds."
+                    "description": "The ids of the consent grants (cross-account messaging data grants) the delegate gave for this account that the account owner keeps. Over HTTP, repeat the query parameter: `?keepAccessIds=<id>&keepAccessIds=<id>`. Nothing is kept by default.\n\nFrom open-pryv.io 2.0.0-rc.100 each id must be the grant's current one, as [get accesses](#methods-accesses-accesses-get) returns it: with its serial (`<base>:<serial>`) once the grant was updated, bare only when it never was. A grant updated while the call runs is not kept.\n\nA kept grant becomes the account owner's own consent: its delegation lineage (`clientData.delegation`) is removed, `access-info` no longer reports a delegation, the requester is told nothing, and its accept event records `content.ownerConfirmedAt` (seconds). A grant not kept is deleted, its requester receives `consent/revoke-cmc`, and its accept event records `content.withdrawal = { at, by: 'delegation-detach', relId }` (the same server-owned record the other ways of ending a consent write, see [Revoking](/guides/cross-account-messaging/#revoking)). The other accesses granted through the delegation are deleted whatever this list holds."
                   }
                 ]
               },
@@ -7791,7 +7791,7 @@
                 {
                   "key": "delegation-invalid-keep-list",
                   "http": "400",
-                  "description": "`keepAccessIds` is not an array of ids, or one of its ids is not a consent grant given through the relationship being removed. Nothing is written; `error.data.accessId` names the first id refused."
+                  "description": "`keepAccessIds` is not an array of ids, or one of its ids is not a consent grant given through the relationship being removed, or (from 2.0.0-rc.100) is not the current id of one. Nothing is written; `error.data.accessId` names the first id refused, with `error.data.currentSerial` when the id is outdated: read the grants again. An empty list is never refused for this."
                 },
                 {
                   "key": "delegation-genuine-login-required",
