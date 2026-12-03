@@ -246,6 +246,21 @@ On a multi-core platform, the platform DB (rqlite) elects a new leader when the 
 
 Once one read has waited the full time in vain, the next reads of that process fail at once until one is answered again, so a long outage does not hold every request for the full wait. Earlier releases took a read without an answer for an absent row: a valid invitation or OAuth code could read as invalid, a name just reserved as taken, a held certificate as missing, a core as unknown, and the DNS could answer `NXDOMAIN`. Raise `readWaitMs` only if your leader elections take longer; clients and proxies should honour `Retry-After` on a `503`.
 
+### How soon does a core see a change made on another core?
+
+On a multi-core platform every platform read is answered as of the leader of the platform DB: on a core whose node is not the leader (a non-voter, or a voter in another region), each read is one network round trip to the leader. From the open-pryv.io release after 2.0.0-rc.98, OAuth token introspection (`POST /oauth2/introspect`) is the exception: the client records, the client revocations and the token index it reads are answered by the core's own copy of the platform DB, once that copy was seen in sync with the leader and while it hears from the leader within `storages.engines.rqlite.localReadFreshnessMs`; otherwise by the leader. An active token then costs no leader round trip for a caller that authenticates with a client secret, and a token the core does not find locally is still confirmed by the leader.
+
+```yaml
+storages:
+  engines:
+    rqlite:
+      localReadFreshnessMs: 1000   # default; a whole number of ms, at most 60000; 0 = always the leader
+```
+
+- **What it changes for resource servers.** An operator's `revoke` or `suspend` of a client, made on another core, reaches the answers of a core that is not the leader after the replication delay, milliseconds in normal operation, instead of immediately. Revocations made by the token's own core (`/oauth2/revoke`, a deleted session, a withdrawn consent) are seen at once, as before. See [When introspection sees a revocation](/customer-resources/auth-oauth2/#token-lifetimes-and-refresh).
+- **After an outage.** After a read or write of a core process got no answer, or after 5 s without any answered platform exchange, that process uses its copy again only once it was seen in sync (it applied what it missed). What remains: a platform node down and back within those few seconds, between two exchanges of a process, without that process noticing, can answer from its older copy until it has replayed those seconds of writes.
+- **Per core.** The key is set in each core's configuration file. `0` restores the previous behaviour (every read at the leader); a value that is not a whole number of milliseconds from 0 to 60000 stops the core at boot.
+
 ### How do I reset data on my Pryv.io platform?
 
 This step will erase all data from your platform. Perform this at your own risk and make sure that you know what you are doing.
