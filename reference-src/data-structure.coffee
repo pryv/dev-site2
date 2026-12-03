@@ -206,7 +206,7 @@ module.exports = exports =
       description: """
                    The identifier for the stream. Automatically generated if not set when creating the stream. An id made only of lowercase letters, digits and dashes (1 to 100 characters) is kept exactly as given; any other id is **slugified** (e.g. `pas encodé de bleu!` becomes `pas-encode-de-bleu`).
 
-                   A stream of the [managed store](/customer-resources/managed-storage/) (from the open-pryv.io release after 2.0.0-rc.95, where the platform runs one) has an id starting with `:_managed:` and a parent in that store (the store root is `:_managed:`); an unprefixed id with a managed parent, or a `:_managed:` id without `parentId`, is refused (`invalid-request-structure`), and a stream cannot move to or from another store.
+                   A stream of the [managed store](/customer-resources/managed-storage/) (from open-pryv.io 2.0.0-rc.97, where the platform runs one) has an id starting with `:_managed:` and a parent in that store (the store root is `:_managed:`); an unprefixed id with a managed parent, or a `:_managed:` id without `parentId`, is refused (`invalid-request-structure`), and a stream cannot move to or from another store.
                    """
     ,
       key: "name"
@@ -305,7 +305,7 @@ module.exports = exports =
 
                    Can be changed with [update access](#methods-accesses-accesses-update), except on an OAuth session access (named `oauth:<clientId>`).
 
-                   Names starting with `platform:` (any letter case) are reserved to the platform accesses of the [managed store](/customer-resources/managed-storage/) (from the open-pryv.io release after 2.0.0-rc.95): any other creator or update is refused (`403 forbidden`), and the server prefixes the name of an access a platform access creates.
+                   Names starting with `platform:` (any letter case) are reserved to the platform accesses of the [managed store](/customer-resources/managed-storage/) (from open-pryv.io 2.0.0-rc.97): any other creator or update is refused (`403 forbidden`), and the server prefixes the name of an access a platform access creates.
                    """
     ,
       key: "deviceName"
