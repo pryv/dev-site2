@@ -66,7 +66,7 @@ What can come back instead:
 POST {serviceInfo.register}email-challenge/verify
 Content-Type: application/json
 
-{ "email": "alice@example.com", "code": "K7M4-P9RX" }
+{ "email": "alice@example.com", "code": "K7M4P-9RXQ2" }
 ```
 
 ```json
@@ -98,6 +98,10 @@ The founding address of an account created this way is recorded as proved, with 
 
 Two things worth knowing: the code is minted platform-wide, so in a cluster it verifies on any core; and the rate limits above are keyed on the address, not on the caller, because these endpoints are public.
 
+### Accounts created by a delegate
+
+From the open-pryv.io release after 2.0.0-rc.98, an account created by a delegate ([`delegations.createAccount`](/guides/account-delegation/#the-email-address-of-a-controlled-account)) follows the same rule. Where registration requires a proved address, pass the `emailProof` of step 2 for the address to be the account's email; without it the address is recorded as pending and a verification mail is sent to it, as for an address added to an account.
+
 ## Verifying addresses on an existing account
 
 Addresses are managed through the account method, and each operation is a list:
@@ -108,7 +112,7 @@ PUT /:username/account
 { "emails": { "add": ["alice.work@example.com"] } }
 ```
 
-`add` reserves the address across the platform, records it as `pending`, and mails a verification link to it. The other operations are `remove`, `setPrimary` and `resend`, applied in that order:
+`add` records the address as `pending` and mails a verification link to it. It reserves nothing on the platform: the first account to prove the address takes it. The other operations are `remove`, `setPrimary` and `resend`, applied in that order:
 
 - `remove` refuses the primary address;
 - `setPrimary` only accepts an address that is already on the account **and** `verified`, so a newly added address cannot become primary until its link has been used;
@@ -145,6 +149,16 @@ Notes for that page:
 - **One answer for every failure.** Unknown, expired, already used and belonging-to-another-account all return `401 invalid-access-token` with the same message. Do not try to distinguish them for the holder; offer "request a new link" instead.
 - **Drop the token from the address bar** once you have read it, with a `history.replaceState`. Otherwise a spent token follows the holder into their history, their next page, and any `Referer` header your page sends.
 - If the operator's page URL already carries its own query, the core appends with `&`, so parse the parameters rather than assuming a position.
+
+### The first proved address of an account without email
+
+From the open-pryv.io release after 2.0.0-rc.98, when the account has no primary email, the address proved by `verify-email` becomes it: no `setPrimary` call is needed, and the answer carries `primary: true`.
+
+```json
+{ "email": "kim@example.com", "primary": true }
+```
+
+It is the case of an account created by its delegate with a pending address, and of an account that added its first address: once proved, the password reset reaches its holder. An account that has a primary email is unchanged (`setPrimary` chooses another one), and the field is absent.
 
 ## Reading the status back
 

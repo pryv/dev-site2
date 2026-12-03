@@ -144,7 +144,7 @@ Once an SMTP host is configured, a delivery failure (the relay refuses the conne
 
 Set `account.emailVerification.requireAtRegistration: true` to require a proved address before an account can be created. The client then:
 
-1. posts the address to `POST {serviceInfo.register}email-challenge`. The core mails an 8-character code, displayed as `XXXX-XXXX`, to that address;
+1. posts the address to `POST {serviceInfo.register}email-challenge`. The core mails a 10-character code, displayed as `XXXXX-XXXXX`, to that address (8 characters before 2.0.0-rc.90);
 2. sends the code the holder pasted back to `POST {serviceInfo.register}email-challenge/verify`, which answers with an `emailProof`;
 3. passes that proof to `POST {serviceInfo.register}users`. Registration without it is refused.
 
@@ -157,6 +157,7 @@ What to know before turning it on:
 - **Set the same value on every core of a cluster.** Codes and proofs live in PlatformDB and are cluster-wide, so a code minted on one core verifies on any other; the gate flag itself is read per core.
 - **With `microservice` or `mandrill` delivery, the `email-challenge` template lives on that external service**, not in PlatformDB. Add it there before turning the gate on, or the first registration fails closed on a send error.
 - **Admin-created accounts (`system.createUser`) are never gated.**
+- **Accounts created by a delegate follow the gate** (from the open-pryv.io release after 2.0.0-rc.98). On a core with the gate on, an address given to `delegations.createAccount` is the account's email only with the proof a registration sends; without it, the address is recorded as pending and a verification mail is sent to it, when `services.email.sendVerifyEmail` and `auth.emailVerificationPageURL` are set (the answer's `emailVerificationSent` says whether it went out). Before, such an address was stored and reserved without proof. `delegation.accountCreation.followRegistrationPolicy` has no effect on this rule. Upgrade every core: the rule is applied by the core that creates the account. See [the email address of a controlled account](/guides/account-delegation/#the-email-address-of-a-controlled-account).
 - **The rate limits are keyed on the target address**, because these endpoints are public and have no caller identity to key on. Someone who knows an address that has no account yet can therefore spend its daily budget and lock it out of sign-up until the window rolls, mailing it a code each time. The caps are deliberately soft, sized to stop bulk abuse rather than a targeted nuisance. Put a per-IP rate limit in front of the registration endpoints at the edge if that matters to you.
 
 ### Verification config keys
@@ -342,6 +343,7 @@ services:
 
 - Templates live on disk under `service-mail/templates/<type>/<lang>/{subject,html}.pug`. Edit, restart, repeat — no hot reload.
 - `services.email.smtp.*` and `services.email.from.*` in open-pryv.io are ignored in this mode; SMTP creds live on the service-mail side.
+- The mail is posted to `<url>/<template>/<language>`. From the open-pryv.io release after 2.0.0-rc.98, an account language that is not a language tag (`en`, `pt-BR`) is replaced by `services.email.defaultLang` (else `en`), for every mail and delivery method: before, the language of an account created by a delegate was not validated and could change that path.
 - The `pryv/service-mail` GitHub repo is supported for the v2 2.0.0 line. It will be archived once `in-process` becomes the default.
 
 
@@ -384,7 +386,7 @@ Show the verification block conditionally (`if VERIFY_LINK` in Pug). The token l
 | Local | Example |
 |---|---|
 | `EMAIL` | the address being proved |
-| `CODE` | the code, already formatted as `XXXX-XXXX` |
+| `CODE` | the code, already formatted as `XXXXX-XXXXX` |
 | `CODE_MAX_AGE_MINUTES` | `10` |
 
 Keep the code out of the subject line of a custom `email-challenge` template: subjects show up in lock-screen previews and in mail-server logs, and this code stamps an address as proved. The bundled subject says only that a code is inside.

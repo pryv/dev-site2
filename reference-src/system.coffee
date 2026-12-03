@@ -1980,7 +1980,7 @@ module.exports = exports =
         httpOnly: true
         server: "register"
         description: """
-                    Second step of the email verification at registration: exchanges the code mailed by [request an email challenge](#request-an-email-challenge) for an `emailProof`, to pass to [create user](#create-user). The proof is bound to the address and expires (30 minutes by default). The separator and the case of the code do not matter. In a cluster the code verifies on any core. On a DNS-less setup the route is `https://{hostname}/reg/email-challenge/verify`.
+                    Second step of the email verification at registration: exchanges the code mailed by [request an email challenge](#request-an-email-challenge) for an `emailProof`, to pass to [create user](#create-user) (or, from the open-pryv.io release after 2.0.0-rc.98, to [create a controlled account](/reference/#methods-delegations-delegations-createAccount)). The proof is bound to the address and expires (30 minutes by default). The separator and the case of the code do not matter. In a cluster the code verifies on any core. On a DNS-less setup the route is `https://{hostname}/reg/email-challenge/verify`.
                     """
         params:
           properties: [

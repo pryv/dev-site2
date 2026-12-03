@@ -65,6 +65,7 @@ const res = await parentConn.api([{ method: 'delegations.createAccount', params:
 Both `email` and `password` are optional:
 
 - **Without an email**, the account simply has no email on file.
+- **With an email**, what becomes of the address depends on the platform: see [the email address of a controlled account](#the-email-address-of-a-controlled-account).
 - **Without a password**, the account is created with an unguessable random password and cannot be logged into directly. It is reachable **only** through its delegates.
 
 An account with no usable password is exactly what a parent wants for a young child: there is no login for the child to lose or leak, and the parent operates it entirely through delegation. The way *out* of that state is the [majority handover](#majority-handover), where a delegate sets a real password (or an email plus a password reset), the account owner logs in for the first time, and can then take over.
@@ -362,11 +363,42 @@ The limit described in [the exact boundary](#removing-a-delegate--the-genuine-lo
 
 When a child reaches an age where they should own their account, or any owner takes over a delegate-run account, no new mechanism is needed:
 
-1. Using a delegate token, the parent either **sets a password** on the account directly and hands it over, or **sets the account's email** and triggers the standard password reset so the new owner receives it.
+1. Using a delegate token, the parent either **sets a password** on the account directly and hands it over, or **sets the account's email** and triggers the standard password reset so the new owner receives it. On a platform whose registration requires a proved address, the email must be proved first: the holder opens the verification mail of the address ([the email address of a controlled account](#the-email-address-of-a-controlled-account)).
 2. The new owner **logs in genuinely** with their own credentials, obtaining a real login token that carries no delegation marker.
 3. Only now, from that genuine login, can they call `delegations.detachDelegate` and remove the parent (and any other delegate).
 
 The genuine-login detach rule and the delegate's power to set credentials fit together to produce a clean handover, using nothing more than the password-reset flow that already exists.
+
+## The email address of a controlled account
+
+From the open-pryv.io release after 2.0.0-rc.98, `delegations.createAccount` follows the email proof of registration. Whether a proved address is required is the setting of the core that creates the account, advertised as `features.emailVerification.atRegistration` in the [service information](/guides/email-verification/#first-ask-the-platform-what-it-does).
+
+| Platform | What you send | What becomes of the address | `emailStatus` |
+| --- | --- | --- | --- |
+| registration asks no proof | `email` | The account's email, as given. | `asserted` |
+| registration requires a proof | `email` and `emailProof` | The account's email, proved (`verificationMethod: "email-code"`). | `proved` |
+| registration requires a proof | `email` only | **Not** the account's email yet: recorded on the account as pending. | `pending` |
+
+The proof is the one a registration sends: [request a code and exchange it](/guides/email-verification/#sign-up-when-a-proved-address-is-required) for the address, with its holder at hand.
+
+```js
+const res = await parentConn.api([{ method: 'delegations.createAccount', params: {
+  username: 'kim-doe',
+  email: 'kim@example.com',
+  emailProof,                  // optional: from email-challenge/verify
+  language: 'en'
+}}]);
+// res[0] = { delegation: { ... }, emailStatus: 'proved' }
+// without emailProof: { delegation: { ... }, emailStatus: 'pending', emailVerificationSent: true }
+```
+
+- **A proof that is not valid** answers `403 forbidden` with `data.emailVerificationRequired: true` and creates nothing. The proof is consumed only once the creation is complete: a creation that fails leaves it usable for a retry.
+- **A pending address reserves nothing** on the platform, so its owner can still register with it. A verification mail is sent to it when the platform sends them (`onAccount`). When the holder proves it, with the link or the code of that mail, it becomes the account's email ([the first proved address](/guides/email-verification/#the-first-proved-address-of-an-account-without-email)). Until then the account has no email, and no password reset mail can be sent for it.
+- **`emailVerificationSent: false`**: no mail went out. The verification mail is off or not configured on that core, a mail budget is used, a creation mailed the same address less than `account.emailVerification.resendCooldownMs` (5 minutes) ago, or the delivery failed. Send it later with a token of the account, a delegate token for instance: `account.update` with `{ "emails": { "resend": ["kim@example.com"] } }`.
+- **An address another account holds** is refused with `409 item-already-exists`, pending or not.
+- **Deleting a delegate.** An account cannot be deleted while it controls an account that has no email: a pending address counts as none.
+
+On a multi-core platform, a core that still runs an earlier release stores the address without proof and answers no `emailStatus`: do not read its absence as proved. Operators: `delegation.accountCreation.followRegistrationPolicy: false` does not lift this rule, which protects the address; `system.createUser` stays ungated.
 
 ## Cross-core, same platform
 
@@ -601,7 +633,8 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
 | | |
 | --- | --- |
 | `username` | string — the new account's username. |
-| `email` | string (optional) — omit for an account with no email. |
+| `email` | string (optional): omit for an account with no email. From the open-pryv.io release after 2.0.0-rc.98, where registration requires a proved address it is the account's email only with `emailProof`, and pending otherwise (see [the email address of a controlled account](#the-email-address-of-a-controlled-account)). |
+| `emailProof` | string (optional): from the open-pryv.io release after 2.0.0-rc.98, the proof of the address, as a registration sends it. |
 | `password` | string (optional) — omit for an account reachable only through its delegates. |
 | `core` | string (optional) — target core on a multi-core platform; defaults to the caller's own core. |
 | `language` | string (optional) — the account's language. |
@@ -613,6 +646,8 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
   "status": "active", "activatedAt": 1789000100 } }
 ```
 
+From the open-pryv.io release after 2.0.0-rc.98, when an `email` was given the answer also carries `emailStatus` (`proved`, `asserted` or `pending`) and, with `pending`, `emailVerificationSent`.
+
 **Errors**
 
 | Status | Error id | |
@@ -622,6 +657,8 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
 | 400 | `delegation-self-not-allowed` | The username matches the caller. |
 | 502 | `delegation-creation-failed` | Account creation failed; any partial state is rolled back. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
+| 403 | `forbidden` | From the open-pryv.io release after 2.0.0-rc.98, with `data.emailVerificationRequired: true`: `emailProof` is not valid for the address; nothing is created. |
+| 400 | `invalid-parameters-format` | From the open-pryv.io release after 2.0.0-rc.98: `email` (at most 300 characters), `emailProof` (256) or `language` (a language tag of 1 to 5 characters) is out of bounds or not a string; `data.param` names it. |
 
 ### Remove a delegate
 
