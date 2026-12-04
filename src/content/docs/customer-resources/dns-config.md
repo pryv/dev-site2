@@ -360,6 +360,12 @@ These are the surfaces used by integrations that manage DNS programmatically (e.
 
 From open-pryv.io 2.0.0-rc.93 an administrator session (and so the administration portal) manages runtime records too, through [`/system/admin/dns/records`](/reference-admin/#dns-records) (`dns:read`, `dns:write` from a grant at scope `platform`, a recent second factor for a write; from 2.0.0-rc.98 `dns:zone` too for `@` and for moving a static entry). These routes refuse, with `409 dns-name-reserved` and before any second factor is asked for, a **new** record under a name the platform answers itself (a core id, `reg`, `access`, `mfa`, `lsc`, a hosted-site name, the OAuth issuer label; a static entry before 2.0.0-rc.98) and any ACME challenge record (`_acme-challenge[.<name>]`), written or deleted: use `bin/dns-records.js` or `/reg/records` with the admin key for those.
 
+### Backups of the runtime records
+
+From open-pryv.io 2.0.0-rc.99 a whole-core `bin/backup.js` run carries the runtime records, `@` included and the ACME challenge records left out, and a restore of the whole backup writes the ones the platform store does not hold: see [DNS records in the backup](/customer-resources/backup/#dns-records-in-the-backup). Backups of earlier releases hold none: keep the output of `node bin/dns-records.js export dns-records.yaml` next to them.
+
+Record names are stored in clear, also with `platform.piiMode: hashed`: do not put personal data (an account holder's name, an email address) in a record name.
+
 ### When PlatformDB does not answer
 
 From open-pryv.io 2.0.0-rc.90, a lookup that needs PlatformDB while it changes leader (or while the core cannot reach its local `rqlited`) waits up to `storages.engines.rqlite.readWaitMs` (3 s by default), then answers `SERVFAIL`, with no SOA, so that no resolver caches it as a negative answer. The periodic refresh keeps the records the server already holds when a refresh gets no answer. A DNS server that starts while PlatformDB does not answer retries every second and answers `SERVFAIL`, not `NXDOMAIN`, for a name it cannot place until it has read its records. Earlier releases could answer `NXDOMAIN` for a user's name in these moments. See [What do clients see while the platform DB changes leader?](/faq-infra/#what-do-clients-see-while-the-platform-db-changes-leader).

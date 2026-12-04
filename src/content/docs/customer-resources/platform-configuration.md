@@ -1,6 +1,6 @@
 ---
 title: 'Platform configuration'
-description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys, the API and bin/platform-config.js, how a change spreads, and lockdown with its ready-made profiles."
+description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
 ---
 
 
@@ -15,6 +15,8 @@ To see what a core actually runs with, and where each value comes from, read its
 | each core's files and environment | everything, as before; a key with no value in the platform store reads them exactly as before | editing the files, then a restart |
 | the platform store (replicated to every core) | the keys listed [below](#keys-the-platform-store-holds), once a value is written there | `/system/admin/platform-config`, `bin/platform-config.js` |
 | each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`, `portal.site`, `portal.url`), hosted sites, data stores | editing the files, then a restart |
+
+Which lines of a core's files still do something, and which can go: [Slimming a core's files](#slimming-a-cores-files).
 
 **An upgrade writes nothing to the store and changes no value.** A key moves to the store only by an explicit write, and goes back to the files when its row is deleted.
 
@@ -36,12 +38,12 @@ From 2.0.0-rc.92, the service information shown in `/service/info`:
 | `service.home` | http or https URL | at once | `config:write` |
 | `service.support` | http or https URL | at once | `config:write` |
 | `service.terms` | http or https URL | at once | `config:write` |
-| `service.eventTypes` | https URL | `/service/info` at once, event validation at each core's next start | `config:write`, step-up for a session |
+| `service.eventTypes` | https URL | `/service/info` at once, event validation when each core's [workers restart](#restarting-the-workers-of-a-core) | `config:write`, step-up for a session |
 | `service.assets.definitions` | https URL | at once | `config:write`, step-up for a session |
 
 The URLs carry no credentials, quotes, angle brackets, backslashes or spaces, and are at most 2048 characters. `service.assets.definitions` (what every app's sign-in button and the auth pages load) and `service.eventTypes` (the catalogue every core validates events with) reach the whole platform: https only, and a write by an administrator session needs a recent second factor ([step-up](/customer-resources/administrators/#administrator-sessions)). The admin key and the shell tool write them without one.
 
-**`service.eventTypes`:** if the catalogue cannot be loaded from the store's URL at a core's start (or the URL points to a private, loopback or link-local host), that core uses its own local value and logs `[platform-config-fallback]`.
+**`service.eventTypes`:** if the catalogue cannot be loaded from the store's URL when a core's workers start (or the URL points to a private, loopback or link-local host), that core uses its own local value and logs `[platform-config-fallback]`.
 
 **Deployments with `serviceInfoUrl`:** when the service information it serves holds `assets.definitions`, that value is now the one served (before, the built-in default `https://pryv.github.io/assets-pryv.me/index.json` hid it). Check that the URL it gives answers before upgrading.
 
@@ -56,6 +58,10 @@ From 2.0.0-rc.93, the OAuth registration policy and what the administration port
 | `oauth.clientRegistration.levels.<level>.maxGrants` | 1 to 100 000 | the same |
 | `portal.spaces` | a non-empty list of `admin`, `developer` | `config:write` |
 | `portal.modules.disabled`, `portal.modules.order` | module ids, at most 100 | `config:write` |
+
+From 2.0.0-rc.97, `managedStorage.userAccess.permissions` (applied at once; `config:write` and `managedStorage:write` from grants at scope `platform`, step-up for a session): see [Managed storage](/customer-resources/managed-storage/#the-user-policy).
+
+From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; it is there for the keys of later releases that decide who may sign in or administer the platform.
 
 The registration policy keys are of capability `oauthClients`: a write needs `oauthClients:write` besides `config:write`, both from grants at scope `platform` (a grant at a region gives `oauthClients:write` for that region's clients only, which does not count here), and a recent second factor; without it, `403 forbidden` with `data.permission`. `oauth.clientRegistration.mode: delegated` held in the store does not apply on a core without an OAuth extension: that core stays `curated` and lists the value as not applied. From 2.0.0-rc.96 a stored `levels.<level>.scopeTemplate` that a core's OAuth extension refuses is not loaded on that core either, which keeps its files' template: the list shows the row with `source: local` and `notApplied` (the grammar's refusal), and the core logs `[platform-config-not-applicable]` once (before, every client of the level was then refused at `/oauth2/authorize` with `invalid_scope`); a core without an OAuth extension loads it as before. What a policy means: [OAuth control levels](/customer-resources/oauth-app-review/#per-level-policies). The registration limits, the developer terms and the audiences offered to developers (`oauth.clientRegistration.limits`, `oauth.developerTerms`, `oauth.clientRegistration.audiences`) stay in the configuration files.
 
@@ -79,19 +85,51 @@ platform:
 | Route | Permission |
 |---|---|
 | [`GET /system/admin/platform-config`](/reference-admin/#list-the-platform-configuration) | `config:read` |
+| [`GET /system/admin/platform-config/history`](/reference-admin/#list-the-platform-configuration-history) (from 2.0.0-rc.99) | `config:read` |
 | [`GET /system/admin/platform-config/{key}`](/reference-admin/#get-a-platform-configuration-key) | `config:read` |
 | [`PUT /system/admin/platform-config/{key}`](/reference-admin/#set-a-platform-configuration-key) `{ "value": ... }` | `config:write` |
 | [`DELETE /system/admin/platform-config/{key}`](/reference-admin/#delete-a-platform-configuration-key) | `config:write` |
 
 `config:write` is a platform-wide write: only a grant at scope `platform` gives it (roles `owner` and `operator`). The admin key in scope `full` works too (these routes are not break-glass). A value the schema refuses answers 400 with the errors; a key the store cannot hold answers 404.
 
-For each key, the list answers the stored value (if any) with when and by whom it was written, where the value comes from (`source`: `platform-db` or `local`), `effective` (what this core reads), `localOverride` (the local value a store value hides on this core), `appliesAt` (`live` or `restart`), `stepUp`, `capability` and `locked` (this core's [lockdown](#lockdown) refuses its writes); from 2.0.0-rc.93 also `pinnedLocal` and `notApplied` ([pinning](#pinning-keys-to-a-cores-files-platformconfigstore)). It also answers the store's revision `rev`, `coresBehind` and, from 2.0.0-rc.93, `configStore` (this core's switch).
+For each key, the list answers the stored value (if any) with when and by whom it was written, where the value comes from (`source`: `platform-db` or `local`), `effective` (what this core reads), `localOverride` (the local value a store value hides on this core), `appliesAt` ([when a change applies](#when-a-change-applies)), `stepUp`, `capability` and `locked` (this core's [lockdown](#lockdown) refuses its writes); from 2.0.0-rc.93 also `pinnedLocal` and `notApplied` ([pinning](#pinning-keys-to-a-cores-files-platformconfigstore)). It also answers the store's revision `rev`, `coresBehind`, from 2.0.0-rc.93 `configStore` (this core's switch), and from 2.0.0-rc.99 `ownerOnly` per key and the cores waiting for a restart (`restartPending`, `hostRestartPending`).
 
 **Conditional writes** (from 2.0.0-rc.93): `PUT` (in the body) and `DELETE` (in the query) take `ifRev`, the `rev` read before; the write is made only while the platform revision is still that one, else `409 platform-config-rev-moved` with the current `rev`. A tool that edits from what it read (the portal does) sends it, so that two administrators do not overwrite each other unseen.
 
-A row of a key this release does not know (left by a newer release, or stale) is removed with `config:write` and a recent second factor.
+**Checking a value first** (from 2.0.0-rc.99): add `"validateOnly": true` to the body of the `PUT`. The core runs every check of the write and writes nothing; it asks for no second factor, and the answer's `stepUp` says whether the write will.
 
-Every write and deletion is recorded in the [platform trail](/customer-resources/admin-audit/) of the core that served it, with the key and the values before and after. The reads are not recorded.
+```bash
+curl -X PUT -H 'Authorization: AdminSession <token>' -H 'Content-Type: application/json' \
+  "https://core-a.example.com/system/admin/platform-config/service.name" \
+  -d '{ "value": "My Platform", "validateOnly": true }'
+```
+
+Put it in the body, not in the query: while some cores still run an earlier release, such a core refuses the unknown body parameter, but ignores the query parameter **and writes the value**.
+
+**Values the startup checks would refuse** are refused at the write (from 2.0.0-rc.99): `400 platform-config-cross-check`, with the reasons in `data.problems`. Only problems that the value adds count, so a core that already has one can still be corrected.
+
+**Writing the value a key already holds** changes nothing (from 2.0.0-rc.99): the revision stays, nothing enters the history, no core is asked to restart.
+
+A row of a key this release does not know (left by a newer release, or stale) is removed with `config:write` and a recent second factor; from 2.0.0-rc.99 it also needs `config:security` (an owner), as a newer release may mark the key owner-only.
+
+Every write and deletion is recorded in the [platform trail](/customer-resources/admin-audit/) of the core that served it, with the key and the values before and after. The reads and the checks with `validateOnly` are not recorded.
+
+## History and reverting a change
+
+From 2.0.0-rc.99 the platform store keeps the last 100 changes, whoever made them (portal, API, shell tool), newest first: the revision, when, by whom, and each key's value before and after. The values of sensitive keys are not kept, only a fingerprint. Read them with [`GET /system/admin/platform-config/history`](/reference-admin/#list-the-platform-configuration-history), or from a core's shell:
+
+```bash
+node bin/platform-config.js history
+```
+
+To undo a change:
+
+- **over HTTP**, write the `before` value back with a `PUT` (or `DELETE` the key when `before` is `null`), with `ifRev` set to the `rev` you read. It is an ordinary write: same permissions, second factor and checks, its own line in the history and in the trail;
+- **from a core's shell**, `node bin/platform-config.js revert <rev>` puts back every key of that change.
+
+A change cannot be reverted when the key was changed again since (revert the later change first, or write the value you want), when its value is sensitive (write the value again: the history does not hold it), or when this release does not know the key. The history says so per key: `revertible: false`, with the reason in `notRevertible`.
+
+Changes made before the upgrade to 2.0.0-rc.99 are not in the history; the [platform trail](/customer-resources/admin-audit/) of the core that served each one holds them.
 
 ## Editing from a core's shell: `bin/platform-config.js`
 
@@ -105,17 +143,104 @@ node bin/platform-config.js unset <key>
 node bin/platform-config.js seed [--keys a,b]
 node bin/platform-config.js export
 node bin/platform-config.js import <file>
+node bin/platform-config.js history          # from 2.0.0-rc.99
+node bin/platform-config.js revert <rev>     # from 2.0.0-rc.99
+node bin/platform-config.js files-report     # from 2.0.0-rc.99
 ```
 
-`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses). `export` prints the rows as JSON; `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. Each write (`set`, `unset`, `seed`, `import`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail. The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
+`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses). `export` prints the rows as JSON; `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail. The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
 
 Shell access to a core is the operator's proof: the tool does not ask for a second factor and is not bound by the core's lockdown.
 
+## Slimming a core's files
+
+Once values are held in the platform store, many lines of each core's files no longer do anything. From 2.0.0-rc.99, run on each core:
+
+```bash
+node bin/platform-config.js files-report
+```
+
+It prints one line per key set in this core's files, environment or command line, with where it is set and what that line does now. No value is printed, so the report can be shared.
+
+| Status | What it means | What to do |
+|---|---|---|
+| `removable` | the line changes nothing: its value is the default, or the platform store value this core applies | remove the line |
+| `movable` | the platform store can hold the key, and this core's value is its own (or a store value already replaces it) | move it with `seed`, `set` or the portal, then remove the line (the report says when the line must stay anyway) |
+| `floor` | the line stays in this core's files; the report says why: how to reach the store, a secret, a per-core setting such as a port, a key the store does not hold in this release, a key this core pins (`platform.configStore`), or a value the core checks at startup before it reads the store | keep it |
+
+Start with the `removable` lines, restart the core, and run the report again. Remove a line only on the core whose report says so: each core has its own files. The same report is in the [effective configuration](/reference-system/#get-the-effective-configuration) of a core, under `files`.
+
+## Comparing the secrets of the cores
+
+Some secrets must be the same on every core and stay in each core's files, never in the store. From 2.0.0-rc.99 each core publishes a short fingerprint of those it holds, so that a wrong one is found without copying any secret around: an owner (permission `config:security`, or the admin key) reads `secretFingerprints` per core in [`GET /system/admin/cores`](/reference-admin/#list-cores), next to the core's `release`.
+
+The secrets compared: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey` and the platform store's password (`storages.engines.rqlite.auth.password`).
+
+- **Same fingerprint on every core:** they hold the same value.
+- **One core differs:** it holds another value. Correct its file and restart the service on that host: fingerprints are published when a core starts.
+- **A fingerprint is missing:** the secret is not set on that core, or it is too weak to be fingerprinted (shorter than 16 characters, a placeholder, or a value published for development). Replace a weak secret on every core. A core of an earlier release publishes none.
+
+Other administrators get an empty list: whoever reads a fingerprint can test guesses of the secret against it. This list is not the `secretFingerprints` flag of the effective configuration, which is about that document's own fingerprints.
+
+## When a change applies
+
+| `appliesAt` | When | What to do |
+|---|---|---|
+| `live` | at once on the core that served the write, within `platform.configPollSeconds` on the others | nothing |
+| `restart` | when the workers of a core start (`service.eventTypes`) | [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending` |
+| `host-restart` (from 2.0.0-rc.99, no key yet) | when the master process of a core starts | restart the service (systemd, Docker, Dokku...) on the host of each core listed in `hostRestartPending` |
+
+From 2.0.0-rc.99 the master process of a core loads the store's values too, right after it reaches the store (before, only the workers did). What it reads before that, how to reach the store and the core's identity, stays in the files.
+
+`restartPending` and `hostRestartPending`, in the answer of [`GET /system/admin/platform-config`](/reference-admin/#list-the-platform-configuration), name the cores that started before the last change of such a key. A core leaves the list once it has restarted. A core that started while the platform store did not answer ran on its files' values, so it is listed as soon as such a change exists; so is a core of an earlier release, which records nothing: upgrade it.
+
+## Restarting the workers of a core
+
+From 2.0.0-rc.99, [`POST /system/admin/core/restart-workers`](/reference-admin/#restart-a-cores-workers) restarts the API and HFS workers of the core that answers, one at a time, while the core keeps answering. It needs `cores:write` from a grant at scope `platform` (roles `owner` and `operator`) with a recent second factor, or the admin key in scope `full`; the [lockdown](#lockdown) of `cores` refuses it.
+
+**To apply a change on the whole platform**, one core after the other:
+
+1. Read `restartPending` (`GET /system/admin/platform-config`).
+2. On the first core listed, send `POST /system/admin/core/restart-workers`. It answers at once.
+3. Read [`GET /system/admin/core/restart-workers`](/reference-admin/#get-the-state-of-a-workers-restart) on that same core every few seconds (`cores:read`) until `restart.state` is `done`.
+4. Go on with the next core, then check that `restartPending` is empty.
+
+```bash
+curl -X POST -H 'Authorization: AdminSession <token>' \
+  "https://core-a.example.com/system/admin/core/restart-workers"
+curl -H 'Authorization: AdminSession <token>' \
+  "https://core-a.example.com/system/admin/core/restart-workers"
+```
+
+| What you read | What it means | What to do |
+|---|---|---|
+| `running` | workers are being replaced (`replaced` of `total`) | wait |
+| `done` | every worker was replaced | next core |
+| `failed` | stopped, the reason is in `error`: for example a new worker died, or did not listen within 2 minutes. The workers not replaced yet keep serving | read the core's log, correct the cause, send the `POST` again |
+| `idle`, `masterStartedAt` after your `POST` | the service itself was restarted meanwhile: every worker is new | nothing |
+| `idle`, `masterStartedAt` before your `POST` | no restart was started | send the `POST` again |
+| `409 core-restart-running` | a restart is already running on this core | wait for it |
+| `503 core-restart-unavailable` with `data.noAnswer: true` | the master did not answer within 3 seconds; **the restart may still start** | read the state before sending the `POST` again |
+| `503 core-restart-unavailable` without `data.noAnswer` | the core runs as a single process, without a master | restart the service on its host |
+
+**What happens to each worker.** Its replacement is started first. Once the replacement listens, the old worker takes no new connection, has 10 seconds to finish its requests, then is ended. A core with a single API worker keeps answering too: the old and the new worker share the port during the swap. A planned replacement does not count as a crash.
+
+**What users and integrations may notice:**
+
+- a request still running 10 seconds after its worker was replaced is cut (a long export or upload, for example): its client sends it again;
+- live socket connections (socket.io) of a replaced worker drop, and reconnect to another worker;
+- for about 10 seconds, the old and the new worker both run the webhooks service: a webhook can be called twice for the same change. Receivers should already accept that;
+- cross-account messages (CMC) waiting to be sent again are handed over without overlap: the new worker starts that loop only once the old one has ended, so no message goes out twice.
+
+**What it does not restart:** the master process (the keys with `appliesAt: host-restart`, and everything set in the files that the master reads, such as ports, TLS and the DNS server) and the previews worker. Restart the service on the host for those. Stopping the service while a restart runs ends every worker, the ones finishing their requests included.
+
+Each restart asked is recorded in the [platform trail](/customer-resources/admin-audit/) (`system.coreWorkers.restart`, with the core id).
+
 ## How a change spreads
 
-The process that writes reloads at once and tells the other workers of its core. Every other process checks the store's revision every `platform.configPollSeconds` (default 15, from 1 to 3600) and reloads when it moved. A key that `appliesAt: restart` (`service.eventTypes`) is read again at the core's next start.
+The process that writes reloads at once and tells the other workers of its core. Every other process checks the store's revision every `platform.configPollSeconds` (default 15, from 1 to 3600) and reloads when it moved. A key that does not apply at once waits for a restart: see [When a change applies](#when-a-change-applies).
 
-`coresBehind` in the list answer names the cores whose processes have not loaded the latest revision yet, by the last process of each core that reported: it says which cores to wait for or restart, not that every process of a core has reloaded. A core that ignores the store or pins a key records its revision too, so it reads as up to date although it does not apply that key: ask its own list route (`configStore`, `pinnedLocal`, `notApplied`).
+`coresBehind` in the list answer names the cores whose processes have not loaded the latest revision yet, by the last process of each core that reported: it says which cores to wait for, not that every process of a core has reloaded, nor (from 2.0.0-rc.99) which cores to restart (`restartPending` and `hostRestartPending` do). A core that ignores the store or pins a key records its revision too, so it reads as up to date although it does not apply that key: ask its own list route (`configStore`, `pinnedLocal`, `notApplied`).
 
 ## Lockdown
 
@@ -134,7 +259,7 @@ admin:
 - **`capabilities.<capability>`**: `editable` (the default), `readonly` or `hidden`. The writes of a `readonly` or `hidden` capability answer `403 admin-lockdown-capability`; their reads still work. `hidden` also leaves the capability out of the portal context, so the portal does not show the module.
 - **`platformConfig.readonly`**: writing or deleting one of these platform configuration keys answers `403 admin-lockdown-key`. A key whose own capability is locked is refused too.
 
-The capability names: `setup`, `roles`, `claimCodes`, `users`, `invitations`, `cores`, `config`, `configEffective`, `certs`, `dns`, `mail`, `observability`, `migrations`, `integrity`, `audit`, `erasures`, `extId`, `autoDeletion`, `delegation`, `oauthClients`, `publishers`, `bootstrap`. A capability is named like the first part of the [permissions](/customer-resources/admin-roles/#permissions) that act on it.
+The capability names: `setup`, `roles`, `claimCodes`, `users`, `invitations`, `cores`, `config`, `configEffective`, `certs`, `dns`, `mail`, `observability`, `migrations`, `integrity`, `audit`, `erasures`, `extId`, `autoDeletion`, `delegation`, `oauthClients`, `publishers`, `bootstrap`, and from 2.0.0-rc.97 `managedStorage`. A capability is named like the first part of the [permissions](/customer-resources/admin-roles/#permissions) that act on it.
 
 **What it binds.** Every caller: administrator sessions, the setup session and the admin key, on the `/system` routes and on the admin-key writes outside them (`/reg/records` is `dns`, `/reg/admin/servers/{src}/rename/{dst}` is `cores`, `/reg/admin/invitations/post` is `invitations`, an account deletion with the admin key is `users`). It never locks reads, the session routes, setup, role management nor claim codes: naming `setup`, `roles` or `claimCodes` with another state than `editable` is a boot problem, so that a copied profile cannot lock an operator out of removing an administrator. Restrict those with [`auth.adminAccessKeyScope`](/customer-resources/administrators/#the-admin-key-authadminaccesskeyscope) and roles.
 

@@ -65,6 +65,8 @@ Generate the `atRestKey` once:
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
 
+From open-pryv.io 2.0.0-rc.99 a production core with Let's Encrypt on refuses to start with an `atRestKey` published for development or shorter than 16 characters; a key generated as above passes.
+
 Multi-core: every core must have the **same** `atRestKey` in its override YAML; `certRenewer: true` is set on exactly **one** core — typically the cluster CA holder (the node that ran `bin/bootstrap.js new-core` for the others). The renewer does the ACME work; every other core polls PlatformDB and materialises the rotated cert to disk on its next tick. See [single-node to cluster](/customer-resources/single-node-to-cluster/) for the multi-core walkthrough.
 
 Hostnames + challenge type are **derived from topology**:

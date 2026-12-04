@@ -10275,7 +10275,7 @@
                 "http": "GET /system/admin/config/effective",
                 "httpOnly": true,
                 "server": "core",
-                "description": "The configuration the answering core runs with (from open-pryv.io 2.0.0-rc.90), one entry per key with the layer that set it, secrets redacted. For a record of processing activities or an impact assessment (the technical measures in force), a configuration baseline, or comparing cores. It shows configured values, not that a control works. Per core and per API worker: call each core (see `GET /system/admin/cores`); values only the master process sets are not in it. Audited without a user, logged, never cached (`Cache-Control: no-store`). An administrator session needs `configEffective:read`. From 2.0.0-rc.92, a value held in the [platform store](/customer-resources/platform-configuration/) is reported with source `platform-db`.\n\n**Entries.** `keys` maps each dotted path (`http.port`, `oauth.signingKeys.0.kid`; a `.` inside a name is written `\\.`) to `{ value, source, scope }`, sorted. `source` is the layer that set the value: `default-file`, `base-file` (the `--config` or `NODE_ENV` file), `override-file`, `bootstrap-file`, `env`, `argv`, `derived` (computed at boot), `service-info`, `shipped-plugin`, `built-in`, or `platform-db` for an observability value a platform setting decides. `scope` is `platform` when every core of the platform is expected to hold the same value, `core` when it differs by design (host, ports, paths, local credentials, local tuning). Only the sections of the shipped `default-config.yml` (plus `service`, `serviceInfoUrl`, `accessState`) are reported: other environment variables and command-line flags never are, and unknown top-level keys of the configuration files are listed by name in `configMeta.unknownTopLevelKeys`.\n\n**Redaction.** A secret, or a subtree that can carry credentials (SMS provider endpoints, telemetry headers, data-store settings, OAuth extension options), is `{ redacted: true, class, set, type }` with optionally `placeholder: true` (the value is a template one such as `REPLACE ME`), `size` (entries of a redacted list or subtree) and `fingerprint`: 12 hex characters of an HMAC keyed by `auth.filesReadTokenSecret` over the path and the value. Equal values on two cores show the same fingerprint; a guessed value cannot be tested against it without `auth.filesReadTokenSecret`. Every entry that hides all or part of its value carries one (a sanitised URL too), except `auth.adminAccessKey` and `auth.filesReadTokenSecret`. No fingerprint at all when `auth.filesReadTokenSecret` is a placeholder, a value published with the server's development or test configuration, or shorter than 16 characters (`configMeta.secretFingerprints: false`). The protection of the fingerprints rests on that secret: use 32 or more random characters (`openssl rand -base64 32`). `class` is `secret`, `opaque`, `unclassified` (a key no rule names, such as an unknown member of the OAuth, syslog or data-store settings, or a shown key whose name looks like a secret), `value-pattern` (a value that contains a configured secret or its base64 or URL-encoded form, a PEM block, a `Bearer`/`Basic` credential, a JWT, key-like material or a `user:password@host` shape, or a URL that does not parse cleanly), `shape-mismatch` (a value where the defaults hold a section, or the reverse) or `unsupported-type`. A shown URL loses its credentials, query values, `;` parameters and fragment (`sanitized: true`); some URLs (service endpoints) show their origin only.\n\n**Digests.** `configMeta.digests.platform` and `.full` are the SHA-256 (hex) of the canonical JSON of `{ format, keys }` (object keys sorted in UTF-16 code unit order, as JavaScript sorts strings; no whitespace), the entries without `source` and `scope`: `platform` over the `platform` entries, to compare cores, and `full` over all entries, to compare a core with an earlier snapshot. Anyone holding the document can recompute them. Redacted values enter the digests through their fingerprints, so without fingerprints (`secretFingerprints: false`) a change of a hidden value does not change them.",
+                "description": "The configuration the answering core runs with (from open-pryv.io 2.0.0-rc.90), one entry per key with the layer that set it, secrets redacted. For a record of processing activities or an impact assessment (the technical measures in force), a configuration baseline, or comparing cores. It shows configured values, not that a control works. Per core and per API worker: call each core (see `GET /system/admin/cores`); values only the master process sets are not in it. Audited without a user, logged, never cached (`Cache-Control: no-store`). An administrator session needs `configEffective:read`. From 2.0.0-rc.92, a value held in the [platform store](/customer-resources/platform-configuration/) is reported with source `platform-db`.\n\n**Entries.** `keys` maps each dotted path (`http.port`, `oauth.signingKeys.0.kid`; a `.` inside a name is written `\\.`) to `{ value, source, scope }`, sorted. `source` is the layer that set the value: `default-file`, `base-file` (the `--config` or `NODE_ENV` file), `override-file`, `bootstrap-file`, `env`, `argv`, `derived` (computed at boot), `service-info`, `shipped-plugin`, `built-in`, or `platform-db` for an observability value a platform setting decides. `scope` is `platform` when every core of the platform is expected to hold the same value, `core` when it differs by design (host, ports, paths, local credentials, local tuning). Only the sections of the shipped `default-config.yml` (plus `service`, `serviceInfoUrl`, `accessState`) are reported: other environment variables and command-line flags never are, and unknown top-level keys of the configuration files are listed by name in `configMeta.unknownTopLevelKeys`.\n\n**Redaction.** A secret, or a subtree that can carry credentials (SMS provider endpoints, telemetry headers, data-store settings, OAuth extension options), is `{ redacted: true, class, set, type }` with optionally `placeholder: true` (the value is a template one such as `REPLACE ME`), `size` (entries of a redacted list or subtree) and `fingerprint`: 12 hex characters of an HMAC keyed by `auth.filesReadTokenSecret` over the path and the value. Equal values on two cores show the same fingerprint; a guessed value cannot be tested against it without `auth.filesReadTokenSecret`. Every entry that hides all or part of its value carries one (a sanitised URL too), except `auth.adminAccessKey` and `auth.filesReadTokenSecret`. No fingerprint at all when `auth.filesReadTokenSecret` is a placeholder, a value published with the server's development or test configuration, or shorter than 16 characters (`configMeta.secretFingerprints: false`). The protection of the fingerprints rests on that secret: use 32 or more random characters (`openssl rand -base64 32`). `class` is `secret`, `opaque`, `unclassified` (a key no rule names, such as an unknown member of the OAuth, syslog or data-store settings, or a shown key whose name looks like a secret), `value-pattern` (a value that contains a configured secret or its base64 or URL-encoded form, a PEM block, a `Bearer`/`Basic` credential, a JWT, key-like material or a `user:password@host` shape, or a URL that does not parse cleanly), `shape-mismatch` (a value where the defaults hold a section, or the reverse) or `unsupported-type`. A shown URL loses its credentials, query values, `;` parameters and fragment (`sanitized: true`); some URLs (service endpoints) show their origin only.\n\n**Files report** (from open-pryv.io 2.0.0-rc.99). `files` says, for every key set in this core's own files, environment or command line, what that line does now that the platform store can hold values: `removable` (it changes nothing: its value is the default, or the platform store value this core applies), `movable` (the platform store can hold it) or `floor` (it stays in this core's files), with the `reason` and the `layers` that set it. No value is in it. See [Slimming a core's files](/customer-resources/platform-configuration/#slimming-a-cores-files). `keys` and the digests are unchanged by it.\n\n**Digests.** `configMeta.digests.platform` and `.full` are the SHA-256 (hex) of the canonical JSON of `{ format, keys }` (object keys sorted in UTF-16 code unit order, as JavaScript sorts strings; no whitespace), the entries without `source` and `scope`: `platform` over the `platform` entries, to compare cores, and `full` over all entries, to compare a core with an earlier snapshot. Anyone holding the document can recompute them. Redacted values enter the digests through their fingerprints, so without fingerprints (`secretFingerprints: false`) a change of a hidden value does not change them.",
                 "params": {
                   "properties": [
                     {
@@ -10301,6 +10301,12 @@
                       "key": "keys",
                       "type": "object",
                       "description": "The entries, as described above. Absent with `digest=true`."
+                    },
+                    {
+                      "key": "files",
+                      "type": "object",
+                      "optional": true,
+                      "description": "From 2.0.0-rc.99: the files report, `{ <key>: { status, reason, layers } }`, `status` one of `removable`, `movable`, `floor`, `layers` the layers that set the key, the one in force first (`override-file`, `bootstrap-file`, `host-config`, `argv`, `env`, `base-file`). A subtree reported as one redacted entry in `keys` is one key here, and an array is one key. Absent with `digest=true`, and when the report could not be made (`keys` are still answered)."
                     }
                   ]
                 },
@@ -11697,7 +11703,7 @@
           {
             "id": "step-up",
             "title": "Step-up",
-            "description": "Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one."
+            "description": "Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method), restarting a core's workers (from 2.0.0-rc.99) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one."
           }
         ]
       },
@@ -12497,7 +12503,7 @@
       {
         "id": "platform-config",
         "title": "Platform configuration",
-        "description": "From open-pryv.io 2.0.0-rc.92. The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.\n\nKeys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93).\n\nFrom 2.0.0-rc.93: a write of a key of another capability than `config` also needs that capability's `:write` permission from a grant at scope `platform` (`oauthClients:write`: in practice an owner); a key this core pins to its own files (`platform.configStore.localOnly`) is not written through this core; `ifRev` makes a write conditional on the platform revision.",
+        "description": "From open-pryv.io 2.0.0-rc.92. The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.\n\nKeys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97).\n\n**When a change applies** (`appliesAt`): `live`, at once; `restart`, read by the workers when they start ([Restart a core's workers](#restart-a-cores-workers) applies it, from 2.0.0-rc.99); `host-restart` (from 2.0.0-rc.99), read by the master process when it starts: restart the service on the host. No key of 2.0.0-rc.99 is `host-restart`. From 2.0.0-rc.99 the master process loads the platform store's values too, right after it reaches the store.\n\nFrom 2.0.0-rc.99: a key marked `ownerOnly` also needs `config:security` from a grant at scope `platform` (role `owner`; no key of 2.0.0-rc.99 is marked); a write of the value the row already holds changes nothing (same revision, no history entry, no restart asked); the last 100 changes are kept ([List the platform configuration history](#list-the-platform-configuration-history)).\n\nFrom 2.0.0-rc.93: a write of a key of another capability than `config` also needs that capability's `:write` permission from a grant at scope `platform` (`oauthClients:write`: in practice an owner); a key this core pins to its own files (`platform.configStore.localOnly`) is not written through this core; `ifRev` makes a write conditional on the platform revision.",
         "sections": [
           {
             "id": "platform-config-list",
@@ -12516,7 +12522,7 @@
                 {
                   "key": "entries",
                   "type": "array of objects",
-                  "description": "Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live` or `restart`), `sensitive`, `stepUp`, `capability`, `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; `source` is then `local`)."
+                  "description": "Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live`, `restart`, or from 2.0.0-rc.99 `host-restart`), `sensitive`, `stepUp`, `capability`, `ownerOnly` (from 2.0.0-rc.99: a write also needs `config:security`), `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; `source` is then `local`)."
                 },
                 {
                   "key": "coresBehind",
@@ -12524,9 +12530,36 @@
                   "description": "`[{ coreId, rev }]`: the cores whose last reporting process has not loaded the latest revision (`rev`: the revision it loaded, or `null`). A core that ignores the store or pins a key records its revision too: it is not listed although it does not apply that key (its own list route tells)."
                 },
                 {
+                  "key": "restartPending",
+                  "type": "array of strings",
+                  "description": "From open-pryv.io 2.0.0-rc.99. The ids of the cores whose workers started before the last change of a key with `appliesAt: restart`: [restart their workers](#restart-a-cores-workers). A core that recorded no start revision (an earlier release, or a start while the platform store did not answer) is listed once such a change exists."
+                },
+                {
+                  "key": "hostRestartPending",
+                  "type": "array of strings",
+                  "description": "From open-pryv.io 2.0.0-rc.99. The ids of the cores whose master process started before the last change of a key with `appliesAt: host-restart`: restart the service on those hosts."
+                },
+                {
                   "key": "configStore",
                   "type": "object",
                   "description": "From 2.0.0-rc.93: this core's own switch (`platform.configStore` in its files): `ignore` (`true`: it applies no stored value) and `localOnly` (the keys or key prefixes it takes from its files)."
+                }
+              ]
+            }
+          },
+          {
+            "id": "platform-config-history",
+            "type": "method",
+            "title": "List the platform configuration history",
+            "http": "GET /system/admin/platform-config/history",
+            "description": "From open-pryv.io 2.0.0-rc.99. The last 100 changes of the platform configuration, newest first. Takes no parameter. Not audited.\n\n**Reverting a change** has no route of its own: write the `before` value back with [Set a platform configuration key](#set-a-platform-configuration-key), or [delete the key](#delete-a-platform-configuration-key) when `before` is `null`, with the same permissions, step-up and checks as any write (send `ifRev` so that a change made meanwhile is not overwritten). `node bin/platform-config.js revert <rev>` reverts every key of one change from a core's shell.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:read`.",
+            "result": {
+              "http": "200 OK",
+              "properties": [
+                {
+                  "key": "entries",
+                  "type": "array of objects",
+                  "description": "One entry per change: `rev` (the revision the change made), `at` (milliseconds since the epoch), `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and `changes`, one item per key changed (several for one `seed` of the shell tool): `{ key, before, after, revertible, notRevertible? }`.\n\n`before` and `after` are `{ value }`, `{ set: true, fingerprint? }` for a sensitive key and for a key this release does not know (the value is not kept), or `null` when no value was stored. `revertible` is `false` with the reason in `notRevertible`: a sensitive value, a key this release does not know, or a key changed again since."
                 }
               ]
             }
@@ -12572,7 +12605,7 @@
             "type": "method",
             "title": "Set a platform configuration key",
             "http": "PUT /system/admin/platform-config/{key}",
-            "description": "Writes the value for every core. The core that served the call reads it at once, the others within `platform.configPollSeconds` (15); a key with `appliesAt: restart` is read again at each core's next start.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:write`. For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`.",
+            "description": "Writes the value for every core. The core that served the call reads it at once, the others within `platform.configPollSeconds` (15); a key with `appliesAt: restart` is read again when each core's workers start ([Restart a core's workers](#restart-a-cores-workers), from 2.0.0-rc.99).\n\n**Checking a value without writing it** (from 2.0.0-rc.99): with `validateOnly: true` in the body, every check of the write runs (schema, permissions, lockdown, pin, `ifRev`, and the startup checks of the key's area with the value applied), nothing is written and no second factor is asked; the call is not recorded in the trail. **Send it in the body.** `?validateOnly=true` in the query works too (and wins over the body), but a core of an earlier release ignores an unknown query parameter and writes the value, while it refuses an unknown body parameter (`400 invalid-parameters-format`).\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:write`. For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`, and, from 2.0.0-rc.99, a key marked `ownerOnly` also needs `config:security`.",
             "params": {
               "properties": [
                 {
@@ -12593,6 +12626,12 @@
                   "type": "number",
                   "optional": true,
                   "description": "From 2.0.0-rc.93: write only while the platform revision is this one (the `rev` read before), else `409 platform-config-rev-moved`."
+                },
+                {
+                  "key": "validateOnly",
+                  "type": "boolean",
+                  "optional": true,
+                  "description": "From open-pryv.io 2.0.0-rc.99. `true`: run every check and write nothing (see above)."
                 }
               ]
             },
@@ -12602,17 +12641,23 @@
                 {
                   "key": "entry",
                   "type": "object",
-                  "description": "The key after the write."
+                  "description": "The key after the write. Absent with `validateOnly: true`."
                 },
                 {
                   "key": "appliesAt",
                   "type": "string",
-                  "description": "`live` or `restart`."
+                  "description": "`live`, `restart`, or from 2.0.0-rc.99 `host-restart`."
                 },
                 {
                   "key": "rev",
                   "type": "number",
-                  "description": "The new revision."
+                  "description": "The new revision (from 2.0.0-rc.99, unchanged when the row already held the value). Absent with `validateOnly: true`."
+                },
+                {
+                  "key": "valid",
+                  "type": "boolean",
+                  "optional": true,
+                  "description": "With `validateOnly: true` only: `true`. The answer is `{ valid, key, appliesAt, stepUp }`, where `stepUp` says whether the write itself will need a recent second factor."
                 }
               ]
             },
@@ -12620,12 +12665,17 @@
               {
                 "key": "invalid-parameters-format",
                 "http": "400",
-                "description": "The body is not `{ \"value\": ... }` (with an optional `ifRev`), or the value does not match the key's schema (`data.errors`)."
+                "description": "The body is not `{ \"value\": ... }` (with an optional `ifRev` and, from 2.0.0-rc.99, `validateOnly`), or the value does not match the key's schema (`data.errors`)."
+              },
+              {
+                "key": "platform-config-cross-check",
+                "http": "400",
+                "description": "From open-pryv.io 2.0.0-rc.99. The startup checks of the key's area refuse this core's configuration with the value applied (`data.key`, `data.problems`: the list of reasons). Only the problems the value adds count. Nothing is written."
               },
               {
                 "key": "forbidden",
                 "http": "403",
-                "description": "A session without a recent second factor (`data.stepUp: true`), or, from 2.0.0-rc.93, without the key's capability permission from a grant at scope `platform` (`data.permission`, for example `oauthClients:write`)."
+                "description": "A session without a recent second factor (`data.stepUp: true`), or, from 2.0.0-rc.93, without the key's capability permission from a grant at scope `platform` (`data.permission`, for example `oauthClients:write`); from 2.0.0-rc.99, also without `config:security` for a key marked `ownerOnly`."
               },
               {
                 "key": "admin-lockdown-key",
@@ -12654,7 +12704,7 @@
             "type": "method",
             "title": "Delete a platform configuration key",
             "http": "DELETE /system/admin/platform-config/{key}",
-            "description": "Removes the stored value: each core reads its configuration files again. A key this release does not know (a row left by a newer release) can be deleted too, and is treated as needing a second factor. A key this core pins can be removed through it (from 2.0.0-rc.93): it gives no added power, and the pin still protects what this core reads; the other cores then read their own files, which may be laxer than the removed value.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:write`. The same step-up and capability rules as for a write.",
+            "description": "Removes the stored value: each core reads its configuration files again. A key this release does not know (a row left by a newer release) can be deleted too, and is treated as needing a second factor and, from 2.0.0-rc.99, `config:security` (a later release may mark it owner-only). A key this core pins can be removed through it (from 2.0.0-rc.93): it gives no added power, and the pin still protects what this core reads; the other cores then read their own files, which may be laxer than the removed value.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:write`. The same step-up, capability and `ownerOnly` rules as for a write.",
             "params": {
               "properties": [
                 {
@@ -12705,7 +12755,7 @@
               {
                 "key": "forbidden",
                 "http": "403",
-                "description": "A session without a recent second factor (`data.stepUp: true`), or without the key's capability permission (`data.permission`)."
+                "description": "A session without a recent second factor (`data.stepUp: true`), or without the key's capability permission (`data.permission`; from 2.0.0-rc.99 `config:security` for a key marked `ownerOnly` or not known to this release)."
               },
               {
                 "key": "admin-lockdown-key",
@@ -13493,7 +13543,73 @@
                 {
                   "key": "cores",
                   "type": "array of objects",
-                  "description": "One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean), `userCount`."
+                  "description": "One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean), `userCount`; from 2.0.0-rc.99 also `release` (the open-pryv.io version the core recorded at its last start, or `null`) and `secretFingerprints`.\n\n`secretFingerprints` maps the platform-wide secrets of the core's own files to 8 hex characters computed from the secret: two cores that show the same fingerprint hold the same value, a core that differs holds another one. No value leaves a core. Keys: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey`, `storages.engines.rqlite.auth.password`. A key is absent when the secret is not set on that core, or is too weak to fingerprint (shorter than 16 characters, a placeholder, or a value published for development). Answered to the holders of `config:security` at scope `platform` (the admin key included); `{}` for anyone else, and for a core of an earlier release. See [Comparing the secrets of the cores](/customer-resources/platform-configuration/#comparing-the-secrets-of-the-cores)."
+                }
+              ]
+            }
+          },
+          {
+            "id": "core-restart-workers",
+            "type": "method",
+            "title": "Restart a core's workers",
+            "http": "POST /system/admin/core/restart-workers",
+            "description": "From open-pryv.io 2.0.0-rc.99. Restarts the API and HFS workers of **the core that answers**, one at a time, without stopping the core: it applies a change of a platform configuration key with `appliesAt: restart`. Takes no parameter. Answered at once; read the progress with [Get the state of a workers restart](#get-the-state-of-a-workers-restart). See [Restarting the workers of a core](/customer-resources/platform-configuration/#restarting-the-workers-of-a-core) for what users notice.\n\nThe settings the master process reads, and the previews worker, are not restarted: restart the service on the host for those.\n\nRecorded in the platform trail (`system.coreWorkers.restart`, target the core id). Answered with `Cache-Control: no-store`.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `cores:write`. `cores:write` comes only from a grant at scope `platform` (roles `owner` and `operator`). A session needs a recent second factor for this act ([step-up](#step-up)): without one the call answers `403 forbidden` with `data.stepUp: true`.",
+            "result": {
+              "http": "200 OK",
+              "properties": [
+                {
+                  "key": "coreId",
+                  "type": "string",
+                  "description": "The core whose workers are restarted."
+                },
+                {
+                  "key": "restart",
+                  "type": "object",
+                  "description": "The state, as [Get the state of a workers restart](#get-the-state-of-a-workers-restart) answers it: `state: running`."
+                }
+              ]
+            },
+            "errors": [
+              {
+                "key": "core-restart-running",
+                "http": "409",
+                "description": "A restart is already running on this core (or its service is stopping): `data.coreId`, and the state in `data.restart`. Wait for it to end."
+              },
+              {
+                "key": "core-restart-unavailable",
+                "http": "503",
+                "description": "Without `data.noAnswer`: this core runs as a single process, without a master that could restart workers: restart the service on its host. With `data.noAnswer: true`: the master did not answer within 3 seconds and **may still start the restart**: read the state before asking again. `data.coreId` in both cases."
+              },
+              {
+                "key": "forbidden",
+                "http": "403",
+                "description": "A session without a recent second factor (`data.stepUp: true`)."
+              },
+              {
+                "key": "admin-lockdown-capability",
+                "http": "403",
+                "description": "This core's lockdown of `cores` refuses it."
+              }
+            ]
+          },
+          {
+            "id": "core-restart-workers-get",
+            "type": "method",
+            "title": "Get the state of a workers restart",
+            "http": "GET /system/admin/core/restart-workers",
+            "description": "From open-pryv.io 2.0.0-rc.99. The state of the current or last workers restart of **the core that answers**. Takes no parameter. Not audited. Answered with `Cache-Control: no-store`.\n\nThe state is kept in the memory of the core's master process. Once a restart started it never reads `idle` again on that master, so after your `POST`: `idle` with a `masterStartedAt` later than the `POST` means that the service itself was restarted meanwhile (which replaced every worker); `idle` with an earlier `masterStartedAt` means that no restart was started.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `cores:read`.",
+            "result": {
+              "http": "200 OK",
+              "properties": [
+                {
+                  "key": "coreId",
+                  "type": "string",
+                  "description": "The core that answers."
+                },
+                {
+                  "key": "restart",
+                  "type": "object",
+                  "description": "`state`:\n- `idle`: no restart since the master started;\n- `running`: in progress;\n- `done`: every worker was replaced;\n- `failed`: stopped, the reason in `error`; the workers not replaced yet keep serving;\n- `unavailable`: the core has no master, or its master did not answer within 3 seconds (no other field).\n\nExcept for `unavailable`, `masterStartedAt` says when the master process started; once a restart started, `startedAt`, `total` (workers to replace) and `replaced` (replaced so far); once it ended, `finishedAt`. Times in milliseconds since the epoch."
                 }
               ]
             }
@@ -14645,7 +14761,7 @@
       {
         "id": "operator-clis",
         "title": "Operator CLIs",
-        "description": "The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:\n\n- **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93). See [First boot and administrators](/customer-resources/administrators/#binadminjs).\n- **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).\n- **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.\n- **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).\n- **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.\n- **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.\n- **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).\n- **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.\n- **integrity-check.js**, **backfill-access-index.js**, **breach-scope.js**, **reconcile-user-cores.js**: maintenance.\n- **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.\n\nRun each with `--help` for its full options."
+        "description": "The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:\n\n- **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93). See [First boot and administrators](/customer-resources/administrators/#binadminjs).\n- **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).\n- **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.\n- **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).\n- **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.\n- **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.\n- **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).\n- **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.\n- **integrity-check.js**, **backfill-access-index.js**, **breach-scope.js**, **reconcile-user-cores.js**: maintenance.\n- **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.\n\nRun each with `--help` for its full options."
       }
     ]
   }

@@ -165,11 +165,37 @@ A backup of the whole core (no `--user`) also exports, from the platform databas
 
 - the unique and indexed account-field rows of **every core of the platform**, as they are stored: with `platform.piiMode: hashed` (the default), usernames and unique values are keyed hashes; indexed values are as given;
 - the [external-id](/customer-resources/external-ids/) namespaces, with their salts;
-- the [erasure ledger](#proof-of-erasure-the-erasure-ledger) (since 2.0.0-rc.89).
+- the [erasure ledger](#proof-of-erasure-the-erasure-ledger) (since 2.0.0-rc.89);
+- the runtime [DNS records](#dns-records-in-the-backup) (since 2.0.0-rc.99).
 
 A restore writes the rows of the accounts it restores and leaves those of the others as they are; it adds the missing external-id namespaces and keeps a live one whose salt differs (reported); the ledger is merged, nothing is removed from it. A backup of a single account (`--user`) carries no platform rows: its restore derives them from the account.
 
-It does **not** export: sessions and password-reset tokens (add `--include-ephemeral` if you want them), the rest of the platform database (certificates and ACME account, DNS records, mail templates, the list of cores, invitation tokens, OAuth clients, observability settings: see [What to back up](#what-to-back-up)), user-level webhooks' ephemeral queue, or your YAML configuration files.
+It does **not** export: sessions and password-reset tokens (add `--include-ephemeral` if you want them), the rest of the platform database (certificates and ACME account, DNS records before 2.0.0-rc.99, mail templates, the [platform configuration](/customer-resources/platform-configuration/) held in the store (`node bin/platform-config.js export` writes it as JSON), the list of cores, invitation tokens, OAuth clients, observability settings: see [What to back up](#what-to-back-up)), user-level webhooks' ephemeral queue, or your YAML configuration files.
+
+### DNS records in the backup
+
+From 2.0.0-rc.99, each backup run of the whole core (no `--user`) carries the runtime DNS records of the platform store: every record written with `bin/dns-records.js`, `/reg/records` or the portal, and the bare domain's row `@` ([DNS configuration](/customer-resources/dns-config/#runtime-records-platformdb)). ACME challenge records (`_acme-challenge`, `_acme-challenge.<name>`) are left out: they only live for one certificate order. The records set in a core's files (`dns.staticEntries`, `dns.records.root`) are in your configuration files, not in the backup.
+
+A restore of the whole backup (no `--user`) follows these rules:
+
+| The record in the backup | What the restore does |
+|---|---|
+| is not in the platform store | writes it. The bare domain's row is written with the time of the restore, which is its SOA serial, so that the serial never goes back |
+| is in the platform store with the same value | leaves it |
+| is in the platform store with another value | keeps the live value and lists the name. If the backup's value is the right one, write it with `node bin/dns-records.js load <file>` |
+| is one the DNS server would not serve, or has a name an account now holds | skips it and lists the name with the reason |
+
+The report has one line for it, then the names:
+
+```
+DNS records of the platform: 4 restored, 2 already present, 1 present with another value (kept; bin/dns-records.js load replaces them), 0 skipped
+```
+
+Nothing is removed from the store, and the running cores serve the restored records within 30 seconds. A restore with `--user` writes no DNS record: they belong to the platform, not to an account.
+
+> **Backups taken before 2.0.0-rc.99 hold no DNS records.** A platform store rebuilt from one gets none of them back, and each core then answers for the bare domain with its own files. Keep an export next to such backups (`node bin/dns-records.js export dns-records.yaml`, put back with `node bin/dns-records.js load dns-records.yaml`), or take a new whole-core backup once the core runs 2.0.0-rc.99.
+
+**Names in clear.** DNS record names and values are stored in clear in the platform store, and in the backup unless you encrypt it, also with `platform.piiMode: hashed`: they are names of your infrastructure (`www`, `@`), not account data. Only usernames and account values are hashed. Earlier notes of the server said that DNS names were hashed too, and that runtime DNS records had to be written again after a change of `platform.piiHmacKey`: both were wrong. Rotating that key (`bin/platform-pii-rotate.js`) leaves the DNS records as they are, and there is nothing to write again.
 
 ## Erased accounts on disk and in the database
 
