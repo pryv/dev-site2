@@ -1117,6 +1117,8 @@ module.exports = exports =
       http: "GET /events/{id}"
       description: """
                    Fetches a specific event. This request is mostly used to fetch an event's version history, allowing to review all the modifications to an event's data.
+
+                   **A deleted event** (a deletion record, no streams kept) is answered `{ id, deleted }` (with `includeHistory`, `{ id, modified }` and its history) to an access that reads the whole store: the personal access, or an access reading `*`. From open-pryv.io 2.0.0-rc.100 (**behaviour change**) any other access gets `404 unknown-resource` for it, as [get events](#get-events) leaves deletion records out of `includeDeletions` for such an access; before, any token of the account got the record. An event the access cannot read is still answered `403 forbidden` (event ids are random, so this tells nothing).
                    """
       params:
         properties: [
@@ -1152,6 +1154,19 @@ module.exports = exports =
             examples.events.noteHistory1,
             examples.events.noteHistory2
           ]
+      ]
+      errors: [
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No event with this id, or (from open-pryv.io 2.0.0-rc.100) a deleted event and an access that does not read the whole store.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     The event exists and the access cannot read it.
+                     """
       ]
 
     ,
@@ -2076,7 +2091,7 @@ module.exports = exports =
 
                    A delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) receives `token` and `apiEndpoint` (in `access` and in `history`) only for itself and for the accesses it created. From open-pryv.io 2.0.0-rc.98, an access the platform keeps for a delegation (`clientData.delegation`: the control and notify channels, a pending invite's capability, a delegate's token) is returned without them to every caller except that access itself.
 
-                   A non-personal access fetching its own id gets its `clientData` with the user part (the token) of every URL in it removed, as in [access info](#access-info), since 2.0.0-rc.90.
+                   A non-personal access fetching its own id gets its `clientData` with the user part (the token) of every URL in it removed, as in [access info](#access-info), since 2.0.0-rc.90. From open-pryv.io 2.0.0-rc.100 the same applies to the rows of its `history` (before, they kept the credentials another account stamped in URLs there, such as a consent counterparty's endpoints), as already to an older serial.
 
                    Called with a personal access (the account owner's, or a delegate's personal access), the current head carries `usage`: approximate lifetime call counts of that access, per method and summed by class (see `usage` in the [access](##{dataStructure.getDocId("access")}) structure). An older version (a composite id with an earlier serial) and the `history` snapshots carry none. `usage` is absent when access tracking is off on the platform, and app and shared callers never receive it. Available from 2.0.0-rc.84.
                    """
@@ -3194,7 +3209,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     A field other than `url` and `scopes` is sent, or the `url` is not accepted (not `http(s)`, with credentials, or too long).
+                     A field other than `url` and `scopes` is sent, or the `url` is not accepted (not `http(s)`, with credentials, or too long). From open-pryv.io 2.0.0-rc.100 also a scope the access may not hold: an invalid `content` or `clientData` condition (as [get events](#get-events) refuses it; it answered 500), or a CMC or account-delegation internal stream (see [webhook](##{dataStructure.getDocId("webhook")}) `scopes`).
                      """
       ]
       examples: [
@@ -3219,6 +3234,10 @@ module.exports = exports =
                    Modifies the webhook. You can only modify webhooks with the access that was used to create them, unless you are using a personal token.
                    Updating the `state` to `active` resets the `currentRetries` counter.
                    Refused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`. A webhook owned by such an access does not fire: it is set `inactive` when it next would.
+
+                   **A delegate's personal access** ([account delegation](/guides/account-delegation/#webhooks-of-the-controlled-account)) may update only the webhooks it created (those of the accesses it created), from open-pryv.io 2.0.0-rc.100 (**behaviour change**): on the owner's webhooks it gets `403 forbidden`. The account owner's own personal access is unchanged.
+
+                   From open-pryv.io 2.0.0-rc.100 a refusal of the new `scopes` is answered as such (`400`, as for [create webhook](##{_getDocId("webhooks", "webhooks.create")})); before, any error there was answered `500`.
                    """
       params:
         properties: [
@@ -3248,6 +3267,18 @@ module.exports = exports =
                        """
         ]
       errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A `scopes` entry is refused: malformed, more than the platform's limit, an invalid `content` or `clientData` condition, or a CMC or account-delegation internal stream (the last two from open-pryv.io 2.0.0-rc.100).
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     The webhook was not created by this access (and the access is not personal), the access carries `webhooks: forbidden`, or (from open-pryv.io 2.0.0-rc.100) a delegate's personal access did not create the webhook.
+                     """
+      ,
         key: "item-already-exists"
         http: "409"
         description: """
@@ -3269,7 +3300,7 @@ module.exports = exports =
       title: "Delete webhook"
       http: "DELETE /webhooks/{id}"
       description: """
-                   Deletes the specified webhook. You can only delete webhooks with the access that was used to create them, unless you are using a personal token.
+                   Deletes the specified webhook. You can only delete webhooks with the access that was used to create them, unless you are using a personal token. From open-pryv.io 2.0.0-rc.100 a delegate's personal access deletes only the webhooks it created (those of the accesses it created): `403 forbidden` on the owner's, as for [update webhook](##{_getDocId("webhooks", "webhooks.update")}).
                    """
       params:
         properties: [
@@ -3305,7 +3336,7 @@ module.exports = exports =
       description: """
                    Replaces the webhook's signing secret and returns the new one. The replacement is immediate, with no overlap: the next call of the webhook is signed with the new secret only, so the receiver should accept both secrets while it switches. A webhook created before signed calls were introduced has no secret (`signed: false`); this method gives it its first one.
 
-                   The same access rules as [update webhook](##{_getDocId("webhooks", "webhooks.update")}) apply: only the access that created the webhook, or a personal access. Also refused to an account delegate that may not read the webhook's URL in full.
+                   The same access rules as [update webhook](##{_getDocId("webhooks", "webhooks.update")}) apply: only the access that created the webhook, or a personal access; a delegate's personal access only on a webhook it created (one of the accesses it created).
                    """
       params:
         properties: [
@@ -3357,7 +3388,7 @@ module.exports = exports =
 
                    The call follows the same rules as the webhook's own calls (destination checked, no redirect followed, platform timeout) and, for a webhook with a secret, carries the same `Pryv-Signature` header. Whatever the reason of a failure, the answer is the same error.
 
-                   Refused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`.
+                   Refused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`, and (from open-pryv.io 2.0.0-rc.100) to a delegate's personal access on a webhook it did not create, as for [update webhook](##{_getDocId("webhooks", "webhooks.update")}).
                    """
       params:
         properties: [
@@ -4256,6 +4287,11 @@ module.exports = exports =
                    The caller never sends the record id. It sends a blinded value, `HMAC(K_namespace, recordId)`, computed with its own namespace key, which never reaches the platform. An id belongs to at most one account on the whole platform, and an account holds at most one id per namespace: to change it, use [replace an external id](##{_getDocId("account", "account.externalIds.replace")}).
 
                    Claims are within a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the [external id lookup](/reference-system/#get-core-holding-an-external-id): at most 10 lookups or refused claims in a one-minute window opened by the first. A refused claim (`409`) counts, a successful one does not. An address over the budget is refused before the claim runs.
+
+                   From open-pryv.io 2.0.0-rc.100 (**behaviour change**) the refusals count whatever the transport (HTTP, a [batch call](#call-batch), socket.io; before, on the HTTP route only), and also per account: at most 10 refused claims a minute per account, past which its claims are refused `429` the same way. Two consequences to plan for:
+
+                   - **A shared address.** Users behind one NAT, or a bridge server claiming for many accounts, share the address budget: ten lookups or refusals from that address refuse every claim from it, successful ones included, for up to a minute. Retry after `Retry-After`.
+                   - **A concurrent burst.** Claims sent at the same time each pass the check before any refusal is counted, so a burst can exceed 10 by its concurrency.
                    """
       params:
         properties: [
@@ -4317,7 +4353,7 @@ module.exports = exports =
         key: "too-many-attempts"
         http: "429"
         description: """
-                     More than 10 lookups or refused claims within one minute from this client address on this core. The claim is not run. Retry after the `Retry-After` header (seconds), also given as `error.data.retryAfterSeconds`.
+                     More than 10 lookups or refused claims within one minute from this client address on this core, or (from open-pryv.io 2.0.0-rc.100) more than 10 refused claims within one minute for this account. The claim is not run. Retry after the `Retry-After` header (seconds), also given as `error.data.retryAfterSeconds`.
                      """
       ]
       examples: [
@@ -4376,7 +4412,7 @@ module.exports = exports =
       description: """
                    Replaces the account's id in the namespace with a new one: the new id is linked, then the old one is released. Requires a personal access token. When the account holds nothing in the namespace, it behaves as [claim an external id](##{_getDocId("account", "account.externalIds.claim")}); when it already holds that exact value, nothing changes.
 
-                   Within the same per-address budget as the claim: a refused replace (`409`) counts.
+                   Within the same budgets as the claim (per address and, from open-pryv.io 2.0.0-rc.100, per account, whatever the transport): a refused replace (`409`) counts.
                    """
       params:
         properties: [
@@ -4425,7 +4461,7 @@ module.exports = exports =
         key: "too-many-attempts"
         http: "429"
         description: """
-                     More than 10 lookups or refused claims within one minute from this client address on this core. Retry after the `Retry-After` header (seconds).
+                     More than 10 lookups or refused claims within one minute from this client address on this core, or (from open-pryv.io 2.0.0-rc.100) more than 10 refused claims within one minute for this account. Retry after the `Retry-After` header (seconds).
                      """
       ]
       examples: [

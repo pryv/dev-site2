@@ -292,6 +292,10 @@ A delegate token manages all the accesses of the controlled account, but it rece
 
 **Delegation's own accesses are listed without credentials.** From open-pryv.io 2.0.0-rc.98, the accesses the platform keeps for a delegation (the control and notify channels, a pending invite's capability, the delegate's token) are returned without `token` and `apiEndpoint` by the same four methods, for every caller except the access itself: the account's own sign-in does not see its delegate's token, and a delegate does not see the control or notify credential. `clientData.delegation` still identifies them. Accesses a delegate granted (apps, shares, consents) are unchanged.
 
+### Webhooks of the controlled account
+
+A delegate token lists and reads every [webhook](/guides/webhooks/) of the account; the URL of a webhook it did not create is reduced to scheme, host and path (a webhook URL often carries the receiver's secret). From open-pryv.io 2.0.0-rc.100 (**behaviour change**) it may change only the webhooks it created, those of the accesses it created: [webhooks.update](/reference/#methods-webhooks-webhooks-update), [webhooks.delete](/reference/#methods-webhooks-webhooks-delete) and [webhooks.test](/reference/#test-webhook) answer `403 forbidden` on the owner's webhooks, as `webhooks.rotateSecret` already did, so a delegate cannot point the owner's webhooks elsewhere. A delegate token issued again (same access, new token) keeps the webhooks it created. The account owner's own access is unchanged.
+
 ## Consent given by a delegate
 
 A delegate can give the consent a [cross-account messaging](/guides/cross-account-messaging/) request asks for, on behalf of the account it manages: with its [delegate token](#acting-as-a-controlled-account), it writes the `consent/accept-cmc` event on the controlled account as the owner would. This requires open-pryv.io 2.0.0-rc.30 or later on the controlled account's core.

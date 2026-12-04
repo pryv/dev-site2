@@ -217,6 +217,18 @@ After the handshake, both sides have:
 - a system channel `:_cmc:apps:my-study:cohort-2026:collectors:<peer-slug>`,
 - the access pair pre-wired for bi-directional delivery.
 
+### When the accept reads `completed`
+
+From open-pryv.io 2.0.0-rc.100 (**behaviour change, no wire change**) Alice's core handles an accept delivered through an invite link **before** it answers the delivery, for up to 5 s (past that it answers and finishes in the background, as before). So when Bob's trigger reads `completed`, a single-use link normally already reads `consumed` ([`access-info`](/reference/#access-info) of the link, `clientData.cmc.capability.state`), the invite `accepted`, and the back-channel is in place.
+
+- **Before**, the answer went first, and the link could still read `open` for a moment after the accept completed (seconds on a core that had just restarted). A second accepter was refused in that window all the same: it was a display lag only.
+- **Poll briefly** when you check the link or the invite right after an accept: with a requester core of an earlier release, or a slow one (past the 5 s), `consumed` can still follow `completed` by a moment.
+- Accepting can take slightly longer on Bob's side, since it now includes Alice's core handling. A waiting delivery holds one of Alice's account in-flight call slots (and one of the link's access) for up to the 5 s; at most 6 deliveries per account wait at a time in one API process, the next ones are answered at once as before.
+- An accept Alice's core refuses (identity or grant check) is still answered `201`: the outcome is recorded on Alice's side only.
+- **A redelivered accept whose earlier answer was lost** (a cut connection, a timeout, a 5xx), meeting a consumed link while Bob's grant has no back-channel yet, no longer deletes the grant: the earlier delivery may be the one that consumed the link. The trigger is retried with the failure reason `cmc-handler-accept-awaiting-pairing` (retryable) and completes once the back-channel arrived. A grant still unpaired when the retries run out is released, as for any final failure (see [Retries and the retry loop](#retries-and-the-retry-loop)).
+
+**Counterparties on the same core.** When both accounts are on the same core, that core reaches the other side in-process, without a call to its own public URL. From open-pryv.io 2.0.0-rc.100 this holds for the scope-update notice of `accesses.update`, the revocation notice of a delegation detach and the [group-member sweep](/guides/group-accounts/), as it already did for the revocation of `accesses.delete`: a core that cannot reach its own public URL (or whose peer rules refuse it) no longer loses those notices. An in-process delivery answers as the HTTP route does: a body that is not JSON `400 invalid-request-structure`, any other failure that is not an API error `500 unexpected-error` without its message (logged).
+
 ## Who the counterparty is: identity bound to its endpoint
 
 From open-pryv.io 2.0.0-rc.99, each core checks who the other side is before it acts on the handshake. Each party names itself (`user@host`) in content it writes: the requester in the offer the accepter reads through the link (`requesterUsername`, `requesterHost`), the accepter in the accept (`from`) the requester receives. Before that release this name was taken as written, so a server could present itself as an account of another host. A core now takes it only when the endpoint the traffic uses (the invite link on the accepter's side, the granted `apiEndpoint` on the requester's side, later the back-channel endpoint) is the one the named host's platform gives that user: its `api` URL template with `{username}` replaced, compared on scheme, host, port and path.
@@ -486,6 +498,7 @@ A delivery to the other core that fails on a network error, a timeout or a 5xx i
 - A retry of an accept the requester already took completes without a new delivery.
 - A retried accept that the requester's core refuses for good (link closed, consumed or expired since, destination refused) no longer deletes a grant the requester already paired: the working relationship is kept. Before, any such refusal other than "consumed" or "already accepted" deleted the grant.
 - The back-channel delivery that follows an accept is retried by the retry loop when the person's core cannot be reached, instead of being lost.
+- A redelivered accept that meets its own consumed link before the back-channel arrived is retried with `cmc-handler-accept-awaiting-pairing` instead of deleting the grant (from open-pryv.io 2.0.0-rc.100, see [When the accept reads `completed`](#when-the-accept-reads-completed)).
 
 **The retry loop is on by default from open-pryv.io 2.0.0-rc.53**, on every core (it was off by default before). An operator who sets it to `false` gets a warning at boot, and nothing is queued at all. A core that ran with the loop off still holds the failures of that time in each account's retry queue: when the loop starts, a pending record older than its whole schedule (2 hours for a request, 30 hours for a revoke notice) is retired as `failed-permanent` with `lastFailureReason: 'cmc-retry-stale'` and never sent, so nothing that old reaches another core. Records that succeeded are pruned at once, `failed-permanent` ones after 30 days.
 

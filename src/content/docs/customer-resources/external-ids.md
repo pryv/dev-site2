@@ -88,6 +88,13 @@ See [Get core holding an external id](/reference-system/#get-core-holding-an-ext
 
 Lookups and refused claims share a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core: at most 10 in a one-minute window. Each lookup counts. A refused claim or replace counts, a successful one does not. Past the budget the lookup or claim is not run and answers `429 too-many-attempts` with `Retry-After`. Whoever holds a namespace key can compute candidate values for a small id space, and the budget bounds how fast one address can test them. See also [Limits at a glance](/customer-resources/rate-limiting/#limits-at-a-glance).
 
+From open-pryv.io 2.0.0-rc.100 (**behaviour change**):
+
+- **Refused claims count whatever the transport.** The claim and replace methods count their refusals themselves, so a [batch call](/reference/#call-batch) or socket.io counts as HTTP does (before, only the HTTP route counted). The lookup, `auth.extIdCores`, is refused inside a batch call or over socket.io (`invalid-operation`).
+- **Per account too.** An account gets at most 10 refused claims a minute, past which its claims answer `429` before they run, whatever address they come from.
+- **A shared address shares the budget.** Users behind one NAT, or a bridge server that claims for many accounts, count as one address: ten lookups or refusals from it refuse every claim from it, successful ones included, for up to a minute. Such a server should space its lookups, read `Retry-After`, and claim only values it expects to be free.
+- **Bursts.** Claims sent at the same time each pass the check before any refusal is counted, so a concurrent burst can exceed 10 by its concurrency.
+
 ## Account deletion
 
 When an account is deleted, its ids are released at once and can be claimed again by another account. The erasure keeps no trace of them.
@@ -149,7 +156,7 @@ curl -X POST https://<core>/system/admin/ext-id/release \
 ```
 
 - The answer is `{ "released": true, "notified": "mail" | "audit-only" }` and never names the account that held the id. `404` when no account holds it.
-- The account that held it gets an entry in its own audit trail (`account.externalIds.adminRelease`, with the namespace and the reason, never the value) and, when the platform sends mail, the `external-id-released` mail with the namespace label and the reason. The holder reads the reason as written: keep it factual and free of anyone else's data. A failed mail does not undo the release; the answer then says `audit-only`.
+- The account that held it gets an entry in its own audit trail (`account.externalIds.adminRelease`, with the namespace and the reason, never the value) and, when the platform sends mail, the `external-id-released` mail with the namespace label and the reason. The holder reads the reason as written: keep it factual and free of anyone else's data. A failed mail does not undo the release; the answer then says `audit-only`. From open-pryv.io 2.0.0-rc.100 the mail is not sent either when the account's stored address is held by another account now (an account restored from an older backup): `audit-only` too.
 - Sent to a core that does not hold the id, the request answers `307` to the core that does (`{ "server": "<that core>" }`): send it again there.
 - The patient can claim the id right after.
 

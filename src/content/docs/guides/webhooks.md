@@ -225,6 +225,10 @@ A scoped webhook is notified **only** of changes matching one of its scopes, and
 
 The same scoping mechanism is available over the Socket.io transport — see [scoped subscriptions](/reference/#scoped-subscriptions-websockets) in the API reference.
 
+**What a scope is refused for** (from open-pryv.io 2.0.0-rc.100). A scope is checked against the webhook's access as [events.get](/reference/#get-events) checks a query: an invalid `content` or `clientData` condition answers `400 invalid-parameters-format` on create and update (it answered `500`). **Behaviour change:** a scope cannot name the internal streams of [cross-account messaging](/guides/cross-account-messaging/) or [account delegation](/guides/account-delegation/) (`:_cmc:_internal…`, `:_delegation:_internal…`, in `streams`, `any` or `all`, with or without the `!` marker): `events.get` never returns those records, and a scope's match told about them. A Socket.io `subscribe` naming one is refused the same way.
+
+**When scopes are resolved again.** After a stream is created, moved, trashed or deleted, and after the webhook's access changes, the server resolves each webhook's scopes again. A scope the access is now refused is dropped (a webhook left without scopes is set `inactive`), and so is, from 2.0.0-rc.100, a stored scope naming an internal stream. From 2.0.0-rc.100 any other failure there (storage, an unexpected error) keeps the stored scopes and is logged; before, it dropped the scope for good.
+
 ### Retries
 
 In case of failure to send an HTTP POST request, such as a response status outside the 200-299 range (a redirect included), a timeout or a destination that is not accepted (see [Destinations](#destinations)), the webhook will retry the request at exponentially increasing intervals.
@@ -256,6 +260,10 @@ The number of stored runs can be configured by the platform administrator.
 ### Deletion of the original access
 
 In case the access that has created the webhook is deleted, it does not alter the webhook. It can still be modified using a personal access.
+
+### Delegates
+
+A delegate acting for the account with its personal access ([account delegation](/guides/account-delegation/#webhooks-of-the-controlled-account)) lists and reads every webhook of the account, with the URL reduced to scheme, host and path for the webhooks it did not create. From open-pryv.io 2.0.0-rc.100 (**behaviour change**) it may update, delete, test or rotate the secret of only the webhooks it created, those of the accesses it created: on the owner's webhooks these answer `403 forbidden` (rotating the secret already did). The account owner's own personal access is unchanged.
 
 ## Endpoint setup
 

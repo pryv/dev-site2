@@ -232,6 +232,8 @@ module.exports = exports =
                   - `getSubscriptions` — list the active scopes. Acknowledged with `{ scopes: { key: { kind, query } } }`.
 
                   As soon as a connection holds at least one scope, it **opts out** of the coarse broadcasts and instead receives a single `notificationsChanged` message whose payload is `{ keys: [...] }` — the matched scope keys. Older servers that don't support scoped subscriptions reject `subscribe` (treating it as an unknown method); clients should fall back to the coarse messages in that case.
+
+                  A refused `subscribe` adds none of its scopes (all or nothing) and is acknowledged with `{ error: { id, message } }` in the callback's first argument. From open-pryv.io 2.0.0-rc.100 a scope naming an internal stream of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`, with or without the `!` marker, in `streams`, `any` or `all`) is refused with `invalid-parameters-format`, as for a [webhook](#webhook) scope.
                   """
       examples: [
         title: "Subscribe to a scoped events stream (Javascript)"

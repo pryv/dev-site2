@@ -759,6 +759,10 @@ module.exports = exports =
                    ```
 
                    `scopes` is alterable: include it in an [update webhook](#methods-webhooks-webhooks-update) call to change the subscriptions of an existing webhook.
+
+                   **Streams a scope cannot name** (from open-pryv.io 2.0.0-rc.100, **behaviour change**): the internal streams of cross-account messaging and account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), as a bare id, `streamId`, `any` or `all`, with or without the do-not-expand marker `!`. [Get events](#get-events) never returns those records, and a scope's match told about them. Refused `400 invalid-parameters-format` on create and update. A stored scope naming one is dropped at the webhook's next rescope (below); a webhook left without scopes is set `inactive`.
+
+                   **Rescope.** The scopes are resolved again after a stream is created, moved, trashed or deleted, and after the webhook's access changes. From open-pryv.io 2.0.0-rc.100 only a scope the access is refused (an error answer below 500) is dropped there; any other failure (storage, an unexpected error) is logged and the stored scopes are kept. Before, it dropped the scope for good and could set the webhook `inactive`.
                    """
     ].concat(changeTrackingProperties("webhook"))
     examples: [
