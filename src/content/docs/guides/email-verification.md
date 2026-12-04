@@ -8,7 +8,7 @@ description: How an application proves an email address at sign-up, verifies fur
 A Pryv.io account can hold several email addresses, and each one carries a verification state. Two independent features put that state there:
 
 - **at registration**, the platform can require the address to be proved before the account exists. The holder receives a code and pastes it back;
-- **on an account**, an address can be proved afterwards. The holder receives a link and opens it.
+- **on an account**, an address can be proved afterwards. The holder receives a link and opens it, or, from the open-pryv.io release after 2.0.0-rc.98, types the short code printed beside it.
 
 Both are operator settings, so the same application code runs against platforms that use neither, one, or both. This guide is for application developers. For the configuration side, which keys turn these on and what they require, see [email configuration](/customer-resources/emails-setup/#email-verification).
 
@@ -66,7 +66,7 @@ What can come back instead:
 POST {serviceInfo.register}email-challenge/verify
 Content-Type: application/json
 
-{ "email": "alice@example.com", "code": "K7M4-P9RX" }
+{ "email": "alice@example.com", "code": "K7M4P-9RXQ2" }
 ```
 
 ```json
@@ -98,6 +98,10 @@ The founding address of an account created this way is recorded as proved, with 
 
 Two things worth knowing: the code is minted platform-wide, so in a cluster it verifies on any core; and the rate limits above are keyed on the address, not on the caller, because these endpoints are public.
 
+### Accounts created by a delegate
+
+From the open-pryv.io release after 2.0.0-rc.98, an account created by a delegate ([`delegations.createAccount`](/guides/account-delegation/#the-email-address-of-a-controlled-account)) follows the same rule. Where registration requires a proved address, pass the `emailProof` of step 2 for the address to be the account's email; without it the address is recorded as pending and a verification mail is sent to it, as for an address added to an account.
+
 ## Verifying addresses on an existing account
 
 Addresses are managed through the account method, and each operation is a list:
@@ -108,7 +112,7 @@ PUT /:username/account
 { "emails": { "add": ["alice.work@example.com"] } }
 ```
 
-`add` reserves the address across the platform, records it as `pending`, and mails a verification link to it. The other operations are `remove`, `setPrimary` and `resend`, applied in that order:
+`add` records the address as `pending` and mails a verification link to it. It reserves nothing on the platform: the first account to prove the address takes it. The other operations are `remove`, `setPrimary` and `resend`, applied in that order:
 
 - `remove` refuses the primary address;
 - `setPrimary` only accepts an address that is already on the account **and** `verified`, so a newly added address cannot become primary until its link has been used;
@@ -141,10 +145,44 @@ Content-Type: application/json
 
 Notes for that page:
 
-- **No access token.** The mailed token is the credential, so the holder does not need to be signed in. The call does require [trusted app verification](/reference/#basics-trusted-apps-verification), so send your `appId` and let the browser send its `Origin`.
+- **No access token.** The mailed token (or code) is the credential, so the holder does not need to be signed in. The call does require [trusted app verification](/reference/#basics-trusted-apps-verification), so send your `appId` and let the browser send its `Origin`.
 - **One answer for every failure.** Unknown, expired, already used and belonging-to-another-account all return `401 invalid-access-token` with the same message. Do not try to distinguish them for the holder; offer "request a new link" instead.
 - **Drop the token from the address bar** once you have read it, with a `history.replaceState`. Otherwise a spent token follows the holder into their history, their next page, and any `Referer` header your page sends.
 - If the operator's page URL already carries its own query, the core appends with `&`, so parse the parameters rather than assuming a position.
+
+### The short code
+
+From the open-pryv.io release after 2.0.0-rc.98 the verification mail (the welcome mail of an unproved founding address, an added address, a resend, an address given to [`delegations.createAccount`](#accounts-created-by-a-delegate)) also carries a short code, `XXXX-XXXX`: 8 characters, none of `0`, `O`, `1` or `I`. It serves a holder who reads the mail on another device than the one where your app waits: offer a code field there. The same call accepts it:
+
+```http
+POST /:username/account/verify-email
+Content-Type: application/json
+
+{ "code": "K7M4-P9RX", "email": "alice.work@example.com", "appId": "my-app-id" }
+```
+
+```json
+{ "email": "alice.work@example.com" }
+```
+
+- **Exactly one of `token` and `code`**: neither or both answers `400 invalid-parameters-format`. A value of 16 characters or less sent as `token` is read as a code, so one field that posts what the holder pasted works for both (a link token has 43 characters). Case, spaces and dashes are ignored.
+- **Send `email` when you know the address.** Without it the code is tried on every address of the account awaiting verification, and a wrong value costs one try on each.
+- **It works once and expires with the link** (`account.emailVerification.tokenMaxAgeMs`, 24 hours by default). Verifying by link or by code ends both; a new mail (a resend) replaces both.
+- **Wrong tries are counted**: a code dies after 5 of them, and after 10 on one address of the account within a day, codes for that address are refused until the day has passed, and new mails carry the link only. The link is never affected: when the code fails, point the holder to it, or to a new email.
+- **One answer for every failure**, as for the link: `401 invalid-access-token`, with no count of tries left (unlike the registration code). A code presented while a wrong try on it is still being counted is refused once: do not post twice for one click, and let the holder retry.
+- **The code exists only in a mail that went out.** The mail may not show it: it depends on the platform's templates (see [email configuration](/customer-resources/emails-setup/#verify-email)). Show the field as an alternative to the link, never as the only way.
+
+An address verified by code reads `verificationMethod: "email-code"`, as one proved at registration.
+
+### The first proved address of an account without email
+
+From the open-pryv.io release after 2.0.0-rc.98, when the account has no primary email, the address proved by `verify-email` becomes it: no `setPrimary` call is needed, and the answer carries `primary: true`.
+
+```json
+{ "email": "kim@example.com", "primary": true }
+```
+
+It is the case of an account created by its delegate with a pending address, and of an account that added its first address: once proved, the password reset reaches its holder. An account that has a primary email is unchanged (`setPrimary` chooses another one), and the field is absent.
 
 ## Reading the status back
 
@@ -182,7 +220,7 @@ Notes for that page:
 | Value | Proved? | How it got there |
 |---|---|---|
 | `email-link` | yes | the holder opened a one-time link mailed to the address |
-| `email-code` | yes | the holder pasted a code mailed to the address while creating the account |
+| `email-code` | yes | the holder pasted a code mailed to the address while creating the account, or (from the open-pryv.io release after 2.0.0-rc.98) the code of a verification mail |
 | `operator` | yes | the platform operator vouched for it |
 | `registration` | no | the founding address, asserted at sign-up |
 | `legacy` | no | set through the singular `email` field |

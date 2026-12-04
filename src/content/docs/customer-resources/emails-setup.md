@@ -86,7 +86,7 @@ Need to use `sendmail` instead of SMTP for dev? Pass `smtp: { sendmail: true, pa
 
 Two independent features prove that an email address belongs to the person holding it.
 
-- **On an account** (`services.email.sendVerifyEmail`, **on by default**): every address on an account carries a status. Adding an address mails a one-time link to it; following the link marks that address verified. This is what the `verify-email` template renders.
+- **On an account** (`services.email.sendVerifyEmail`, **on by default**): every address on an account carries a status. Adding an address mails a one-time link to it (from the open-pryv.io release after 2.0.0-rc.98 with a short code beside it); following the link, or typing the code, marks that address verified. This is what the `verify-email` template renders.
 - **At registration** (`account.emailVerification.requireAtRegistration`, off by default): creating an account requires proving the address first, with a code the holder copies out of the mail. This is what the `email-challenge` template renders.
 
 Neither replaces the other. You can require a proved address at sign-up, let account holders verify further addresses afterwards, or both.
@@ -110,6 +110,17 @@ Set the missing keys (the page is the /verify-email route of your auth UI), or s
 ```
 
 Run `node bin/check-config.js <your-config.yml>` to get the same verdict offline, before restarting anything.
+
+**The short code** (from the open-pryv.io release after 2.0.0-rc.98). The verification mail, and the welcome mail of an unproved founding address, also carry a code, `XXXX-XXXX`, in the variable `VERIFY_CODE`; `POST /:username/account/verify-email` accepts it as well as the link's token. It works once, expires with the link, and is kept only as a keyed hash in the platform store. A code is minted only for a mail that goes out. Its security rests on attempt budgets: `account.emailVerification.codeMaxAttempts` wrong tries per code (5, at most 20) and `codeFailuresPerDay` per account and address in a rolling day (10, at most 100); past the daily budget, codes for that address are refused and new mails carry the link only. The code cannot be switched off (a value below 1 means the default). The endpoint takes no access token: anyone who knows a username can spend an address's code budget for the day (the link still works), so rate-limit `/account/verify-email` at the edge ([rate limiting](/customer-resources/rate-limiting/#the-routes-that-matter)).
+
+**Upgrade: the templates.** Stored mail templates are not changed by an upgrade. To print the code, set the bundled `verify-email` and `welcome-email` templates again, for `en` and `fr`:
+
+```sh
+node bin/mail.js templates set verify-email en html --file components/mail/templates/verify-email/en/html.pug
+node bin/mail.js templates set welcome-email en html --file components/mail/templates/welcome-email/en/html.pug
+```
+
+(the same with `fr`), or add an `if VERIFY_CODE` block to your own templates. A template without it keeps printing the long token, which still verifies. With `microservice` or `mandrill` delivery, add `VERIFY_CODE` to the templates held there.
 
 ### What "a working mail setup" means
 
@@ -144,7 +155,7 @@ Once an SMTP host is configured, a delivery failure (the relay refuses the conne
 
 Set `account.emailVerification.requireAtRegistration: true` to require a proved address before an account can be created. The client then:
 
-1. posts the address to `POST {serviceInfo.register}email-challenge`. The core mails an 8-character code, displayed as `XXXX-XXXX`, to that address;
+1. posts the address to `POST {serviceInfo.register}email-challenge`. The core mails a 10-character code, displayed as `XXXXX-XXXXX`, to that address (8 characters before 2.0.0-rc.90);
 2. sends the code the holder pasted back to `POST {serviceInfo.register}email-challenge/verify`, which answers with an `emailProof`;
 3. passes that proof to `POST {serviceInfo.register}users`. Registration without it is refused.
 
@@ -157,6 +168,7 @@ What to know before turning it on:
 - **Set the same value on every core of a cluster.** Codes and proofs live in PlatformDB and are cluster-wide, so a code minted on one core verifies on any other; the gate flag itself is read per core.
 - **With `microservice` or `mandrill` delivery, the `email-challenge` template lives on that external service**, not in PlatformDB. Add it there before turning the gate on, or the first registration fails closed on a send error.
 - **Admin-created accounts (`system.createUser`) are never gated.**
+- **Accounts created by a delegate follow the gate** (from the open-pryv.io release after 2.0.0-rc.98). On a core with the gate on, an address given to `delegations.createAccount` is the account's email only with the proof a registration sends; without it, the address is recorded as pending and a verification mail is sent to it, when `services.email.sendVerifyEmail` and `auth.emailVerificationPageURL` are set (the answer's `emailVerificationSent` says whether it went out). Before, such an address was stored and reserved without proof. `delegation.accountCreation.followRegistrationPolicy` has no effect on this rule. Upgrade every core: the rule is applied by the core that creates the account. See [the email address of a controlled account](/guides/account-delegation/#the-email-address-of-a-controlled-account).
 - **The rate limits are keyed on the target address**, because these endpoints are public and have no caller identity to key on. Someone who knows an address that has no account yet can therefore spend its daily budget and lock it out of sign-up until the window rolls, mailing it a code each time. The caps are deliberately soft, sized to stop bulk abuse rather than a targeted nuisance. Put a per-IP rate limit in front of the registration endpoints at the edge if that matters to you.
 
 ### Verification config keys
@@ -170,6 +182,8 @@ What to know before turning it on:
 | `account.maxEmails` | `5` | Addresses per account, primary included. Clamped to a hard ceiling of 20. |
 | `account.emailVerification.tokenMaxAgeMs` | `86400000` (24h) | How long a verification link stays valid. |
 | `account.emailVerification.resendCooldownMs` | `300000` (5min) | Minimum delay between two verification mails for the same address. |
+| `account.emailVerification.codeMaxAttempts` | `5` | From the open-pryv.io release after 2.0.0-rc.98: wrong tries before the short code of a verification mail is dead (1 to 20). |
+| `account.emailVerification.codeFailuresPerDay` | `10` | From the open-pryv.io release after 2.0.0-rc.98: wrong tries per account and address in a rolling day, across codes (1 to 100); past it codes are refused and mails carry the link only. |
 | `account.emailVerification.requireAtRegistration` | `false` | The sign-up gate. |
 | `account.emailVerification.registrationCodeMaxAgeMs` | `600000` (10min) | Lifetime of a registration code. |
 | `account.emailVerification.registrationCodeMaxAttempts` | `5` | Wrong tries before a code is discarded. |
@@ -342,6 +356,7 @@ services:
 
 - Templates live on disk under `service-mail/templates/<type>/<lang>/{subject,html}.pug`. Edit, restart, repeat — no hot reload.
 - `services.email.smtp.*` and `services.email.from.*` in open-pryv.io are ignored in this mode; SMTP creds live on the service-mail side.
+- The mail is posted to `<url>/<template>/<language>`. From the open-pryv.io release after 2.0.0-rc.98, an account language that is not a language tag (`en`, `pt-BR`) is replaced by `services.email.defaultLang` (else `en`), for every mail and delivery method: before, the language of an account created by a delegate was not validated and could change that path.
 - The `pryv/service-mail` GitHub repo is supported for the v2 2.0.0 line. It will be archived once `in-process` becomes the default.
 
 
@@ -358,8 +373,9 @@ Pug templates receive a `locals` object at render time. Names are upper-case. Us
 | `VERIFY_LINK` | `VERIFY_URL` with the token and username appended; **set only** when the founding address is not proved (no code at registration) and the verification mail is on |
 | `VERIFY_URL` | `https://account.example.com/verify-email`, from `auth.emailVerificationPageURL` (same condition) |
 | `VERIFY_TOKEN` | opaque one-time token, to paste when a mail client breaks the link (same condition) |
+| `VERIFY_CODE` | from the open-pryv.io release after 2.0.0-rc.98: the short code, `K7M4-P9RX`, accepted by `/account/verify-email`; **set only** when a code was minted (same condition, and the address's daily code budget not spent) |
 
-Show the verification block conditionally (`if VERIFY_LINK` in Pug). The token lives `account.emailVerification.tokenMaxAgeMs` (default 24 h); after that the holder requests a new link from the account page (the resend cooldown starts with the welcome mail). An upgraded platform keeps its stored `welcome-email` (the bundled set is only seeded into an empty PlatformDB): re-set it with `node bin/mail.js templates set welcome-email <lang> html --file ...` to get the link.
+Show the verification block conditionally (`if VERIFY_LINK` in Pug), and the code inside it with `if VERIFY_CODE`. The token lives `account.emailVerification.tokenMaxAgeMs` (default 24 h); after that the holder requests a new link from the account page (the resend cooldown starts with the welcome mail). An upgraded platform keeps its stored `welcome-email` (the bundled set is only seeded into an empty PlatformDB): re-set it with `node bin/mail.js templates set welcome-email <lang> html --file ...` to get the link.
 
 ### `reset-password`
 
@@ -378,13 +394,14 @@ Show the verification block conditionally (`if VERIFY_LINK` in Pug). The token l
 | `VERIFY_TOKEN` | opaque one-time token, printed in the mail so it can be pasted when the link does not open |
 | `VERIFY_URL` | `auth.emailVerificationPageURL`, unchanged |
 | `VERIFY_LINK` | `VERIFY_URL` plus `verifyToken` and `username` |
+| `VERIFY_CODE` | from the open-pryv.io release after 2.0.0-rc.98: the short code, `K7M4-P9RX`; **set only** when a code was minted (not past the address's daily code budget): show it with `if VERIFY_CODE`, else the token |
 
 ### `email-challenge`
 
 | Local | Example |
 |---|---|
 | `EMAIL` | the address being proved |
-| `CODE` | the code, already formatted as `XXXX-XXXX` |
+| `CODE` | the code, already formatted as `XXXXX-XXXXX` |
 | `CODE_MAX_AGE_MINUTES` | `10` |
 
 Keep the code out of the subject line of a custom `email-challenge` template: subjects show up in lock-screen previews and in mail-server logs, and this code stamps an address as proved. The bundled subject says only that a code is inside.
