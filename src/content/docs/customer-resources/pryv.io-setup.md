@@ -131,7 +131,7 @@ access:
 - `access.requesterDisplay`: `declared` (default, also when unset) stores the value and passes it to the auth page; `off` accepts it and ignores it (nothing stored or echoed, the page shows the app id; a malformed value is still refused). Any other value counts as `off`, with a warning at boot.
 - `access.logoHosts`: the hosts a declared logo may come from, default empty, so no declared logo is shown until you list one. Write each entry as a URL host, the way a browser writes it: lowercase, an international name in its `xn--` form, `host:port` only for a port other than 443, no scheme, no path, no trailing dot. The core matches it against the host of the logo's canonical URL; an entry written otherwise (or a value that is not a list) gets a warning at boot and matches nothing. A logo on another host is dropped; the request still succeeds. The user's browser fetches the logo from that host, which then sees the user's address: list only hosts you trust, and if your auth page sends a `Content-Security-Policy`, add the same hosts to its `img-src`. Unlike `oauth.logoHosts`, which serves logos of registered OAuth clients, anyone can create an access request: a shared host such as a public CDN would let anyone show any image.
 
-Set the same values on every core. Requires open-pryv.io 2.0.0-rc.94 or later.
+Set the same values on every core. Requires open-pryv.io 2.0.0-rc.94 or later. From 2.0.0-rc.100, `access.returnOrigins`, `access.logoHosts` and the sign-in page keys can instead be held once for every core in the platform store, by an owner: see [Sign-in pages, allow-lists and the portal's address](/customer-resources/platform-configuration/#sign-in-pages-allow-lists-and-the-portals-address).
 
 
 ## Set up email sending

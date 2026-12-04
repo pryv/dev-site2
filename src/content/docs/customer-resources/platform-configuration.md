@@ -4,7 +4,7 @@ description: "Which Pryv.io settings live in each core's files and which can be 
 ---
 
 
-A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
+A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
 
 To see what a core actually runs with, and where each value comes from, read its [effective configuration](/reference-system/#get-the-effective-configuration).
 
@@ -14,7 +14,7 @@ To see what a core actually runs with, and where each value comes from, read its
 |---|---|---|
 | each core's files and environment | everything, as before; a key with no value in the platform store reads them exactly as before | editing the files, then a restart |
 | the platform store (replicated to every core) | the keys listed [below](#keys-the-platform-store-holds), once a value is written there | `/system/admin/platform-config`, `bin/platform-config.js` |
-| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`, `portal.site`, `portal.url`), hosted sites, data stores | editing the files, then a restart |
+| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`; `portal.site` and `portal.url` up to 2.0.0-rc.99), hosted sites, data stores | editing the files, then a restart |
 
 Which lines of a core's files still do something, and which can go: [Slimming a core's files](#slimming-a-cores-files).
 
@@ -61,7 +61,39 @@ From 2.0.0-rc.93, the OAuth registration policy and what the administration port
 
 From 2.0.0-rc.97, `managedStorage.userAccess.permissions` (applied at once; `config:write` and `managedStorage:write` from grants at scope `platform`, step-up for a session): see [Managed storage](/customer-resources/managed-storage/#the-user-policy).
 
-From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; it is there for the keys of later releases that decide who may sign in or administer the platform.
+From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; from 2.0.0-rc.100 the keys that decide where users sign in and who may administer the platform are (below).
+
+### Sign-in pages, allow-lists and the portal's address
+
+From 2.0.0-rc.100 these settings can be held once for the whole platform, from the portal or `bin/platform-config.js`, and apply at once on every core (no restart, `appliesAt: live`). Nothing changes until a value is written: the files are read as before.
+
+| Key | Value | Write needs |
+|---|---|---|
+| `service.account` | http or https URL of the account app | `config:write`, `config:security`, step-up |
+| `auth.passwordResetPageURL` | http or https URL | the same |
+| `auth.emailVerificationPageURL` | http or https URL | the same |
+| `access.defaultAuthUrl` | http or https URL | the same |
+| `access.trustedAuthUrls` | up to 100 http or https URLs | the same |
+| `access.returnOrigins` | the grammar of [`access.returnOrigins`](/customer-resources/pryv.io-setup/#restrict-where-access-requests-return-optional), at most 20000 characters; the empty string is "none" | the same |
+| `access.logoHosts` | up to 100 hosts (`host`, or `host:port` for another port than 443) | the same |
+| `oauth.consentUrl` | http or https URL, ASCII only (percent-encoded); the empty string is "none" (the authorization flow off) | the same, and `oauthClients:write` |
+| `oauth.logoHosts` | up to 100 hosts, as `access.logoHosts` | the same, and `oauthClients:write` |
+| `portal.site` | the name of a hosted site; the empty string is "none" | `config:write`, `config:security`, step-up; the lockout guard |
+| `portal.url` | http or https address of a portal hosted outside the platform, no credentials, query nor fragment; the empty string is "none" | the same |
+| `portal.cors.allowedOrigins` | up to 50 origins (`https://host[:port]`, lower case, no path) | the same |
+| `portal.customCapabilities` | up to 50 names `x-<name>` | `config:write` |
+
+An address no browser opens (a port out of range, a control character, credentials) is refused. A value the startup checks of the key's area refuse is refused at the write (`400 platform-config-cross-check`): a page URL as the boot checks it, `access.returnOrigins` as its grammar, `oauth.consentUrl` on a core without `oauth.stateKey` in its files, the portal keys as the boot checks them.
+
+**A stored value a core cannot apply is not loaded on that core**: it keeps its own value, and its list shows why (`notApplied`). This covers a `portal.site` the core does not list in its `hostedSites`, `portal.site` and `portal.url` both set, an `oauth.consentUrl` on a core without its own `oauth.stateKey`, and any value the startup checks of the key's area refuse on that core. A row never makes a core's configuration invalid. A core that must keep its own value pins the key ([`platform.configStore.localOnly`](#pinning-keys-to-a-cores-files-platformconfigstore)).
+
+**The lockout guard.** A write (also with `validateOnly`) or a deletion of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` after which the core that answers would no longer accept the request's own `Origin` is refused: `409 would-lock-out`, `data: { key, origin }`. Add the origin to `portal.cors.allowedOrigins` first, or open the portal from an address that stays accepted. The admin key, a request without `Origin` and a page of the core's own origin are not concerned. The guard speaks for the core that answers: another core accepts by its own files and rows.
+
+**Taking a value over from a core's files.** [`POST /system/admin/platform-config/seed`](/reference-admin/#seed-the-platform-configuration-from-a-cores-files) with `{ "keys": [...] }` (`config:write`, always a recent second factor) copies the local values of the core that answers into the store, for the keys that have no row yet, under the refusals of a write of each key (lockdown, permissions, `ownerOnly`, pin; nothing is written when one key is refused). The checks across keys and the lockout guard are not run: what this core reads does not change, but what the other cores read can. A key whose local value is null or empty, is the default the release ships (as a row it would replace what another core's files set), or does not match the schema is skipped. The answer is `{ written, skipped: [{ key, reason }], entries, rev }`; the seed is recorded in the [platform trail](/customer-resources/admin-audit/) as `system.platformConfig.seed`, with the values. Take over from the core whose files hold the values you want for the whole platform.
+
+**Classification.** `access.defaultAuthUrl`, `access.trustedAuthUrls` and `access.logoHosts` are platform-wide in the [effective configuration](/reference-system/#get-the-effective-configuration) from this release (`access.returnOrigins` already was): its `platform` digest changes once, and cores whose files differ on them now show as different.
+
+**Upgrading.** A core of an earlier release ignores these rows. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys (on a rollback, remove them, an earlier release does not know them).
 
 The registration policy keys are of capability `oauthClients`: a write needs `oauthClients:write` besides `config:write`, both from grants at scope `platform` (a grant at a region gives `oauthClients:write` for that region's clients only, which does not count here), and a recent second factor; without it, `403 forbidden` with `data.permission`. `oauth.clientRegistration.mode: delegated` held in the store does not apply on a core without an OAuth extension: that core stays `curated` and lists the value as not applied. From 2.0.0-rc.96 a stored `levels.<level>.scopeTemplate` that a core's OAuth extension refuses is not loaded on that core either, which keeps its files' template: the list shows the row with `source: local` and `notApplied` (the grammar's refusal), and the core logs `[platform-config-not-applicable]` once (before, every client of the level was then refused at `/oauth2/authorize` with `invalid_scope`); a core without an OAuth extension loads it as before. What a policy means: [OAuth control levels](/customer-resources/oauth-app-review/#per-level-policies). The registration limits, the developer terms and the audiences offered to developers (`oauth.clientRegistration.limits`, `oauth.developerTerms`, `oauth.clientRegistration.audiences`) stay in the configuration files.
 
@@ -89,6 +121,7 @@ platform:
 | [`GET /system/admin/platform-config/{key}`](/reference-admin/#get-a-platform-configuration-key) | `config:read` |
 | [`PUT /system/admin/platform-config/{key}`](/reference-admin/#set-a-platform-configuration-key) `{ "value": ... }` | `config:write` |
 | [`DELETE /system/admin/platform-config/{key}`](/reference-admin/#delete-a-platform-configuration-key) | `config:write` |
+| [`POST /system/admin/platform-config/seed`](/reference-admin/#seed-the-platform-configuration-from-a-cores-files) (from 2.0.0-rc.100) | `config:write`, step-up |
 
 `config:write` is a platform-wide write: only a grant at scope `platform` gives it (roles `owner` and `operator`). The admin key in scope `full` works too (these routes are not break-glass). A value the schema refuses answers 400 with the errors; a key the store cannot hold answers 404.
 
@@ -148,7 +181,7 @@ node bin/platform-config.js revert <rev>     # from 2.0.0-rc.99
 node bin/platform-config.js files-report     # from 2.0.0-rc.99
 ```
 
-`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses). `export` prints the rows as JSON; `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail. The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
+`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses; from 2.0.0-rc.100 also a value that is the default the release ships); the API form is [`POST /system/admin/platform-config/seed`](#sign-in-pages-allow-lists-and-the-portals-address). `export` prints the rows as JSON; `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail. The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
 
 Shell access to a core is the operator's proof: the tool does not ask for a second factor and is not bound by the core's lockdown.
 

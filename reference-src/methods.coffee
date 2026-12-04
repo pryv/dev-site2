@@ -4068,6 +4068,12 @@ module.exports = exports =
         description: """
                      The update names an account field that is not editable (`data.field`), or an `emails` operation is refused (`data.email`; see the [email verification guide](/guides/email-verification/)).
                      """
+      ,
+        key: "too-many-requests"
+        http: "429"
+        description: """
+                     From open-pryv.io 2.0.0-rc.100: the changes of which address is primary run one after the other on an account (`email`, the `emails` operations `setPrimary` and `remove`, and `add` or `resend` on an account whose emails record is being created). One that waits more than 10 seconds for another, or whose turn ends before it writes, is refused, with `Retry-After: 5`. The `emails` operations of one call are applied in order: those before the refused one stay applied (an `add` and its mail). Send the rest again.
+                     """
       ]
       examples: [
         params:
@@ -5349,14 +5355,14 @@ module.exports = exports =
           type: "boolean"
           optional: true
           description: """
-                       From open-pryv.io 2.0.0-rc.99: `true` when the account had no primary email and the address became it; absent otherwise.
+                       From open-pryv.io 2.0.0-rc.99: `true` when the account had no primary email and the address became it; absent otherwise. From 2.0.0-rc.100, also absent when another change of the account's primary address ran meanwhile and the wait for it ended: the address is proved, and the account can make it primary itself (`emails.setPrimary`).
                        """
         ]
       errors: [
         key: "invalid-access-token"
         http: "401"
         description: """
-                     The token or code is unknown, expired, already used, spent by wrong tries or belongs to another account: one answer for all of them, with no detail (`The verification code is invalid or expired.` for a code). Offer to send a new email. A code presented while a wrong try on it is still being counted is refused once: retry.
+                     The token or code is unknown, expired, already used, spent by wrong tries or belongs to another account: one answer for all of them, with no detail (`The verification code is invalid or expired.` for a code). Offer to send a new email. A code presented while a wrong try on it is still being counted is refused once: retry. From open-pryv.io 2.0.0-rc.100 this is also the answer (never `429`) when the address was removed first by a change running at the same moment, or when the proof could not get its turn behind another change of the account's emails: the link can be opened again; a code is spent, so use the link of the same mail or ask for a new one.
                      """
       ,
         key: "invalid-parameters-format"

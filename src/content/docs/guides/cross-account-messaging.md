@@ -297,7 +297,7 @@ await aliceConn.api([{ method: 'events.create', params: {
 
 The plugin delivers the chat to Bob's matching chat stream within ~100ms. Bob's app subscribes to the same stream-id pattern (with Alice's slug) to read incoming chats.
 
-**Slugs.** A counterparty's slug is `<username>--<host slug>`, the host with every `.` replaced by `-`. Build and read it with `counterpartySlug` and `parseCounterpartySlug` of `@pryv/cmc`, never by splitting on `--`: a name may hold a double hyphen itself (an account `ab--cd`, a punycode host `xn--...`), and from open-pryv.io 2.0.0-rc.100 such a run of two or more hyphens is written with one more, so that the separator is the only run of exactly two (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`). Before that release an account or a platform with such a name could not accept or receive a consent. Every slug and stream id that exists is unchanged. Both platforms of such a relationship must run that release: against an older core the handshake still fails (on the older side), and a grant the newer accepter made stays without its back-channel until then (revoke it, or accept again once the other platform is upgraded). The helpers follow the rule in the `@pryv/cmc` release after 3.26.0.
+**Slugs.** A counterparty's slug is `<username>--<host slug>`, the host with every `.` replaced by `-`. Build and read it with `counterpartySlug` and `parseCounterpartySlug` of `@pryv/cmc`, never by splitting on `--`: a name may hold a double hyphen itself (an account `ab--cd`, a punycode host `xn--...`), and from open-pryv.io 2.0.0-rc.100 such a run of two or more hyphens is written with one more, so that the separator is the only run of exactly two (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`). Before that release an account or a platform with such a name could not accept or receive a consent. Every slug and stream id that exists is unchanged. Both platforms of such a relationship must run that release: against an older core the handshake still fails (on the older side), and a grant the newer accepter made stays without its back-channel until then (revoke it, or accept again once the other platform is upgraded). The helpers follow the rule from `@pryv/cmc` 3.28.0.
 
 A delivered chat carries `content.from = { username, host }`, the sending account, stamped by the receiving core from the access the chat arrived with. From open-pryv.io 2.0.0-rc.97 it may also carry **`content.sentBy = { username, host }`**: a member of a [group account](/guides/group-accounts/#replying-to-a-patient) who wrote it, the group being `from`. `sentBy` is set by the platform: a value sent by an app is dropped when the chat is created and kept as stored on update, and a receiving core keeps a delivered one only when it is exactly two plain strings. It is the sending core's claim about its member, as trustworthy as that core. Show it as "sent by" under `from`; a core of an earlier release stores a delivered `sentBy` without that check.
 
@@ -398,7 +398,7 @@ From open-pryv.io 2.0.0-rc.100 (**behaviour change**), a `consent/scope-update-c
 
 1. keeps the id of a relationship access and compares it with `===` with what `accesses.get`, `access-info` or a revocation lists: compare the part before `:`;
 2. passes the `accessId` of a scope-update trigger, or `newDataGrantAccessId` of `@pryv/cmc`, to `accesses.update` or `accesses.delete`: use `accessRef`, or read the access again (otherwise `409 stale-resource`);
-3. uses `@pryv/cmc` up to 3.26.0: `revocationMatches` and `listSweeps({ membershipAccessId })` do not match the id of an updated access. Upgrade it first.
+3. uses `@pryv/cmc` up to 3.27.0: `revocationMatches` and `listSweeps({ membershipAccessId })` do not match the id of an updated access. Upgrade it first.
 
 Revoking, events, tokens and what a counterparty's core holds are not concerned.
 
@@ -580,8 +580,8 @@ cmc.errorIds.SYSTEM_MESSAGING_DISABLED;       // 'cmc-system-messaging-disabled'
 cmc.errorIds.CLIENTDATA_CMC_FORBIDDEN;        // 'cmc-clientdata-cmc-forbidden'
 cmc.errorIds.RESERVED_STREAM_UNDELETABLE;     // 'cmc-reserved-stream-undeletable'
 cmc.errorIds.COUNTERPARTY_IDENTITY_MISSING;   // 'cmc-counterparty-identity-missing'
-cmc.errorIds.PEER_HOST_NOT_ALLOWED;           // 'cmc-peer-host-not-allowed' (release after 3.26.0)
-cmc.errorIds.SCOPE_UPDATE_TARGET_STALE;       // 'stale-access-id' (release after 3.26.0)
+cmc.errorIds.PEER_HOST_NOT_ALLOWED;           // 'cmc-peer-host-not-allowed' (3.28.0 and later)
+cmc.errorIds.SCOPE_UPDATE_TARGET_STALE;       // 'stale-access-id' (3.28.0 and later)
 // + the lifecycle / handler / chat-routing ids — see source for the full list.
 ```
 
@@ -754,6 +754,31 @@ Lists, for the accounts of the core it runs on (run it on each core, as the serv
 | `unpaired` | No endpoint was recorded: a relationship of before the check in this state was never verified and cannot be. Listed apart, for review, not a finding. |
 
 It changes nothing and reads no token; the only calls are service-information reads of the peers' platforms, under the limits of a handshake, none with `--offline`. Exit status: 0 nothing found, 3 findings (`not-allowed`, `unverified`), 4 no finding but incomplete, 1 failed, 2 usage. The output names accounts and whom they relate to: keep it out of shared logs. Each run is recorded in the [platform trail](/customer-resources/admin-audit/) (`admin.cli.cmc.peersAudited`: counts, and the account id with `--username`, never a name nor a host).
+
+## For platform operators: tokens left in stored records
+
+`bin/cmc-scrub-credentials.js` removes, in place, the access tokens that older records kept. Run it on each core, `--dry-run` first; on a multi-core joiner add `--config <host-config.yml>`.
+
+**The CMC records** (without option). Records written by releases before 2.0.0-rc.24 kept the token of a relationship's endpoint in the trigger and back-channel events. The tool rewrites the settled ones (completed, failed, trashed included) and leaves a record still mid-flight alone, reporting it so that a later run sweeps it. From open-pryv.io 2.0.0-rc.100 it also rewrites, on PostgreSQL and SQLite:
+
+- the **version rows** of those records (a core that ran with `versioning.forceKeepHistory` could hold a token in the history of an accept, refuse or back-channel record; the tool only named such records before);
+- the **deleted records** whose content the deletion mode kept.
+
+`modified` does not change, and the `integrity` of a row is computed again when the stored one verified (otherwise it is kept and listed). The output adds `version rows scrubbed <n>` and `deleted records scrubbed <n>` (with `--dry-run`, those it would rewrite); `NOT CLEANED` lists only the live records with a version row that cannot be rewritten. Run it once on each core if a core ran before 2.0.0-rc.24 with `versioning.forceKeepHistory`, or with a deletion mode that keeps content, then start a new full backup.
+
+**Records of a legacy collector app** (`--legacy-collector`, from open-pryv.io 2.0.0-rc.100). Before 2026-05-27, a client library wrote access tokens in plain events: `response/collector-v1` and `invite/collector-v1` (in the requester's account) and `request/collector-client-v1` (in the other party's account), each with an API endpoint holding its token in `content.apiEndpoint`. The tool removes the token and keeps the rest of the URL (scheme, host, port, path); in `request/collector-client-v1` it also removes `content.accessInfo.token` (a stored `access-info` answer) and the user part of any URL in `accessInfo` and `deactivatedDetail`. Other fields stay as they are; those that still hold a credential are counted. Trashed records, deleted records whose content was kept and version rows are rewritten too.
+
+- **Reported per account**, before its first write: records per type and state, the accesses of this core the tokens name (`live` ones by account and access id, `not live`, `elsewhere`), and the accesses whose `clientData` holds a copy of a `request/collector-client-v1` event. Tokens are never printed. An error or a signal stops the run between two rows, prints the totals and the account reached, and exits non-zero.
+- **`--report <file>`**: the same as JSON Lines, one entry per token and place (account, record type, event or access id, current or version row, field, the access named and its state, or host and account only when it is elsewhere). A new file only, mode 0600, written before each account's first write. **It holds account identifiers**, never a token nor a full endpoint.
+- **Not reached:** the `clientData` copies (counted only), records on other cores, managed-store events, copies an app made in events of other types, storage residue (PostgreSQL dead tuples and archived WAL, SQLite free pages and WAL), backups and dumps. Clients that sync with `modifiedSince` do not see the rewrite and keep the copy they have.
+
+Only if your platform hosted such an app:
+
+1. on **every** core, `node bin/cmc-scrub-credentials.js --legacy-collector --dry-run --report <file>`, before the first rewrite anywhere; keep the files (after the rewrite, the accesses the tokens name can no longer be listed), and check with the app's author that no client still reads a token from these records;
+2. on each core, the same without `--dry-run` (another report file);
+3. the dry run again, until it finds nothing to rewrite (a running core may have written meanwhile);
+4. a **new full backup**: an incremental one does not carry the rewritten rows (`modified` does not change), and restoring that chain brings the tokens back;
+5. revoke the live accesses listed that are no longer used.
 
 ## Further reading
 

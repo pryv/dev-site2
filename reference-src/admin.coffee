@@ -22,6 +22,10 @@ since94 = "From open-pryv.io 2.0.0-rc.94."
 since96 = "From open-pryv.io 2.0.0-rc.96."
 since98 = "From open-pryv.io 2.0.0-rc.98."
 since99 = "From open-pryv.io 2.0.0-rc.99."
+since100 = "From open-pryv.io 2.0.0-rc.100."
+
+# The templates that carry a one-time secret (2.0.0-rc.100).
+secretTemplates = "From open-pryv.io 2.0.0-rc.100, a template that carries a one-time secret (the password reset, address verification, welcome and registration code mails, under their configured and default names, and any type whose source or a stored row prints a secret variable: `*_TOKEN`, `*_CODE`, `*_LINK`, `*_SECRET`, `*_KEY`, `CODE`) also needs `config:security` from a grant at scope `platform` (role `owner`) and a recent second factor ([step-up](#step-up)). See [Templates that carry a one-time secret](/customer-resources/emails-setup/#templates-that-carry-a-one-time-secret)."
 
 # The team-member relation of the separation of duties, and the delegates of members (2.0.0-rc.98).
 memberConflict = "From 2.0.0-rc.98 also when it holds an active membership of the owner's account (`data.reason` `member-of-owner`, or `membership-unverified`), or is an active delegate of such a member whose account is on the owner's home core (`delegate-of-member`, or `member-delegation-unverified`)."
@@ -932,11 +936,13 @@ module.exports = exports =
     description: """
                  #{since92} The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.
 
-                 Keys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97).
+                 Keys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97); from 2.0.0-rc.100 the sign-in pages, allow-lists and the portal's address: `service.account`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`, `access.defaultAuthUrl`, `access.trustedAuthUrls`, `access.returnOrigins`, `access.logoHosts`, `oauth.consentUrl`, `oauth.logoHosts` (capability `oauthClients`), `portal.site`, `portal.url`, `portal.cors.allowedOrigins`, `portal.customCapabilities` (all `appliesAt: live`; all but `portal.customCapabilities` `ownerOnly`, with a recent second factor).
+
+                 **Lockout guard** (from open-pryv.io 2.0.0-rc.100): a write (also with `validateOnly`) or a deletion of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` after which the core that answers would no longer accept the request's own `Origin` is refused, `409 would-lock-out`. Not for the admin key, a request without `Origin`, nor a page of the core's own origin. It speaks for the core that answers: another core accepts by its own files and rows.
 
                  **When a change applies** (`appliesAt`): `live`, at once; `restart`, read by the workers when they start ([Restart a core's workers](#restart-a-cores-workers) applies it, from 2.0.0-rc.99); `host-restart` (from 2.0.0-rc.99), read by the master process when it starts: restart the service on the host. No key of 2.0.0-rc.99 is `host-restart`. From 2.0.0-rc.99 the master process loads the platform store's values too, right after it reaches the store.
 
-                 From 2.0.0-rc.99: a key marked `ownerOnly` also needs `config:security` from a grant at scope `platform` (role `owner`; no key of 2.0.0-rc.99 is marked); a write of the value the row already holds changes nothing (same revision, no history entry, no restart asked); the last 100 changes are kept ([List the platform configuration history](#list-the-platform-configuration-history)).
+                 From 2.0.0-rc.99: a key marked `ownerOnly` also needs `config:security` from a grant at scope `platform` (role `owner`; no key of 2.0.0-rc.99 is marked, the keys of 2.0.0-rc.100 above are); a write of the value the row already holds changes nothing (same revision, no history entry, no restart asked); the last 100 changes are kept ([List the platform configuration history](#list-the-platform-configuration-history)).
 
                  From 2.0.0-rc.93: a write of a key of another capability than `config` also needs that capability's `:write` permission from a grant at scope `platform` (`oauthClients:write`: in practice an owner); a key this core pins to its own files (`platform.configStore.localOnly`) is not written through this core; `ifRev` makes a write conditional on the platform revision.
                  """
@@ -962,7 +968,7 @@ module.exports = exports =
           key: "entries"
           type: "array of objects"
           description: """
-                       Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live`, `restart`, or from 2.0.0-rc.99 `host-restart`), `sensitive`, `stepUp`, `capability`, `ownerOnly` (from 2.0.0-rc.99: a write also needs `config:security`), `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; `source` is then `local`).
+                       Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live`, `restart`, or from 2.0.0-rc.99 `host-restart`), `sensitive`, `stepUp`, `capability`, `ownerOnly` (from 2.0.0-rc.99: a write also needs `config:security`), `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; from 2.0.0-rc.100 also a `portal.site` this core does not list in `hostedSites`, `portal.site` and `portal.url` both set, `oauth.consentUrl` without this core's `oauth.stateKey`, and any value the startup checks of the key's area refuse; `source` is then `local`).
                        """
         ,
           key: "coresBehind"
@@ -1158,6 +1164,12 @@ module.exports = exports =
         description: """
                      From 2.0.0-rc.93: the platform revision is no longer `ifRev` (`data.rev`, the current one): read again, then repeat.
                      """
+      ,
+        key: "would-lock-out"
+        http: "409"
+        description: """
+                     #{since100} A write of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` (also with `validateOnly`) after which this core would no longer accept the request's own `Origin` (`data: { key, origin }`): first add the origin to `portal.cors.allowedOrigins`, or open the portal from an address that stays accepted, then repeat. Nothing is written.
+                     """
       ]
     ,
       id: "platform-config-delete"
@@ -1232,6 +1244,90 @@ module.exports = exports =
         http: "409"
         description: """
                      From 2.0.0-rc.93: the platform revision is no longer `ifRev` (`data.rev`).
+                     """
+      ,
+        key: "would-lock-out"
+        http: "409"
+        description: """
+                     #{since100} Removing `portal.site`, `portal.url` or `portal.cors.allowedOrigins` would make this core refuse the request's own `Origin` (`data: { key, origin }`). Nothing is removed.
+                     """
+      ]
+    ,
+      id: "platform-config-seed"
+      type: "method"
+      title: "Seed the platform configuration from a core's files"
+      http: "POST /system/admin/platform-config/seed"
+      description: """
+                   #{since100} Copies the local values of the named keys on the core that answers (its files, environment and command line) into the platform store, for each key that has no row yet: the API form of `node bin/platform-config.js seed`, with the refusals of the API. Each key meets the refusals of a write of that key (lockdown, capability permission, `ownerOnly`, pin): when one key is refused, nothing is written. The checks across keys and the lockout guard are not run: what this core reads does not change, but what the other cores read can. Recorded in the platform trail as `system.platformConfig.seed`, with the values.
+
+                   Skipped (listed in `skipped`, also by the command): a key that already has a row, a key whose local value is null or empty, or is the default the release ships (as a row it would replace what another core's files set), or does not match the key's schema.
+
+                   #{credential("config:write", false)} Always with a recent second factor for a session, whatever the keys ([step-up](#step-up)).
+                   """
+      params:
+        properties: [
+          key: "keys"
+          type: "array of strings"
+          description: """
+                       The keys to copy: distinct keys the platform store may hold.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "written"
+          type: "array of strings"
+          description: """
+                       The keys written.
+                       """
+        ,
+          key: "skipped"
+          type: "array of objects"
+          description: """
+                       `[{ key, reason }]`: the keys not written, and why.
+                       """
+        ,
+          key: "entries"
+          type: "array of objects"
+          description: """
+                       The keys after the seed, as items of `entries` of [List the platform configuration](#list-the-platform-configuration).
+                       """
+        ,
+          key: "rev"
+          type: "number"
+          description: """
+                       The revision after the seed.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     The body is not `{ "keys": [...] }`, a non-empty list of distinct keys.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`), or without a key's capability permission or `config:security` for a key marked `ownerOnly` (`data.permission`).
+                     """
+      ,
+        key: "admin-lockdown-key"
+        http: "403"
+        description: """
+                     This core's lockdown makes one of the keys read-only (`admin-lockdown-capability` when its capability is locked).
+                     """
+      ,
+        key: "platform-config-pinned"
+        http: "403"
+        description: """
+                     This core takes one of the keys from its own files (`platform.configStore.localOnly`).
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     A key the platform store may not hold.
                      """
       ]
     ]
@@ -3224,7 +3320,7 @@ module.exports = exports =
     id: "mail-templates"
     title: "Mail templates"
     description: """
-                 Manage the in-core email templates stored in the platform database. The CLI complement is `bin/mail.js`.
+                 Manage the in-core email templates stored in the platform database. The CLI complement is `bin/mail.js` (`templates validate` checks every stored row). Every template is checked against the allowed Pug subset when written; from open-pryv.io 2.0.0-rc.100 the templates that carry a one-time secret follow stricter rules (where a secret is printed, no raw HTML, links and images on the platform's hosts or `services.email.templateLinkHosts`), and a stored row that breaks a rule is not used (the shipped template is sent in its place). See [Templates that carry a one-time secret](/customer-resources/emails-setup/#templates-that-carry-a-one-time-secret).
                  """
     sections: [
       id: "list-templates"
@@ -3240,7 +3336,7 @@ module.exports = exports =
           key: "templates"
           type: "array of objects"
           description: """
-                       `type`, `lang`, `part`, `length`.
+                       `type`, `lang`, `part`, `length`; from open-pryv.io 2.0.0-rc.100 also `sha256` (of the source), `sensitive` (the type carries a one-time secret: its writes need `config:security`), `secretLocals` (the secret variables the row prints), `inUse` (`false` for a row that breaks a rule: another template is sent in its place), `problems` (why it is refused) and `warnings`.
                        """
         ]
     ,
@@ -3268,25 +3364,54 @@ module.exports = exports =
       title: "Upsert a template"
       http: "PUT /system/admin/mail/templates/{type}/{lang}/{part}"
       description: """
-                   Creates or replaces a template.
+                   Creates or replaces a template. The serving core's workers use it from the next mail on; the other cores at their next start.
 
-                   #{credential("mail:write", false)}
+                   **Checking a template without writing it** (from open-pryv.io 2.0.0-rc.100): with `validateOnly: true` in the body, every check runs under the same permission, no second factor is asked, nothing is stored or recorded. A core of an earlier release ignores the parameter and writes the template.
+
+                   #{credential("mail:write", false)} #{secretTemplates}
                    """
       params:
         properties: [
           key: "pug"
           type: "string"
           description: """
-                       The template source.
+                       The template source (at most 65536 characters from 2.0.0-rc.100).
+                       """
+        ,
+          key: "validateOnly"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{since100} `true`: run every check and store nothing.
                        """
         ]
       result:
         http: "204 No Content"
+        properties: [
+          key: "valid"
+          type: "boolean"
+          optional: true
+          description: """
+                       With `validateOnly: true` only (`200 OK`): whether the template would be stored. The answer is `{ valid, problems, warnings, sensitive, secretLocals, hosts, stepUp }`: `problems` the reasons of a refusal, `sensitive` whether the type carries a one-time secret, `secretLocals` the secret variables it prints, `hosts` the hosts its links and images name, `stepUp` whether the write will need a recent second factor.
+                       """
+        ]
       errors: [
         key: "invalid-request-structure"
         http: "400"
         description: """
-                     Body must be `{ pug }`.
+                     Body must be `{ pug }` (with an optional `validateOnly`, `true` or `false`).
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     The template is not allowed (`data.problems`): outside the allowed Pug subset, or, from 2.0.0-rc.100, a tag that loads or runs something (also as raw HTML), an `on...` attribute, a dotted variable, a void tag with content, a source above 65536 characters, and in a template that prints a secret, a secret not standing alone or not the whole `href` of a link, raw HTML, a `style`, form or media tag, a link or image on a host that is neither the platform's nor in `services.email.templateLinkHosts`, or a templated address outside its rules.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     #{since100} A template that carries a one-time secret, without `config:security` (`data.permission: 'config:security'`) or, for a write, without a recent second factor (`data.stepUp: true`).
                      """
       ]
     ,
@@ -3295,17 +3420,24 @@ module.exports = exports =
       title: "Delete a template"
       http: "DELETE /system/admin/mail/templates/{type}/{lang}/{part}"
       description: """
-                   #{credential("mail:write", false)}
+                   #{credential("mail:write", false)} #{secretTemplates}
                    """
       result:
         http: "204 No Content"
+      errors: [
+        key: "forbidden"
+        http: "403"
+        description: """
+                     #{since100} A template that carries a one-time secret, without `config:security` (`data.permission`) or a recent second factor (`data.stepUp: true`).
+                     """
+      ]
     ,
       id: "send-test"
       type: "method"
       title: "Send a test mail"
       http: "POST /system/admin/mail/send-test"
       description: """
-                   Sends a test email using a template. Requires SMTP to be configured.
+                   Sends a test email using a template. Requires SMTP to be configured. From open-pryv.io 2.0.0-rc.100 the mail is given `USERNAME` as the fixed name `sample` (which no account can take) and `EMAIL` as the recipient's address.
 
                    #{credential("mail:write", false)}
                    """

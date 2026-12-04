@@ -1,6 +1,6 @@
 ---
 title: 'Open Pryv.io email configuration'
-description: How to configure transactional emails in Open Pryv.io (welcome, password reset, email verification, registration code, and the MFA change, external id release and auto-deletion notices), comparing the in-process and legacy microservice delivery paths.
+description: How to configure transactional emails in Open Pryv.io (welcome, password reset, email verification, registration code, and the MFA change, external id release and auto-deletion notices), comparing the in-process and legacy microservice delivery paths, and the rules for templates that carry a one-time secret.
 ---
 
 
@@ -67,6 +67,7 @@ services:
     mfaChangeTemplate: mfa-change
     externalIdReleasedTemplate: external-id-released
     accountDeletionScheduledTemplate: account-deletion-scheduled
+    templateLinkHosts: []          # from 2.0.0-rc.100: other hosts templates may link to, see below
     from:
       name: 'Pryv Lab no-reply'
       address: 'no-reply@your-domain.example'
@@ -221,6 +222,83 @@ The template (`services.email.mfaChangeTemplate`, default `mfa-change`) is rende
 
 A deployment whose templates were seeded before `mfa-change` was bundled must add it (`subject` and `html` parts, per language) with `bin/mail.js templates set mfa-change <lang> <part> --file <path>`; the bundled source is in `components/mail/templates/mfa-change/` of open-pryv.io.
 
+## Templates that carry a one-time secret
+
+From open-pryv.io 2.0.0-rc.100. The password reset, address verification, welcome and registration code mails hand a one-time secret to the account holder (a reset token, a verification link or code, a registration code). Whoever edits their templates decides where that secret goes, so these templates follow the rules below. The account transfer mails that carry the claim and decline links (`account-transfer-named`, `account-transfer-claim`) are among them.
+
+A variable is a **secret variable** by its name: it ends in `_TOKEN`, `_CODE`, `_LINK`, `_SECRET` or `_KEY`, or it is the suffix alone (`CODE`).
+
+### Who may change them
+
+Through the admin API, the templates of these mails (the types named by `services.email.resetPasswordTemplate`, `verifyEmailTemplate`, `welcomeTemplate`, `emailChallengeTemplate`, `accountTransferNamedTemplate` and `accountTransferClaimTemplate`, under their configured and their default names), and any template whose source, or a stored row of its type, prints a secret variable, are written or removed only by an administrator holding `config:security` (role `owner`) with a recent second factor ([step-up](/customer-resources/administrators/#administrator-sessions)). `mail:write` alone (role `operator`) keeps the other notices. Without the permission, `PUT` and `DELETE` answer `403 forbidden` with `data.permission: 'config:security'`; an owner without a recent second factor gets `data.stepUp: true`. The admin key is not concerned.
+
+**BREAKING for a client that edits these templates as `operator`.** Every core of a platform must run this release for the rule to hold: a core of an earlier release still accepts an `operator`'s edit, which the upgraded cores then check when they send.
+
+### Where a secret may be printed
+
+In a template that prints a secret variable, on every path (admin API, `bin/mail.js`, seeding, sending):
+
+- **A secret is printed as text standing alone**: white space, or the start or end of a block, around it (closing punctuation may follow), never in the subject. A `*_LINK` or `*_URL` variable may also be the whole `href` of an `a`; no other variable is an attribute value. The address of a link counts as printed at its end, since the text version of the mail shows it there: leave white space after a link before a secret, and around a link without text.
+- **No raw HTML** (`<` in text), no `style`, form or media tag: Pug tags only, and inline `style` attributes that load nothing.
+- **Links and images point at the platform's own hosts**: a literal link is `https:` or `http:` on the hosts of `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`, `service.account`, `portal.url`, `dnsLess.publicUrl`, `dns.domain` and its subdomains, or `mailto:` followed by an address alone; an image is on the same hosts or `cid:`. Any other host (the one of a logo, for example) must be listed in `services.email.templateLinkHosts` (below).
+
+In **every** template, the tags that load or run something (`script`, `link`, `iframe`, `form`, `meta`...) and `on...` attributes are refused, written in Pug or as raw HTML, and so are dotted variables (`#{USERNAME.x}`: no variable has properties), a void tag (`br`, `img`...) with content, and a source above 65536 characters. A refused `PUT` answers `400 invalid-parameters-format` with the reasons in `data.problems`.
+
+### Other hosts: `services.email.templateLinkHosts`
+
+```yaml
+services:
+  email:
+    templateLinkHosts:
+      - pryv.github.io       # the host of a logo
+      - '*.example.com'      # any one label under example.com
+```
+
+- A list of host names, default empty, in each core's files only (not in the platform store). Set the same list on every core.
+- An entry may be `*.example.com`: any one label under that domain, literal links included. List it only for a domain whose every name is yours: the label a templated address puts there (below) is chosen by the account holder.
+- `*` alone, a wildcard on a top-level domain or a common second-level one (`*.com`, `*.co.uk`), on a well-known hosting domain (`*.github.io`) or on an IP address, and an entry that is not a host name refuse the boot and `bin/check-config.js`. This is a guard against a slip, not a full list of the domains where others get names.
+- An administrator holding `dns:write` (`operator`) can create a host under `dns.domain`: review what an `owner` links to there.
+
+### Templated addresses
+
+Pug does not replace `#{...}` (nor `${...}` inside quotes) in an attribute. To build an address from a variable, write the `href` of an `a` or the `src` of an `img` as a backtick literal:
+
+```pug
+a(href=`https://${USERNAME}.example.com/`) Your account
+```
+
+Any template may do so, with any variable but a secret one. In a template that prints a secret, a templated address also follows these rules:
+
+- `https://` (or `http://`) is written out; a backtick `mailto:` or `cid:` is refused.
+- In the host, a variable is a whole label, and only `USERNAME` (always one DNS label) may be one. The host, with each such label read as `*`, must be allowed as a literal link is: under `dns.domain` (also deeper, as `www.${USERNAME}.<domain>`), or by a `*.domain` entry of `services.email.templateLinkHosts`, which allows the first label only. On a core without `dns.domain`, `https://${USERNAME}.<domain>` needs that entry.
+- Other variables may follow in the path, the query or the fragment only. No user part, port, encoded or non-ASCII character in the host.
+- A quoted address holding `${...}` is refused: Pug prints it as it is.
+
+**A link that must carry a credential** carries a one-time shared-secret key ([`POST /shared-secrets`](/reference/#methods-shared-secrets-sharedSecrets-create)), never a long-lived token: the secrets of these mails stay limited to the link forms above.
+
+**`USERNAME` and `undefined`.** A variable the mail is not given prints `undefined` in a templated address. `USERNAME` is given to every mail of an account (welcome, email verification, password reset from this release, MFA change, external id release, auto-deletion and OAuth review decision), not to `email-challenge` (no account exists yet when it is sent). `undefined` is therefore refused as a new username. A test mail (`send-test`) gives `USERNAME` the fixed name `sample`, which no account can take, and `EMAIL` the recipient's address.
+
+### Stored templates that break a rule
+
+A stored template that is not allowed is not used. For the mails the release ships, none is lost: the subject and body shipped with the release are sent in its place (a language the release does not ship falls back to the default one). A template of a type of your own has no replacement: its mail uses the template of the default language, or is not sent. The core says so at start, and the row stays as it is until you replace it.
+
+Check with, on any core:
+
+```sh
+node bin/mail.js templates validate
+```
+
+| Line | Meaning |
+|---|---|
+| `INVALID` | a stored row is refused (exit code 2) |
+| `REPLACED` | what is sent in its place |
+| `DIFFERS` | a template of these mails that is not the shipped one: review it |
+| `HOST` | an address of another host in the text of these templates |
+
+`bin/mail.js templates set` says when a template prints a secret and which hosts it names. `bin/migrate-platform.js` copies the templates that are not allowed and reports them: the target platform sends the shipped ones in their place. Templates held by an external mail service (`microservice`) or by Mandrill are not covered.
+
+**Before upgrading**, list in `services.email.templateLinkHosts`, on every core, the hosts your templates link to (a logo's host included); then, once every core runs this release, run `node bin/mail.js templates validate` (no `INVALID` line expected) and set again any template it lists.
+
 ## `in-process` mode (recommended) <a name="in-process-mode"></a>
 
 In-process mode renders Pug templates inside the api-server workers that already handle registration and password-reset. Templates live in the cluster-wide PlatformDB (rqlite) and propagate automatically to every core.
@@ -297,19 +375,28 @@ node bin/mail.js templates seed --from /opt/open-pryv.io/mail-templates
 node bin/mail.js send-test welcome-email en alice@example.com
 # → renders the template with stub substitutions and sends a real email
 #   through the configured SMTP transport.
+
+node bin/mail.js templates validate
+# → checks every stored row against the template rules (exit code 2 when
+#   one is refused); see 'Stored templates that break a rule' above.
 ```
+
+The rules of [templates that carry a one-time secret](#templates-that-carry-a-one-time-secret) apply to `set` and `seed` too.
 
 ### Managing templates — admin HTTP API <a name="admin-http-api"></a>
 
-All routes live under `/system/admin/mail/` on every core and require the platform admin key (`auth.adminAccessKey`) as the `Authorization` header. Unauthorized requests return 404 (by design, to avoid advertising the surface).
+All routes live under `/system/admin/mail/` on every core and take the platform admin key (`auth.adminAccessKey`) as the `Authorization` header, or an [administrator session](/customer-resources/administrators/#administrator-sessions) holding `mail:read` (reads) or `mail:write` (the rest); from open-pryv.io 2.0.0-rc.100 a template that carries a one-time secret also needs `config:security` and a recent second factor ([above](#who-may-change-them)). See the [admin API reference](/reference-admin/#mail-templates).
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| `GET`    | `/system/admin/mail/templates`                        | —                          | `{ templates: [{type,lang,part,length}] }` |
-| `GET`    | `/system/admin/mail/templates/:type/:lang/:part`      | —                          | `text/plain` raw Pug |
+| `GET`    | `/system/admin/mail/templates`                        | none                       | `{ templates: [{ type, lang, part, length, ... }] }`; from 2.0.0-rc.100 each row also has `sha256`, `sensitive`, `secretLocals`, `inUse`, `problems` and `warnings` |
+| `GET`    | `/system/admin/mail/templates/:type/:lang/:part`      | none                       | `text/plain` raw Pug |
 | `PUT`    | `/system/admin/mail/templates/:type/:lang/:part`      | `{ "pug": "<source>" }`    | 204 |
-| `DELETE` | `/system/admin/mail/templates/:type/:lang/:part`      | —                          | 204 |
+| `PUT` with `validateOnly` | the same                             | `{ "pug": "<source>", "validateOnly": true }` | from 2.0.0-rc.100: `{ valid, problems, warnings, sensitive, secretLocals, hosts, stepUp }`, nothing stored |
+| `DELETE` | `/system/admin/mail/templates/:type/:lang/:part`      | none                       | 204 |
 | `POST`   | `/system/admin/mail/send-test`                        | `{ type, lang, recipient }` | `{ sent: true }` |
+
+`validateOnly: true` runs every check of a write under the same permission, asks no second factor (`stepUp` says whether the write will) and is recorded nowhere. A core of an earlier release ignores it and writes the template: send it only to upgraded cores.
 
 `send-test` answers `503 api-unavailable` when mail is not configured on the core ([Without an SMTP host](#without-an-smtp-host); `500 unexpected-error` up to 2.0.0-rc.54).
 
@@ -362,7 +449,7 @@ services:
 
 ## Template variables <a name="template-variables"></a>
 
-Pug templates receive a `locals` object at render time. Names are upper-case. Use `#{VAR}` in Pug to interpolate a value, and `a(href=VAR)` to use one as an attribute.
+Pug templates receive a `locals` object at render time. Names are upper-case. Use `#{VAR}` in Pug to interpolate a value, and `a(href=VAR)` to use one as an attribute; from open-pryv.io 2.0.0-rc.100 an address built from variables is a backtick literal (see [Templated addresses](#templated-addresses)). In the templates that carry a one-time secret, where each variable may go is restricted: see [Where a secret may be printed](#where-a-secret-may-be-printed).
 
 ### `welcome-email`
 
@@ -384,6 +471,7 @@ Show the verification block conditionally (`if VERIFY_LINK` in Pug), and the cod
 | `RESET_TOKEN` | opaque one-time token |
 | `RESET_URL` | `https://account.example.com/reset-password`, from `auth.passwordResetPageURL` |
 | `RESET_LINK` | `RESET_URL` with the token appended |
+| `USERNAME` | from open-pryv.io 2.0.0-rc.100: `alice` |
 
 ### `verify-email`
 
