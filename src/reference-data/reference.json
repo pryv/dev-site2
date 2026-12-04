@@ -6742,6 +6742,109 @@
               ]
             },
             {
+              "id": "account.getGroupSettings",
+              "type": "method",
+              "title": "Get group settings",
+              "v2Tag": true,
+              "http": "GET /account/group-settings",
+              "description": "Returns the settings of a [group account](/guides/group-accounts/): what a member's chat reply discloses to the patient (`memberAttribution`). From the open-pryv.io release after 2.0.0-rc.98. Requires a personal access token: the account owner's, or a delegate administrator's ([account delegation](/guides/account-delegation/)); a membership, an app or a shared access is refused. Any account may read it: an account that never set it, a group or not, answers the default.",
+              "params": {
+                "properties": []
+              },
+              "result": {
+                "http": "200 OK",
+                "properties": [
+                  {
+                    "key": "groupSettings",
+                    "type": "object",
+                    "description": "The settings in effect.",
+                    "properties": [
+                      {
+                        "key": "memberAttribution",
+                        "type": "`member`|`pseudonym`|`none`",
+                        "description": "What a member's chat reply carries to the patient in `content.sentBy`: `member` (the default, also for a group that never set it) the member's `{ username, host }`; `pseudonym` a stable pseudonym of the member within the group, `{ pseudonym }`; `none` nothing. A stored value this release does not know reads as `none`. See [What a reply discloses](/guides/group-accounts/#what-a-reply-discloses-memberattribution)."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "errors": [
+                {
+                  "key": "forbidden",
+                  "http": "403",
+                  "description": "The request was not made with a personal access token (the owner's or a delegate administrator's)."
+                }
+              ],
+              "examples": [
+                {
+                  "params": {},
+                  "result": {
+                    "groupSettings": {
+                      "memberAttribution": "member"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "account.setGroupSettings",
+              "type": "method",
+              "title": "Set group settings",
+              "v2Tag": true,
+              "http": "PUT /account/group-settings",
+              "description": "Sets what a member's chat reply discloses to the patient, for a [group account](/guides/group-accounts/). From the open-pryv.io release after 2.0.0-rc.98. Requires a personal access token: the account owner's, or a delegate administrator's; a membership, an app or a shared access is refused. The call is audited, and every change is kept as a version of the setting (with the access that made it). It may be set before the group has any member.\n\nThe mode is applied when a member writes a reply and recorded on the group's copy of that message; delivery, retries included, follows that record, so a change applies to new messages only. A setting that cannot be read when a member writes refuses the write (`500 unexpected-error`) rather than disclose more.\n\nBefore setting `pseudonym`, check that the event-types catalogue in force on the platform describes `sentBy.pseudonym` (catalogue 1.6.0): a patient core of an earlier release that validates against an older catalogue refuses the pseudonym, and the group's core then sends the message once more without `sentBy`.",
+              "params": {
+                "properties": [
+                  {
+                    "key": "memberAttribution",
+                    "type": "`member`|`pseudonym`|`none`",
+                    "description": "`member`: the patient receives `sentBy: { username, host }`, the member's account. `pseudonym`: the patient receives `sentBy: { pseudonym }`, `mp_` and 22 base64url characters, the same for one member across the group's patients and unrelated between groups. `none`: the patient receives no `sentBy`. The group's own copy always keeps the member's account."
+                  }
+                ]
+              },
+              "result": {
+                "http": "200 OK",
+                "properties": [
+                  {
+                    "key": "groupSettings",
+                    "type": "object",
+                    "description": "The settings in effect after the change, as [get group settings](#methods-account-account-getGroupSettings) answers them.",
+                    "properties": [
+                      {
+                        "key": "memberAttribution",
+                        "type": "`member`|`pseudonym`|`none`",
+                        "description": "The mode now in effect."
+                      }
+                    ]
+                  }
+                ]
+              },
+              "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "`memberAttribution` is missing or not one of the three modes, or the request carries another parameter."
+                },
+                {
+                  "key": "forbidden",
+                  "http": "403",
+                  "description": "The request was not made with a personal access token (the owner's or a delegate administrator's)."
+                }
+              ],
+              "examples": [
+                {
+                  "params": {
+                    "memberAttribution": "pseudonym"
+                  },
+                  "result": {
+                    "groupSettings": {
+                      "memberAttribution": "pseudonym"
+                    }
+                  }
+                }
+              ]
+            },
+            {
               "id": "account.transferClaim",
               "type": "method",
               "title": "Claim a transferred account",

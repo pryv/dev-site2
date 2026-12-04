@@ -103,7 +103,7 @@ The plugin auto-provisions a small reserved namespace on every account on first 
   :_cmc:_internal           plugin-internal hidden region (capability mint, retry queue)
 ```
 
-Apps must NEVER write to `:_cmc:_internal:*`. They write to their own `:_cmc:apps:<app-code>:*` streams; the plugin handles everything inside `:_cmc:_internal:*` and `:_cmc:inbox`.
+Apps must NEVER write to `:_cmc:_internal:*`. They write to their own `:_cmc:apps:<app-code>:*` streams; the plugin handles everything inside `:_cmc:_internal:*` and `:_cmc:inbox`. From the open-pryv.io release after 2.0.0-rc.98, an app or shared access cannot create or update an access with a permission under `:_cmc:_internal` either, whatever its own `*` permission (`403 forbidden`, `error.data.id: 'cmc-protected-stream-grant'`), and no token, a personal one included, can create an event in an invite's offer stream or move one in or out of it (`403`, `cmc-protected-event-write`): the plugin writes the offer itself (see [Who the counterparty is](#who-the-counterparty-is-identity-bound-to-its-endpoint)).
 
 **Read on `:_cmc:inbox` is holding every grant.** Each accept that arrives in `:_cmc:inbox` carries the data grant's endpoint, token included (`grantedAccess.apiEndpoint`, which `waitForAccept` reads). An access with `read` on `:_cmc:inbox` therefore holds every data grant the account has received. Grant it only to an app you would trust with all of them.
 
@@ -128,7 +128,7 @@ CMC types follow the Pryv `<class>/<format>` convention. Implementation formats 
 | `consent/back-channel-cmc` | Plugin-internal handshake step. Apps don't write these. |
 | `consent/relationship-cmc` | Never: the requester's core writes one per accepted relationship (see [Who accepted](#who-accepted-the-relationship-record)); apps read it. |
 
-`consent/back-channel-cmc` is not app-facing: the plugin emits and consumes it transparently as part of the handshake. `consent/relationship-cmc` (from open-pryv.io 2.0.0-rc.97) is written by the server only: a client create is refused with `cmc-protected-event-write`. Its schema, and the `from` and `sentBy` fields of `message/chat-cmc`, are in the [event-types directory](/event-types/) from catalogue 1.5.0, which open-pryv.io 2.0.0-rc.97 bundles; a core of an earlier release accepts them as it does any content the catalogue does not describe.
+`consent/back-channel-cmc` is not app-facing: the plugin emits and consumes it transparently as part of the handshake. `consent/relationship-cmc` (from open-pryv.io 2.0.0-rc.97) is written by the server only: a client create is refused with `cmc-protected-event-write`. Its schema, and the `from` and `sentBy` fields of `message/chat-cmc`, are in the [event-types directory](/event-types/) from catalogue 1.5.0, which open-pryv.io 2.0.0-rc.97 bundles; a core of an earlier release accepts them as it does any content the catalogue does not describe. The pseudonymous `sentBy` of a [group's reply](/guides/group-accounts/#what-a-reply-discloses-memberattribution) (`pseudonym`, `disclosure`) comes with catalogue 1.6.0, which the open-pryv.io release after 2.0.0-rc.98 bundles.
 
 ## The handshake — a worked example
 
@@ -206,12 +206,62 @@ monitor.on('event', (event) => {
 });
 ```
 
-`content.from = { username, host }` is written by the sending core (never by its app) and the arrival is bound to the access it was written with, so it identifies the account that holds that access on yours: an app of the sender cannot forge it. What a group's core asserts about one of its members (`member: { username, host }`) is that core's claim, checked by the member's own core when the membership was requested, not by yours.
+`content.from = { username, host }` is written by the sending core (never by its app) and the arrival is bound to the access it was written with, so it identifies the account that holds that access on yours: an app of the sender cannot forge it. From the open-pryv.io release after 2.0.0-rc.98, the identity a relationship records is also checked against the named host when the relationship is made (see [Who the counterparty is](#who-the-counterparty-is-identity-bound-to-its-endpoint)). What a group's core asserts about one of its members (`member: { username, host }`) is that core's claim, checked by the member's own core when the membership was requested, not by yours.
 
 After the handshake, both sides have:
 - a chat stream `:_cmc:apps:my-study:cohort-2026:chats:<peer-slug>`,
 - a system channel `:_cmc:apps:my-study:cohort-2026:collectors:<peer-slug>`,
 - the access pair pre-wired for bi-directional delivery.
+
+## Who the counterparty is: identity bound to its endpoint
+
+From the open-pryv.io release after 2.0.0-rc.98, each core checks who the other side is before it acts on the handshake. Each party names itself (`user@host`) in content it writes: the requester in the offer the accepter reads through the link (`requesterUsername`, `requesterHost`), the accepter in the accept (`from`) the requester receives. Before that release this name was taken as written, so a server could present itself as an account of another host. A core now takes it only when the endpoint the traffic uses (the invite link on the accepter's side, the granted `apiEndpoint` on the requester's side, later the back-channel endpoint) is the one the named host's platform gives that user: its `api` URL template with `{username}` replaced, compared on scheme, host, port and path.
+
+| Named host | Where the `api` template comes from |
+|---|---|
+| The core's own platform (its identity host) | The core's own `service.api`, without a call. Covers accounts of the same core and of other cores of the platform. |
+| Pinned in [`cmc.trustedPeers`](#for-platform-operators-cmctrustedpeers) | The pin, without a call. |
+| Any other host | Its service information, read at `https://<host>/reg/service/info`, then `https://reg.<host>/service/info`, without credentials and through the same guards as every call to a counterparty. The template must sit on that host (path style, `https://<host>/<path>/{username}/`) or be `https://{username}.<host>/` (a host `x.<domain>` is accepted for `{username}.<domain>`). Results are kept 10 minutes. |
+
+What else is checked:
+
+- **On the requester's side, the grant itself.** Endpoint equality names the account, not the token. Before an incoming accept records, heals or re-pairs a relationship, the requester's core reads [`access-info`](/reference/#access-info) with the granted token and requires the grant the accepter's core minted for this account: `clientData.cmc.role` `counterparty` (or `member` for a [membership](/guides/group-accounts/#joining-a-group)), `clientData.cmc.counterparty` naming this account (every 2.0 release stamps both), and the account it opens being the named accepter. So whoever holds an invite link cannot record a relationship in another account's name on a grant that account gave them, nor re-pair an existing relationship onto it. This is one more `access-info` read per incoming accept.
+- **The offer must sit in its own offer stream.** The accepter's core refuses an offer read through a link whose event is not in that link's own offer stream, where the requester's core mints it: an event of the offer's type written elsewhere and read through a shared access is not an offer. The offer's identity fields (`requesterUsername`, `requesterHost`, and `requesterUserId` for a membership) are always stamped by the requester's core, never taken from the trigger; a `consent/request-cmc` with `capabilityRequested: true` is refused when that core cannot read its own account's identity.
+- **The verified endpoint is recorded.** New grants and back-channels carry `clientData.cmc.counterparty.verifiedEndpoint` (server-owned, like the rest of `clientData.cmc`). A back-channel on another endpoint than the relationship's is refused. A newer accept of the same account ends an older grant of the same relationship (see [Revoking](#revoking)) only when both name the same endpoint; a grant recorded without any endpoint (never paired, made before this release) is left in place until it is revoked.
+- **What your app shows.** The `from` of an accept, on the trigger and on the inbox mirror, is an identity the core checked, not a value a peer wrote. On a consent screen, show the requester as the offer's `requesterUsername` on `requesterHost`: the accepter's core accepts only an offer whose named requester owns the link, and refuses the others before anything is granted.
+
+**Limits.** The trust anchor is the DNS and TLS of the named host: a core is trusted about its own users, never about another host's; a malicious core can still speak for its own accounts. A peer core of an earlier release does not make these checks on its side. Relationships recorded before a core ran this release are not verified again; an older grant is verified when its back-channel next arrives.
+
+### Failure reasons
+
+Nothing is provisioned, minted, recorded or delivered when a check fails.
+
+| Id | Where | Retried |
+|---|---|---|
+| `cmc-counterparty-unverified` | On the accept trigger (`content.failure.reason`), and on the requester's core when an accept arrives: the claimed identity is not the one the endpoint belongs to. `failure.detail = { claimed, endpoint, cause }` (the endpoint without its token), `cause` one of `invalid-claim` (malformed name, or an endpoint with a query or a fragment), `service-info-invalid`, `host-not-anchored` (the host's template is not on that host), `endpoint-mismatch`, `destination-refused` (the lookup may not be called), `no-verifier`. | No |
+| `cmc-counterparty-verification-unavailable` | Same places: the named host's service information could not be read (timeout, network error, 5xx, 404 at both URLs). | Yes, by the [retry loop](#retries-and-the-retry-loop); or accept again later |
+| `cmc-capability-offer-not-minted` | On the accept trigger: the event read through the link is not in that link's offer stream. `failure.detail = { offerEventId, streamIds }`. | No |
+| `cmc-incoming-accept-grant-mismatch` | On the requester's core when an accept arrives: the granted access is not the one minted for this account (`failure.detail.cause`: `role`, `not-for-this-account`, `other-account`, `token-invalid`, `invalid-endpoint`, `destination-refused`, `no-confirmer`). An existing relationship keeps its pairing. | No |
+| `cmc-incoming-accept-grant-unreadable` | Same place: the check could not be made (the accepter's core unreachable, 5xx, 408 or 429, an unreadable answer). | Yes |
+| `cmc-back-channel-endpoint-mismatch` | On the accepter's core when a back-channel arrives: it names another endpoint than the one the relationship's counterparty was verified on. | No |
+| `cmc-mint-identity-unavailable` | API error on `events.create` of a `consent/request-cmc` with `capabilityRequested: true` (`400 invalid-operation`): the core could not read its own account's identity. Nothing is stored. | Write it again |
+| `cmc-protected-stream-grant` | `403 forbidden` on `accesses.create` / `accesses.update`: an app or shared access named a stream under `:_cmc:_internal`. | No |
+
+### For platform operators: `cmc.trustedPeers`
+
+A stock core answers both well-known URLs, so peers of earlier releases keep working. A platform is refused by verifying cores (`cmc-counterparty-unverified`, or `cmc-counterparty-verification-unavailable` while unreachable) when its service information is at neither URL (a reverse proxy with a path prefix), when its identity host is not the host of its `api` template, or when your core cannot reach it (a closed network). To admit such a platform, pin it in each core's configuration file:
+
+```yaml
+cmc:
+  trustedPeers:
+    - host: health.example.org
+      api: https://api.example.org/pryv/{username}/
+```
+
+- `host` is the host as the peer names itself (with its port, if any); `api` its URL template, holding `{username}` once, `https` (`http` only with `cluster.allowInsecurePeerUrl`). The list is checked at boot; the default is `[]`.
+- A pin replaces the lookup for that host; the endpoint must still be the pin's.
+- It is the only way to admit a non-standard platform: there is no switch that turns the check off.
+- A peer on a private network also needs its host in `cmc.allowedPrivateHosts`, as for every call to a counterparty.
 
 ## Sending chat messages
 
@@ -232,6 +282,10 @@ await aliceConn.api([{ method: 'events.create', params: {
 The plugin delivers the chat to Bob's matching chat stream within ~100ms. Bob's app subscribes to the same stream-id pattern (with Alice's slug) to read incoming chats.
 
 A delivered chat carries `content.from = { username, host }`, the sending account, stamped by the receiving core from the access the chat arrived with. From open-pryv.io 2.0.0-rc.97 it may also carry **`content.sentBy = { username, host }`**: a member of a [group account](/guides/group-accounts/#replying-to-a-patient) who wrote it, the group being `from`. `sentBy` is set by the platform: a value sent by an app is dropped when the chat is created and kept as stored on update, and a receiving core keeps a delivered one only when it is exactly two plain strings. It is the sending core's claim about its member, as trustworthy as that core. Show it as "sent by" under `from`; a core of an earlier release stores a delivered `sentBy` without that check.
+
+**Do not assume `sentBy.username`.** From the open-pryv.io release after 2.0.0-rc.98, a group chooses what its members' replies disclose ([`memberAttribution`](/guides/group-accounts/#what-a-reply-discloses-memberattribution)): `sentBy` may then be `{ pseudonym }` (`mp_` and 22 base64url characters, a stable id of the member within the group, never an account: show it as "a team member", with a short tag from it if members must be told apart), or absent. A receiving core keeps a delivered `{ pseudonym }` only when it is well formed and the receiving account is not itself a group, and drops it (never refuses the message) otherwise, or when its event-type catalogue does not describe it yet.
+
+**A counterparty changes only the messages it wrote** (from the open-pryv.io release after 2.0.0-rc.98). The other side's access on your account (the back-channel, or the grant the requester's core delivers through) may update, trash or delete a chat or system message (`message/chat-cmc`, `notification/alert-cmc`, `notification/ack-cmc`, the scope request and update), or any event on a `chats` / `collectors` stream, or change its attachments, only when it created that event (its `createdBy`). Otherwise the call is refused with `403 forbidden` and `error.data.id: 'cmc-counterparty-not-author'`, and nothing changes: your own messages, and a group's copies of its members' replies, cannot be changed by the peer. Deliveries between cores are creates only, so no flow relied on it. Access permission levels are unchanged.
 
 **Features gating.** A relationship's `features` are resolved by the server from the offer (`content.request.features`, each one true unless set to `false`); the accept may only narrow them. The resolved pair is recorded on the accept event and on both relationship accesses (`clientData.cmc.features`): read it there, not the existence of a chat stream, to decide whether to offer chat. A relationship without chat has no `chats:<counterparty-slug>` stream and no chat permission on either side (the `chats` parent stays), so a chat write gets `unknown-referenced-resource`, and a counterparty writing a `message/chat-cmc` directly with its relationship token is refused with `403`, `data.id: 'cmc-chat-disabled'`. Relationships accepted before open-pryv.io 2.0.0-rc.38 keep their chat stream; on them sends reject with `cmc-chat-disabled` when `features.chat` is false, surfaced by `cmc.sendChat()` as a `CmcError({ id: cmc.errorIds.CHAT_DISABLED })`.
 
