@@ -8,7 +8,7 @@ description: How an application proves an email address at sign-up, verifies fur
 A Pryv.io account can hold several email addresses, and each one carries a verification state. Two independent features put that state there:
 
 - **at registration**, the platform can require the address to be proved before the account exists. The holder receives a code and pastes it back;
-- **on an account**, an address can be proved afterwards. The holder receives a link and opens it, or, from the open-pryv.io release after 2.0.0-rc.98, types the short code printed beside it.
+- **on an account**, an address can be proved afterwards. The holder receives a link and opens it, or, from open-pryv.io 2.0.0-rc.99, types the short code printed beside it.
 
 Both are operator settings, so the same application code runs against platforms that use neither, one, or both. This guide is for application developers. For the configuration side, which keys turn these on and what they require, see [email configuration](/customer-resources/emails-setup/#email-verification).
 
@@ -100,7 +100,7 @@ Two things worth knowing: the code is minted platform-wide, so in a cluster it v
 
 ### Accounts created by a delegate
 
-From the open-pryv.io release after 2.0.0-rc.98, an account created by a delegate ([`delegations.createAccount`](/guides/account-delegation/#the-email-address-of-a-controlled-account)) follows the same rule. Where registration requires a proved address, pass the `emailProof` of step 2 for the address to be the account's email; without it the address is recorded as pending and a verification mail is sent to it, as for an address added to an account.
+From open-pryv.io 2.0.0-rc.99, an account created by a delegate ([`delegations.createAccount`](/guides/account-delegation/#the-email-address-of-a-controlled-account)) follows the same rule. Where registration requires a proved address, pass the `emailProof` of step 2 for the address to be the account's email; without it the address is recorded as pending and a verification mail is sent to it, as for an address added to an account.
 
 ## Verifying addresses on an existing account
 
@@ -152,7 +152,7 @@ Notes for that page:
 
 ### The short code
 
-From the open-pryv.io release after 2.0.0-rc.98 the verification mail (the welcome mail of an unproved founding address, an added address, a resend, an address given to [`delegations.createAccount`](#accounts-created-by-a-delegate)) also carries a short code, `XXXX-XXXX`: 8 characters, none of `0`, `O`, `1` or `I`. It serves a holder who reads the mail on another device than the one where your app waits: offer a code field there. The same call accepts it:
+From open-pryv.io 2.0.0-rc.99 the verification mail (the welcome mail of an unproved founding address, an added address, a resend, an address given to [`delegations.createAccount`](#accounts-created-by-a-delegate)) also carries a short code, `XXXX-XXXX`: 8 characters, none of `0`, `O`, `1` or `I`. It serves a holder who reads the mail on another device than the one where your app waits: offer a code field there. The same call accepts it:
 
 ```http
 POST /:username/account/verify-email
@@ -176,7 +176,7 @@ An address verified by code reads `verificationMethod: "email-code"`, as one pro
 
 ### The first proved address of an account without email
 
-From the open-pryv.io release after 2.0.0-rc.98, when the account has no primary email, the address proved by `verify-email` becomes it: no `setPrimary` call is needed, and the answer carries `primary: true`.
+From open-pryv.io 2.0.0-rc.99, when the account has no primary email, the address proved by `verify-email` becomes it: no `setPrimary` call is needed, and the answer carries `primary: true`.
 
 ```json
 { "email": "kim@example.com", "primary": true }
@@ -220,7 +220,7 @@ It is the case of an account created by its delegate with a pending address, and
 | Value | Proved? | How it got there |
 |---|---|---|
 | `email-link` | yes | the holder opened a one-time link mailed to the address |
-| `email-code` | yes | the holder pasted a code mailed to the address while creating the account, or (from the open-pryv.io release after 2.0.0-rc.98) the code of a verification mail |
+| `email-code` | yes | the holder pasted a code mailed to the address while creating the account, or (from open-pryv.io 2.0.0-rc.99) the code of a verification mail |
 | `operator` | yes | the platform operator vouched for it |
 | `registration` | no | the founding address, asserted at sign-up |
 | `legacy` | no | set through the singular `email` field |

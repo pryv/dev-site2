@@ -4865,7 +4865,7 @@ module.exports = exports =
       v2Tag: true
       http: "GET /account/group-settings"
       description: """
-                   Returns the settings of a [group account](/guides/group-accounts/): what a member's chat reply discloses to the patient (`memberAttribution`). From the open-pryv.io release after 2.0.0-rc.98. Requires a personal access token: the account owner's, or a delegate administrator's ([account delegation](/guides/account-delegation/)); a membership, an app or a shared access is refused. Any account may read it: an account that never set it, a group or not, answers the default.
+                   Returns the settings of a [group account](/guides/group-accounts/): what a member's chat reply discloses to the patient (`memberAttribution`). From open-pryv.io 2.0.0-rc.99. Requires a personal access token: the account owner's, or a delegate administrator's ([account delegation](/guides/account-delegation/)); a membership, an app or a shared access is refused. Any account may read it: an account that never set it, a group or not, answers the default.
                    """
       params:
         properties: []
@@ -4907,7 +4907,7 @@ module.exports = exports =
       v2Tag: true
       http: "PUT /account/group-settings"
       description: """
-                   Sets what a member's chat reply discloses to the patient, for a [group account](/guides/group-accounts/). From the open-pryv.io release after 2.0.0-rc.98. Requires a personal access token: the account owner's, or a delegate administrator's; a membership, an app or a shared access is refused. The call is audited, and every change is kept as a version of the setting (with the access that made it). It may be set before the group has any member.
+                   Sets what a member's chat reply discloses to the patient, for a [group account](/guides/group-accounts/). From open-pryv.io 2.0.0-rc.99. Requires a personal access token: the account owner's, or a delegate administrator's; a membership, an app or a shared access is refused. The call is audited, and every change is kept as a version of the setting (with the access that made it). It may be set before the group has any member.
 
                    The mode is applied when a member writes a reply and recorded on the group's copy of that message; delivery, retries included, follows that record, so a change applies to new messages only. A setting that cannot be read when a member writes refuses the write (`500 unexpected-error`) rather than disclose more.
 
@@ -5099,7 +5099,7 @@ module.exports = exports =
       http: "POST /account/request-password-reset"
       description: """
                    Requests the resetting of the user's password. An e-mail containing an expiring reset token (e.g. in a link) will be sent to the user.
-                   It goes to the account's (primary) email. From the open-pryv.io release after 2.0.0-rc.98, an account that has none (it never had one, or its only address awaits verification) is answered as when the mail is sent, and no mail is attempted.
+                   It goes to the account's (primary) email. From open-pryv.io 2.0.0-rc.99, an account that has none (it never had one, or its only address awaits verification) is answered as when the mail is sent, and no mail is attempted.
                    This method requires that the `appId` and `Origin` (or `Referer`) header comply with the [trusted app verification](##{basics.getDocId("trusted-apps-verification")}).
                    """
       params:
@@ -5189,7 +5189,7 @@ module.exports = exports =
       description: """
                    Marks an email address of the account as verified, with the token mailed to that address when it was added or resent through the `emails` operations of [update account information](##{_getDocId("account", "account.update")}). The mailed link opens the page set by the platform (`auth.emailVerificationPageURL`) with the `verifyToken` and `username` query parameters; that page calls this method. See the [email verification guide](/guides/email-verification/).
 
-                   From the open-pryv.io release after 2.0.0-rc.98 the mail also carries a short code, `XXXX-XXXX`, which this method accepts as `code` (see [the short code](/guides/email-verification/#the-short-code)). Exactly one of `token` and `code` is expected. A code works once and expires with the link; it dies after `account.emailVerification.codeMaxAttempts` (5) wrong tries, and after `codeFailuresPerDay` (10) wrong tries on one address of the account within a day, codes for that address are refused until the day has passed (the link still works). Verifying by link or by code ends both.
+                   From open-pryv.io 2.0.0-rc.99 the mail also carries a short code, `XXXX-XXXX`, which this method accepts as `code` (see [the short code](/guides/email-verification/#the-short-code)). Exactly one of `token` and `code` is expected. A code works once and expires with the link; it dies after `account.emailVerification.codeMaxAttempts` (5) wrong tries, and after `codeFailuresPerDay` (10) wrong tries on one address of the account within a day, codes for that address are refused until the day has passed (the link still works). Verifying by link or by code ends both.
 
                    No access token: the mailed token or code is the credential. This method requires that the `appId` and `Origin` (or `Referer`) header comply with the [trusted app verification](##{basics.getDocId("trusted-apps-verification")}).
                    """
@@ -5198,7 +5198,7 @@ module.exports = exports =
           key: "token"
           type: "string"
           description: """
-                       The verification token mailed to the address (the `verifyToken` query parameter of the link). From the open-pryv.io release after 2.0.0-rc.98 it is optional: send `token` or `code`, not both. A value of 16 characters or less sent here is read as a code, so a page with one field can post what the holder pasted.
+                       The verification token mailed to the address (the `verifyToken` query parameter of the link). From open-pryv.io 2.0.0-rc.99 it is optional: send `token` or `code`, not both. A value of 16 characters or less sent here is read as a code, so a page with one field can post what the holder pasted.
                        """
           optional: true
         ,
@@ -5206,14 +5206,14 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       From the open-pryv.io release after 2.0.0-rc.98: the short code printed in the mail (`XXXX-XXXX`, at most 32 characters sent). Case, spaces and dashes are ignored.
+                       From open-pryv.io 2.0.0-rc.99: the short code printed in the mail (`XXXX-XXXX`, at most 32 characters sent). Case, spaces and dashes are ignored.
                        """
         ,
           key: "email"
           type: "string"
           optional: true
           description: """
-                       From the open-pryv.io release after 2.0.0-rc.98, with a code: the address the code was mailed to. Without it, the code is tried on every address of the account awaiting verification, and a wrong value costs one try on each.
+                       From open-pryv.io 2.0.0-rc.99, with a code: the address the code was mailed to. Without it, the code is tried on every address of the account awaiting verification, and a wrong value costs one try on each.
                        """
         ,
           key: "appId"
@@ -5235,7 +5235,7 @@ module.exports = exports =
           type: "boolean"
           optional: true
           description: """
-                       From the open-pryv.io release after 2.0.0-rc.98: `true` when the account had no primary email and the address became it; absent otherwise.
+                       From open-pryv.io 2.0.0-rc.99: `true` when the account had no primary email and the address became it; absent otherwise.
                        """
         ]
       errors: [
@@ -5248,7 +5248,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     From the open-pryv.io release after 2.0.0-rc.98: neither `token` nor `code`, or both.
+                     From open-pryv.io 2.0.0-rc.99: neither `token` nor `code`, or both.
                      """
       ]
       examples: [
@@ -5609,14 +5609,14 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       Optional e-mail address for the new account. From the open-pryv.io release after 2.0.0-rc.98 (at most 300 characters), on a platform whose registration requires a proved address it is stored as the account's email only with `emailProof`; without it the account is created with no email, the address is recorded as pending (it reserves nothing) and a verification mail is sent to it: its holder makes it the account's email by proving it. The setting of the core that creates the account decides (`account.emailVerification.requireAtRegistration`). On other platforms it is stored as given. See [the email address of a controlled account](/guides/account-delegation/#the-email-address-of-a-controlled-account).
+                       Optional e-mail address for the new account. From open-pryv.io 2.0.0-rc.99 (at most 300 characters), on a platform whose registration requires a proved address it is stored as the account's email only with `emailProof`; without it the account is created with no email, the address is recorded as pending (it reserves nothing) and a verification mail is sent to it: its holder makes it the account's email by proving it. The setting of the core that creates the account decides (`account.emailVerification.requireAtRegistration`). On other platforms it is stored as given. See [the email address of a controlled account](/guides/account-delegation/#the-email-address-of-a-controlled-account).
                        """
         ,
           key: "emailProof"
           type: "string"
           optional: true
           description: """
-                       From the open-pryv.io release after 2.0.0-rc.98: the proof that the holder controls `email`, from [verify an email challenge](/reference-system/#verify-an-email-challenge), as a registration sends it. Used where registration requires a proved address, ignored elsewhere. It is consumed once the creation is complete: a creation that fails leaves it usable for a retry.
+                       From open-pryv.io 2.0.0-rc.99: the proof that the holder controls `email`, from [verify an email challenge](/reference-system/#verify-an-email-challenge), as a registration sends it. Used where registration requires a proved address, ignored elsewhere. It is consumed once the creation is complete: a creation that fails leaves it usable for a retry.
                        """
         ,
           key: "password"
@@ -5637,7 +5637,7 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       Optional two-letter language code for the new account.
+                       Optional language of the new account: a language tag of 1 to 5 characters (`en`, `pt-BR`).
                        """
         ,
           key: "invitationToken"
@@ -5660,7 +5660,7 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       From the open-pryv.io release after 2.0.0-rc.98, when `email` was given: `"proved"` (the account's email, proved by `emailProof`), `"asserted"` (the account's email, the platform asks no proof) or `"pending"` (not the account's email until its holder proves it). Also absent when the core that creates the account runs an earlier release, which stores the address without proof.
+                       From open-pryv.io 2.0.0-rc.99, when `email` was given: `"proved"` (the account's email, proved by `emailProof`), `"asserted"` (the account's email, the platform asks no proof) or `"pending"` (not the account's email until its holder proves it). Also absent when the core that creates the account runs an earlier release, which stores the address without proof.
                        """
         ,
           key: "emailVerificationSent"
@@ -5734,13 +5734,13 @@ module.exports = exports =
         key: "forbidden"
         http: "403"
         description: """
-                     From the open-pryv.io release after 2.0.0-rc.98, with `data.emailVerificationRequired: true`: `emailProof` is not valid for `email` (wrong, expired or already used), on a platform whose registration requires a proved address. Nothing is created and no invitation token is used.
+                     From open-pryv.io 2.0.0-rc.99, with `data.emailVerificationRequired: true`: `emailProof` is not valid for `email` (wrong, expired or already used), on a platform whose registration requires a proved address. Nothing is created and no invitation token is used.
                      """
       ,
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     From the open-pryv.io release after 2.0.0-rc.98: `email` (300 characters), `emailProof` (256) or `language` (a language tag of 1 to 5 characters) is not a string within these bounds; `data.param` names it.
+                     From open-pryv.io 2.0.0-rc.99: `email` (300 characters), `emailProof` (256) or `language` (a language tag of 1 to 5 characters) is not a string within these bounds; `data.param` names it.
                      """
       ]
       examples: [

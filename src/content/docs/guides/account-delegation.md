@@ -78,7 +78,7 @@ On a multi-core platform, `core` selects which core hosts the new account (it de
 - While the platform setup is pending, the call answers `403 forbidden`, as registration does. The core the request reaches checks it, and so does the core that creates the account, whatever asked it.
 - An operator may let any account create controlled accounts whatever the registration policy (`delegation.accountCreation.followRegistrationPolicy: false`).
 
-The platform does not say beforehand whether a token is needed: a client that does not know shows a token field once the call answers `invitationToken-invalid`. One account creates a limited number of accounts a day, whatever the policy (see [Limits](#limits)). An email already held by another account answers `409 item-already-exists` with `data: { email }`, as registration answers it (until 2.0.0-rc.98: `409 delegation-username-taken`); like a wrong token, such a refusal counts toward the daily limit. The address given is not proved, also on a platform that requires a verified email at registration.
+The platform does not say beforehand whether a token is needed: a client that does not know shows a token field once the call answers `invitationToken-invalid`. One account creates a limited number of accounts a day, whatever the policy (see [Limits](#limits)). An email already held by another account answers `409 item-already-exists` with `data: { email }`, as registration answers it (until 2.0.0-rc.98: `409 delegation-username-taken`); like a wrong token, such a refusal counts toward the daily limit. Where registration requires a proved address, see [the email address of a controlled account](#the-email-address-of-a-controlled-account).
 
 ## Requesting a delegate — the attach handshake
 
@@ -399,7 +399,7 @@ The genuine-login detach rule and the delegate's power to set credentials fit to
 
 ## The email address of a controlled account
 
-From the open-pryv.io release after 2.0.0-rc.98, `delegations.createAccount` follows the email proof of registration. Whether a proved address is required is the setting of the core that creates the account, advertised as `features.emailVerification.atRegistration` in the [service information](/guides/email-verification/#first-ask-the-platform-what-it-does).
+From open-pryv.io 2.0.0-rc.99, `delegations.createAccount` follows the email proof of registration. Whether a proved address is required is the setting of the core that creates the account, advertised as `features.emailVerification.atRegistration` in the [service information](/guides/email-verification/#first-ask-the-platform-what-it-does).
 
 | Platform | What you send | What becomes of the address | `emailStatus` |
 | --- | --- | --- | --- |
@@ -668,8 +668,8 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
 | | |
 | --- | --- |
 | `username` | string — the new account's username. |
-| `email` | string (optional): omit for an account with no email. From the open-pryv.io release after 2.0.0-rc.98, where registration requires a proved address it is the account's email only with `emailProof`, and pending otherwise (see [the email address of a controlled account](#the-email-address-of-a-controlled-account)). |
-| `emailProof` | string (optional): from the open-pryv.io release after 2.0.0-rc.98, the proof of the address, as a registration sends it. |
+| `email` | string (optional): omit for an account with no email. From open-pryv.io 2.0.0-rc.99, where registration requires a proved address it is the account's email only with `emailProof`, and pending otherwise (see [the email address of a controlled account](#the-email-address-of-a-controlled-account)). |
+| `emailProof` | string (optional): from open-pryv.io 2.0.0-rc.99, the proof of the address, as a registration sends it. |
 | `password` | string (optional) — omit for an account reachable only through its delegates. |
 | `core` | string (optional) — target core on a multi-core platform; defaults to the caller's own core. |
 | `language` | string (optional) — the account's language. |
@@ -682,7 +682,7 @@ Creates a brand-new account controlled by the caller. The relationship is `activ
   "status": "active", "activatedAt": 1789000100 } }
 ```
 
-From the open-pryv.io release after 2.0.0-rc.98, when an `email` was given the answer also carries `emailStatus` (`proved`, `asserted` or `pending`) and, with `pending`, `emailVerificationSent`.
+From open-pryv.io 2.0.0-rc.99, when an `email` was given the answer also carries `emailStatus` (`proved`, `asserted` or `pending`) and, with `pending`, `emailVerificationSent`.
 
 **Errors**
 
@@ -697,8 +697,8 @@ From the open-pryv.io release after 2.0.0-rc.98, when an `email` was given the a
 | 429 | `delegation-too-many-accounts-created` | From 2.0.0-rc.99: this account created as many accounts in a day as it may; `Retry-After`, `data: { limit, retryAfterSeconds }`. |
 | 502 | `delegation-creation-failed` | Account creation failed; any partial state is rolled back. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
-| 403 | `forbidden` | From the open-pryv.io release after 2.0.0-rc.98, with `data.emailVerificationRequired: true`: `emailProof` is not valid for the address; nothing is created. |
-| 400 | `invalid-parameters-format` | From the open-pryv.io release after 2.0.0-rc.98: `email` (at most 300 characters), `emailProof` (256) or `language` (a language tag of 1 to 5 characters) is out of bounds or not a string; `data.param` names it. |
+| 403 | `forbidden` | From open-pryv.io 2.0.0-rc.99, with `data.emailVerificationRequired: true`: `emailProof` is not valid for the address; nothing is created. |
+| 400 | `invalid-parameters-format` | From open-pryv.io 2.0.0-rc.99: `email` (at most 300 characters), `emailProof` (256) or `language` (a language tag of 1 to 5 characters) is out of bounds or not a string; `data.param` names it. |
 
 ### Remove a delegate
 
