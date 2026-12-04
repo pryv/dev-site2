@@ -521,7 +521,7 @@ module.exports = exports =
               key: "notified"
               type: "`mail`|`audit-only`"
               description: """
-                          `mail` when the mail to the account was sent, `audit-only` when only its audit trail records the release: mail not configured, the notice switched off, the account has no email address, or the send failed.
+                          `mail` when the mail to the account was sent, `audit-only` when only its audit trail records the release: mail not configured, the notice switched off, the account has no email address, the send failed, or (from open-pryv.io 2.0.0-rc.100) its stored address is held by another account now (an account restored from an older backup), as for the password reset and the MFA change notice.
                           """
             ]
           errors: [
@@ -1832,6 +1832,8 @@ module.exports = exports =
             type: "boolean"
             description: """
                         `true` if registration would refuse the username: an account holds it (as its username or a former one), or the platform answers that name itself (reserved names, DNS records). `false` otherwise.
+
+                        From open-pryv.io 2.0.0-rc.100 the reserved names include the first segment of every account route: `access-info`, `accesses`, `delegations`, `events`, `oauth-apps`, `oauth-publisher`, `shared-secrets`, `streams`, `webhooks` joined `account`, `profile` and the others. An existing account of such a name keeps working by path (`https://{hostname}/events/events`) and restores from a backup; on its own host (`https://events.<domain>/events`) that path is read as the account's root.
                         """
           ]
         errors: [
@@ -2097,6 +2099,8 @@ module.exports = exports =
         server: "register"
         description: """
                     Get the core of a Pryv.io account according to the given username or email. You must provide **only** one of them.
+
+                    **By email the answer is a core URL only**, never an API endpoint naming the account (from open-pryv.io 2.0.0-rc.100, **behaviour change**): on a multi-core platform the core of the account holding the address, otherwise this core's own URL, for a known address as for an unknown one. Before, a single core answered the account's API endpoint (holding its username) in cleartext mode, and `404` for a known address in hashed mode. To learn the username, use [get username from email](#get-username-from-email). By email the lookup is counted with the other public email lookups (30 a minute per client address, then `429`). Lookups by username are unchanged.
                     """
         params:
           properties: [
@@ -2109,7 +2113,7 @@ module.exports = exports =
             key: "email"
             type: "string"
             description: """
-                        The email to look for. When using the email parameter, you will always get a core returned, even if no such email is registered.
+                        The email to look for. When using the email parameter, you will always get a core URL returned, even if no such email is registered.
                         This is meant to prevent email discovery.
                         """
           ]
@@ -2150,7 +2154,7 @@ module.exports = exports =
 
                     It is a `POST` so the blinded value never appears in a URL. An unknown namespace and an id nobody claimed give the same answer, `404 unknown-resource`.
 
-                    Every lookup counts toward a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the refused claims of [claim an external id](/reference/#claim-an-external-id): at most 10 in a one-minute window opened by the first. Past it the lookup is refused with `429 too-many-attempts` until the window ends. The address is read through `http.trustedProxies`.
+                    Every lookup counts toward a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the refused claims of [claim an external id](/reference/#claim-an-external-id): at most 10 in a one-minute window opened by the first. Past it the lookup is refused with `429 too-many-attempts` until the window ends. The address is read through `http.trustedProxies`. Users behind one NAT, or a bridge server, share that budget with their claims (see [claim an external id](/reference/#claim-an-external-id)). From open-pryv.io 2.0.0-rc.100 the method (`auth.extIdCores`) is refused inside a batch call or over socket.io (`invalid-operation`), as the email lookups are: through them the budget did not apply.
                     """
         params:
           properties: [

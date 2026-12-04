@@ -90,6 +90,8 @@ module.exports = exports =
       optional: true
       description: """
                    The `type`-specific content of the event, if any.
+
+                   From open-pryv.io 2.0.0-rc.100 at most 10 MiB by default (the UTF-8 bytes of its JSON; `limits.events.maxContentBytes`, see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)). Pictures and other media belong in attachments, not in `content` as base64, which makes them 4/3 of their size.
                    """
     ,
       key: "tags"
@@ -533,6 +535,14 @@ module.exports = exports =
                      Bytes used by attached files.
                      """
       ]
+    ,
+      key: "quotas"
+      type: "object"
+      optional: true
+      readOnly: true
+      description: """
+                   From open-pryv.io 2.0.0-rc.100, when the platform sets at least one [account quota](/customer-resources/rate-limiting/#account-quotas): one entry per quota set, `events`, `attachmentBytes`, `accesses`, each `{ limit, used }`. `used` is counted up to one above the limit for `events` and `accesses`: `limit + 1` means above it. The field is absent when no quota is set, and when a figure cannot be counted.
+                   """
     ]
     examples: []
 
@@ -749,6 +759,10 @@ module.exports = exports =
                    ```
 
                    `scopes` is alterable: include it in an [update webhook](#methods-webhooks-webhooks-update) call to change the subscriptions of an existing webhook.
+
+                   **Streams a scope cannot name** (from open-pryv.io 2.0.0-rc.100, **behaviour change**): the internal streams of cross-account messaging and account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), as a bare id, `streamId`, `any` or `all`, with or without the do-not-expand marker `!`. [Get events](#get-events) never returns those records, and a scope's match told about them. Refused `400 invalid-parameters-format` on create and update. A stored scope naming one is dropped at the webhook's next rescope (below); a webhook left without scopes is set `inactive`.
+
+                   **Rescope.** The scopes are resolved again after a stream is created, moved, trashed or deleted, and after the webhook's access changes. From open-pryv.io 2.0.0-rc.100 only a scope the access is refused (an error answer below 500) is dropped there; any other failure (storage, an unexpected error) is logged and the stored scopes are kept. Before, it dropped the scope for good and could set the webhook `inactive`.
                    """
     ].concat(changeTrackingProperties("webhook"))
     examples: [

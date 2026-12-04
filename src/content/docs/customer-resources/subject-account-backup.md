@@ -104,7 +104,7 @@ npm install
 npm start
 ```
 
-The CLI prompts for service-info URL, username, password, trashed-data inclusion, attachments inclusion, events chunk size, per-access version history inclusion. The output lands in `./backup/<apiEndpoint>/`, with a portable `sync-state.json` next to the JSON resources. Restore via `npm run restore <path-to-backup-directory>` (marked experimental — audit / webhooks / accesses are deliberately not replayed).
+The CLI prompts for service-info URL, username, password, trashed-data inclusion, attachments inclusion, events chunk size, per-access version history inclusion. The output lands in `./backup/<apiEndpoint>/`, with a portable `sync-state.json` next to the JSON resources. Restore via `npm run restore <path-to-backup-directory>` (marked experimental — audit / webhooks / accesses are deliberately not replayed). The restore writes through the API with the owner's token, so it meets the target platform's [size limits and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (from open-pryv.io 2.0.0-rc.100): an owner whose backup holds larger items asks the operator to raise the limit meanwhile.
 
 ## Related
 

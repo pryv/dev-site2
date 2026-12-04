@@ -109,6 +109,10 @@ Apps must NEVER write to `:_cmc:_internal:*`. They write to their own `:_cmc:app
 
 **An offer cannot ask for these streams** (from open-pryv.io 2.0.0-rc.53). A `consent/request-cmc` whose `request.permissions` names a stream the plugin manages on the accepter's account (`:_cmc:inbox`, the `:_cmc:_internal` subtree, a `chats:<peer>` or `collectors:<peer>` stream, the `:_cmc:apps` root) is refused when written, with `400 invalid-operation` and `error.data.id: 'cmc-invalid-event-content'` (the stream named in `error.data.errors`). The accepter's core refuses such an offer again when accepting it (`content.failure.reason: 'cmc-offer-stream-not-offerable'`, not retried), whatever the requester's core checked. `*` and the accepter's own `:_cmc:apps:<app>[:<path>]` streams stay offerable; either one includes the chat and collector streams of every relationship under it, which the consent screen should make plain. On earlier releases such an offer was accepted, and only the order of two permission entries kept the accepter's inbox unreadable to the requester.
 
+**What an offer says about its requester is bounded** (from open-pryv.io 2.0.0-rc.100). In a `consent/request-cmc`, `requesterMeta` holds at most 200 characters for `displayName`, `appId` and `username`, 2048 for `appUrl`, 253 for `host`, 1000 for any other string, and 8 KB of JSON in all; larger is refused when written (`cmc-invalid-event-content`). Offers already written, and those of another core, are read as before.
+
+**No token writes in `:_cmc:_internal`** (from open-pryv.io 2.0.0-rc.100). Creating an event there, or moving one into it (the retry queue, the member records, the responses of an invite), is refused with `403 forbidden` and `error.data.id: 'cmc-protected-event-write'` for every token, the account owner's personal token included, as it already was for app and shared tokens. An invite's own access still writes its responses. On earlier releases a personal token could store such an event; the plugin never acted on it.
+
 ## Event types
 
 CMC types follow the Pryv `<class>/<format>` convention. Implementation formats are suffixed with `-cmc` so the [data-types directory](/event-types/) groups CMC entries together within shared classes.
@@ -213,6 +217,18 @@ After the handshake, both sides have:
 - a system channel `:_cmc:apps:my-study:cohort-2026:collectors:<peer-slug>`,
 - the access pair pre-wired for bi-directional delivery.
 
+### When the accept reads `completed`
+
+From open-pryv.io 2.0.0-rc.100 (**behaviour change, no wire change**) Alice's core handles an accept delivered through an invite link **before** it answers the delivery, for up to 5 s (past that it answers and finishes in the background, as before). So when Bob's trigger reads `completed`, a single-use link normally already reads `consumed` ([`access-info`](/reference/#access-info) of the link, `clientData.cmc.capability.state`), the invite `accepted`, and the back-channel is in place.
+
+- **Before**, the answer went first, and the link could still read `open` for a moment after the accept completed (seconds on a core that had just restarted). A second accepter was refused in that window all the same: it was a display lag only.
+- **Poll briefly** when you check the link or the invite right after an accept: with a requester core of an earlier release, or a slow one (past the 5 s), `consumed` can still follow `completed` by a moment.
+- Accepting can take slightly longer on Bob's side, since it now includes Alice's core handling. A waiting delivery holds one of Alice's account in-flight call slots (and one of the link's access) for up to the 5 s; at most 6 deliveries per account wait at a time in one API process, the next ones are answered at once as before.
+- An accept Alice's core refuses (identity or grant check) is still answered `201`: the outcome is recorded on Alice's side only.
+- **A redelivered accept whose earlier answer was lost** (a cut connection, a timeout, a 5xx), meeting a consumed link while Bob's grant has no back-channel yet, no longer deletes the grant: the earlier delivery may be the one that consumed the link. The trigger is retried with the failure reason `cmc-handler-accept-awaiting-pairing` (retryable) and completes once the back-channel arrived. A grant still unpaired when the retries run out is released, as for any final failure (see [Retries and the retry loop](#retries-and-the-retry-loop)).
+
+**Counterparties on the same core.** When both accounts are on the same core, that core reaches the other side in-process, without a call to its own public URL. From open-pryv.io 2.0.0-rc.100 this holds for the scope-update notice of `accesses.update`, the revocation notice of a delegation detach and the [group-member sweep](/guides/group-accounts/), as it already did for the revocation of `accesses.delete`: a core that cannot reach its own public URL (or whose peer rules refuse it) no longer loses those notices. An in-process delivery answers as the HTTP route does: a body that is not JSON `400 invalid-request-structure`, any other failure that is not an API error `500 unexpected-error` without its message (logged).
+
 ## Who the counterparty is: identity bound to its endpoint
 
 From open-pryv.io 2.0.0-rc.99, each core checks who the other side is before it acts on the handshake. Each party names itself (`user@host`) in content it writes: the requester in the offer the accepter reads through the link (`requesterUsername`, `requesterHost`), the accepter in the accept (`from`) the requester receives. Before that release this name was taken as written, so a server could present itself as an account of another host. A core now takes it only when the endpoint the traffic uses (the invite link on the accepter's side, the granted `apiEndpoint` on the requester's side, later the back-channel endpoint) is the one the named host's platform gives that user: its `api` URL template with `{username}` replaced, compared on scheme, host, port and path.
@@ -281,6 +297,8 @@ await aliceConn.api([{ method: 'events.create', params: {
 
 The plugin delivers the chat to Bob's matching chat stream within ~100ms. Bob's app subscribes to the same stream-id pattern (with Alice's slug) to read incoming chats.
 
+**Slugs.** A counterparty's slug is `<username>--<host slug>`, the host with every `.` replaced by `-`. Build and read it with `counterpartySlug` and `parseCounterpartySlug` of `@pryv/cmc`, never by splitting on `--`: a name may hold a double hyphen itself (an account `ab--cd`, a punycode host `xn--...`), and from open-pryv.io 2.0.0-rc.100 such a run of two or more hyphens is written with one more, so that the separator is the only run of exactly two (`ab--cd` on `pryv.me`: `ab---cd--pryv-me`). Before that release an account or a platform with such a name could not accept or receive a consent. Every slug and stream id that exists is unchanged. Both platforms of such a relationship must run that release: against an older core the handshake still fails (on the older side), and a grant the newer accepter made stays without its back-channel until then (revoke it, or accept again once the other platform is upgraded). The helpers follow the rule in the `@pryv/cmc` release after 3.26.0.
+
 A delivered chat carries `content.from = { username, host }`, the sending account, stamped by the receiving core from the access the chat arrived with. From open-pryv.io 2.0.0-rc.97 it may also carry **`content.sentBy = { username, host }`**: a member of a [group account](/guides/group-accounts/#replying-to-a-patient) who wrote it, the group being `from`. `sentBy` is set by the platform: a value sent by an app is dropped when the chat is created and kept as stored on update, and a receiving core keeps a delivered one only when it is exactly two plain strings. It is the sending core's claim about its member, as trustworthy as that core. Show it as "sent by" under `from`; a core of an earlier release stores a delivered `sentBy` without that check.
 
 **Do not assume `sentBy.username`.** From open-pryv.io 2.0.0-rc.99, a group chooses what its members' replies disclose ([`memberAttribution`](/guides/group-accounts/#what-a-reply-discloses-memberattribution)): `sentBy` may then be `{ pseudonym }` (`mp_` and 22 base64url characters, a stable id of the member within the group, never an account: show it as "a team member", with a short tag from it if members must be told apart), or absent. A receiving core keeps a delivered `{ pseudonym }` only when it is well formed and the receiving account is not itself a group, and drops it (never refuses the message) otherwise, or when its event-type catalogue does not describe it yet.
@@ -322,7 +340,7 @@ await aliceConn.api([{ method: 'events.create', params: {
   streamIds: [':_cmc:apps:my-study:cohort-2026'],
   type: 'consent/revoke-cmc',
   content: {
-    accessId: backChannelAccessId,         // the local access being revoked
+    accessId: backChannelAccessId,         // the local access being revoked (with or without its serial)
     reason: { en: 'study complete' }
   }
 }}]);
@@ -355,11 +373,42 @@ To change the terms of a relationship (wider permissions, `accessType: 'app'`), 
 
 **The chat and collector streams outlive the relationship.** A revoke, from either side, deletes the relationship accesses but keeps each side's `chats:<peer>` and `collectors:<peer>` streams and their events. Once no relationship access serves that scope and counterparty any more, the account owner may delete them with [`streams.delete`](/reference/#methods-streams-streams-delete): trash, then delete, with `mergeEventsWithParent: false`, which deletes the messages with the stream (from open-pryv.io 2.0.0-rc.72; earlier releases refuse it with `cmc-reserved-stream-undeletable`). An expired relationship access still counts: delete it first. The collector stream also carries your own alerts, scope requests and, when you posted it there, your revoke record: deleting it erases those too, so keep it if you need the trail. A stream trashed but not yet deleted is restored when the same peer accepts again under the same scope. While the relationship lasts they stay undeletable, `mergeEventsWithParent: true` is refused (it would move the messages into the plugin's `chats` / `collectors` parent), and the parents stay reserved.
 
+### Access ids that carry a serial
+
+After an [`accesses.update`](/reference/#methods-accesses-accesses-update), the API gives an access's id as `<base>:<serial>`. From open-pryv.io 2.0.0-rc.100 the consent triggers read both forms:
+
+- **`consent/revoke-cmc`**: the part before `:` designates the access, whatever the serial, an outdated one included: a withdrawal is never refused because the grant was updated meanwhile. The write gate judges that same access, so a writer that may not end it gets `403 cmc-revoke-forbidden` at once.
+- **`consent/scope-update-cmc`**: `accessId` is optional. Given with a serial, it must be the access's current one: an id read before a later `accesses.update` or scope update fails with `content.failure.reason: 'stale-access-id'` (`failure.detail = { accessId, currentSerial }`), nothing changed, not retried: read the access again and decide again. Without a serial no version is named.
+- **A value that is no reference** (`x:0`, `x:abc`, `x:1e0`, `x:1:2`) designates nothing. A serial is read in plain decimal digits only, by every method that takes an access id.
+
+**On earlier releases** (from 2.0.0-rc.10 for the revoke, 2.0.0-rc.21 for the scope update), the id of an updated access was not found: the revoke trigger failed with `cmc-revoke-counterparty-access-not-found` and the relationship stood, by the accepter, the requester, a group removing a member or a member leaving; the scope update failed with `cmc-scope-update-target-not-counterparty`. `accesses.delete` was not affected. Against such a core, send the part before `:` (`accessId.split(':')[0]`). If your app recorded revocations that failed with that reason, send them again once the platform is upgraded.
+
+### A scope update versions the grant
+
+From open-pryv.io 2.0.0-rc.100 (**behaviour change**), a `consent/scope-update-cmc` that changes the grant's permissions, written on one's own initiative or to accept a scope request, raises the grant's serial as [`accesses.update`](/reference/#methods-accesses-accesses-update) does. Until then it wrote in place: the id did not change and the version before was lost.
+
+- **What changes on the grant.** Its id becomes `<base>:<serial + 1>`; the version before is in its history (`accesses.getOne` with `includeHistory`); `modified` / `modifiedBy` name the access that wrote the trigger; `accessesChanged` and `accessUpdated` are sent. Tokens are unchanged. Asking for exactly what the grant holds changes nothing, and neither do the plugin's own marks on an access.
+- **What the trigger says.** `accessId` stays the base id; the new `accessRef` is the current one (`<base>:<serial>`). `applied` and `accessRef` are the server's: a value a client writes is dropped, at create and at update.
+- **Two scope updates decided on the same version** (naming one serial): one applies, the other fails with `stale-access-id`. Before, both applied and the last one won.
+- **What was made through the grant follows it.** The accesses the counterparty made with it, a [group member's access](/guides/group-accounts/#opening-a-patients-data) among them, are narrowed with it, each as a new version, and deleted when nothing is left; its webhooks are re-scoped. Before, those accesses kept the reach the person had withdrawn until their own expiry or the end of the relationship.
+- **Retries.** A scope update delivered again by the [retry loop](#retries-and-the-retry-loop) does not write the permissions again once an attempt has: it undid a change made to the grant in between. A scope update of a grant deleted meanwhile fails with `cmc-scope-update-target-not-counterparty`.
+- **Past versions are not recreated.** The history of a grant changed by scope updates on earlier releases starts with the first change made on that release.
+
+**Before your platform upgrades, check your app.** Until now only an owner's `accesses.update` changed the id of a consent grant; a scope update is the common path. Your app is concerned when it:
+
+1. keeps the id of a relationship access and compares it with `===` with what `accesses.get`, `access-info` or a revocation lists: compare the part before `:`;
+2. passes the `accessId` of a scope-update trigger, or `newDataGrantAccessId` of `@pryv/cmc`, to `accesses.update` or `accesses.delete`: use `accessRef`, or read the access again (otherwise `409 stale-resource`);
+3. uses `@pryv/cmc` up to 3.26.0: `revocationMatches` and `listSweeps({ membershipAccessId })` do not match the id of an updated access. Upgrade it first.
+
+Revoking, events, tokens and what a counterparty's core holds are not concerned.
+
 ### Closing an open link
 
 An open-link invite (`mode: 'open-link'`) accepts several accounts until its requester closes it with `consent/invalidate-link-cmc` (`cmc.invalidateCapability` in `@pryv/cmc`), naming its `capabilityId`. Relationships already accepted are not touched: revoke them one by one (their [relationship records](#who-accepted-the-relationship-record) list them).
 
 From open-pryv.io 2.0.0-rc.53, the trigger must be written on the `:_cmc:apps:*` stream that holds the invite, or on a stream above it (the app root included). Written elsewhere, it fails with `content.failure.reason: 'cmc-invalidate-link-scope-mismatch'` (not retried) and the link stays open, so a token that can write in one app scope cannot close the invites of another by naming their capability ids. The invite's stream is read from the server's own copy of the offer, which no client can edit or delete, so an invite event deleted meanwhile does not keep the link open.
+
+From open-pryv.io 2.0.0-rc.100 its content is validated when written, as the other consent events': `capabilityId` a non-empty string, `reason` (optional) a localized text. Otherwise `400 invalid-operation` with `error.data.id: 'cmc-invalid-event-content'`.
 
 **The withdrawal is recorded on the person's consent.** However the consent ends, the `consent/accept-cmc` event the person wrote to accept it (in their `:_cmc:apps:<app>` scope) records it in `content.withdrawal = { at, by, accessId, revokeEventId? }`, `at` in seconds and `accessId` the data grant that was deleted. Requires open-pryv.io 2.0.0-rc.36 or later.
 
@@ -449,6 +498,7 @@ A delivery to the other core that fails on a network error, a timeout or a 5xx i
 - A retry of an accept the requester already took completes without a new delivery.
 - A retried accept that the requester's core refuses for good (link closed, consumed or expired since, destination refused) no longer deletes a grant the requester already paired: the working relationship is kept. Before, any such refusal other than "consumed" or "already accepted" deleted the grant.
 - The back-channel delivery that follows an accept is retried by the retry loop when the person's core cannot be reached, instead of being lost.
+- A redelivered accept that meets its own consumed link before the back-channel arrived is retried with `cmc-handler-accept-awaiting-pairing` instead of deleting the grant (from open-pryv.io 2.0.0-rc.100, see [When the accept reads `completed`](#when-the-accept-reads-completed)).
 
 **The retry loop is on by default from open-pryv.io 2.0.0-rc.53**, on every core (it was off by default before). An operator who sets it to `false` gets a warning at boot, and nothing is queued at all. A core that ran with the loop off still holds the failures of that time in each account's retry queue: when the loop starts, a pending record older than its whole schedule (2 hours for a request, 30 hours for a revoke notice) is retired as `failed-permanent` with `lastFailureReason: 'cmc-retry-stale'` and never sent, so nothing that old reaches another core. Records that succeeded are pruned at once, `failed-permanent` ones after 30 days.
 
@@ -530,6 +580,8 @@ cmc.errorIds.SYSTEM_MESSAGING_DISABLED;       // 'cmc-system-messaging-disabled'
 cmc.errorIds.CLIENTDATA_CMC_FORBIDDEN;        // 'cmc-clientdata-cmc-forbidden'
 cmc.errorIds.RESERVED_STREAM_UNDELETABLE;     // 'cmc-reserved-stream-undeletable'
 cmc.errorIds.COUNTERPARTY_IDENTITY_MISSING;   // 'cmc-counterparty-identity-missing'
+cmc.errorIds.PEER_HOST_NOT_ALLOWED;           // 'cmc-peer-host-not-allowed' (release after 3.26.0)
+cmc.errorIds.SCOPE_UPDATE_TARGET_STALE;       // 'stale-access-id' (release after 3.26.0)
 // + the lifecycle / handler / chat-routing ids — see source for the full list.
 ```
 
@@ -669,6 +721,39 @@ The core checks the list the page posts: the same number of entries as the reque
 ### Where the capability URLs are kept
 
 A capability URL lets whoever holds it read the offer. The URLs stay in the access request, which lives only in the memory of the core that created it: at most one hour, and 120 seconds after its outcome is first read. Whoever holds the request's poll key can read them, as the rest of the request (the `NEED_SIGNIN` poll carries the list). Share the poll URL no more widely than the invites themselves.
+
+## Closed deployments: `cmc.allowedPeerHosts`
+
+By default a platform exchanges consents and messages with any other platform. From open-pryv.io 2.0.0-rc.100 its operator can limit them to a list, in each core's configuration file (the same list on every core of the platform):
+
+```yaml
+cmc:
+  allowedPeerHosts: ['partner.example', 'lab.example:8443']   # default null: no restriction; []: this platform only
+```
+
+- **An entry is an identity host**: the host of `user@host` as the peer names itself, with its port if it has one. It is compared exactly: no subdomain, no wildcard, no scheme. The platform itself is always allowed. The value is checked at boot and by `bin/check-config.js`, which also warn about an empty list and about a host pinned in `cmc.trustedPeers` that the list leaves out: a pin does not allow its host.
+- **Both directions, before anything is read.** An invite of another host can be neither accepted nor refused, an accept coming from one is refused, nothing is delivered to or taken from one. An OAuth consent offer published on such a host is answered `invalid_scope`.
+- **What an app sees.** The trigger (accept, refuse, chat, system message, scope change) fails with `content.failure.reason: 'cmc-peer-host-not-allowed'` and `failure.detail = { host, stage }`, not retried. An account of an excluded host gets `403` with that id when it writes in `:_cmc:`, or creates or changes an access through its grant; so does an access it made through its grant, before the list included, for what it writes in `:_cmc:`.
+- **Relationships that exist with an excluded host are kept.** They stay readable, and either side can revoke them: the notice is delivered and enforced. The revoke such a counterparty sends is taken on `:_cmc:inbox` without its text (no reason, protocol fields only); one naming an earlier accept than the current one ends nothing and is refused. The access the counterparty holds, with those it made through it, **keeps its data permissions until it is revoked**; an `accesses.update` by the owner still changes what it may read, and the counterparty is not told. The list therefore closes the exchanges of consents and messages, not the access already granted: list the relationships with [`cmc audit-peers`](#auditing-the-counterparties-cmc-audit-peers) and have them revoked where they must end.
+- **First contact.** The first call of a handshake may reach a host under an allowed domain (`<label>.<allowed host>`, or `<label>.<domain>` for a listed `x.<domain>` whose domain has two labels or more: a listed `x.co.uk` opens `<label>.co.uk`) before the identity it claims is refused: an invite is read there, or a refusal delivered.
+
+### Auditing the counterparties: `cmc audit-peers`
+
+```
+node bin/admin.js cmc audit-peers [--username <name>] [--offline] [--json] [--max-hosts <n>]
+```
+
+Lists, for the accounts of the core it runs on (run it on each core, as the server's operating-system user), the consent relationships whose counterparty does not verify against the host it names, and those whose host `cmc.allowedPeerHosts` excludes, then the peer hosts with their number of relationships (what to copy into the list). New handshakes are verified when they are made; a relationship recorded before that check existed never was.
+
+| Verdict | Meaning |
+|---|---|
+| `verified` | The recorded endpoint is the one the named host gives that user. |
+| `unverified` | It is not, with the cause. A platform that changed its `api` template shows as `unverified (endpoint-mismatch)`: review before revoking. |
+| `not-allowed` | The host is outside the list. It is not contacted. |
+| `unreachable`, `not-checked` | The platform could not be reached; or it was not asked (`--offline`, or past `--max-hosts`, 100 by default). |
+| `unpaired` | No endpoint was recorded: a relationship of before the check in this state was never verified and cannot be. Listed apart, for review, not a finding. |
+
+It changes nothing and reads no token; the only calls are service-information reads of the peers' platforms, under the limits of a handshake, none with `--offline`. Exit status: 0 nothing found, 3 findings (`not-allowed`, `unverified`), 4 no finding but incomplete, 1 failed, 2 usage. The output names accounts and whom they relate to: keep it out of shared logs. Each run is recorded in the [platform trail](/customer-resources/admin-audit/) (`admin.cli.cmc.peersAudited`: counts, and the account id with `--username`, never a name nor a host).
 
 ## Further reading
 

@@ -1117,6 +1117,8 @@ module.exports = exports =
       http: "GET /events/{id}"
       description: """
                    Fetches a specific event. This request is mostly used to fetch an event's version history, allowing to review all the modifications to an event's data.
+
+                   **A deleted event** (a deletion record, no streams kept) is answered `{ id, deleted }` (with `includeHistory`, `{ id, modified }` and its history) to an access that reads the whole store: the personal access, or an access reading `*`. From open-pryv.io 2.0.0-rc.100 (**behaviour change**) any other access gets `404 unknown-resource` for it, as [get events](#get-events) leaves deletion records out of `includeDeletions` for such an access; before, any token of the account got the record. An event the access cannot read is still answered `403 forbidden` (event ids are random, so this tells nothing).
                    """
       params:
         properties: [
@@ -1153,6 +1155,19 @@ module.exports = exports =
             examples.events.noteHistory2
           ]
       ]
+      errors: [
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No event with this id, or (from open-pryv.io 2.0.0-rc.100) a deleted event and an access that does not read the whole store.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     The event exists and the access cannot read it.
+                     """
+      ]
 
     ,
 
@@ -1180,13 +1195,25 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})).
+                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default).
                      """
       ,
         key: "invalid-event-type"
         http: "400"
         description: """
                      The type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix.
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit.
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the account reached its quota of events, or its quota of attached bytes when the request carries files (`data: { quota, limit }`). What ends a relationship passes, see [Account quotas](/customer-resources/rate-limiting/#account-quotas).
                      """
       ]
       examples: [
@@ -1253,6 +1280,18 @@ module.exports = exports =
         description: """
                      The new type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix.
                      """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit. Judged on what would be stored (the merged `clientData`), and refused only when the update makes the field larger: an event already over the limit stays updatable.
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the update attaches files past the quota of attached bytes; or, while the account is above its quota of events, it turns an event that ends a relationship into another one (another type, other streams, another content, a larger size). `data: { quota, limit }`.
+                     """
       ]
       examples: [
         title: "Changing streams"
@@ -1283,6 +1322,19 @@ module.exports = exports =
                        The updated event.
                        """
         ]
+      errors: [
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     From 2.0.0-rc.100: the event would carry more files than one event may (`data.maxAttachments`, 100 by default, `limits.events.maxAttachments`).
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the account reached its quota of attached bytes (`data: { quota: 'attachmentBytes', limit }`).
+                     """
+      ]
       examples: [
         title: "cURL"
         content: """
@@ -1802,6 +1854,12 @@ module.exports = exports =
         description: """
                      The specified id is invalid: a reserved word such as `null` or `..`, or (since 2.0.0-rc.85) a path-style id (`:_cmc:…`, kept as given) holding whitespace or a control character.
                      """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default). `data: { field: 'clientData', maxBytes }`.
+                     """
       ]
       examples: [
         title: "Create sub-stream 'white-cells' of 'blood'"
@@ -1853,6 +1911,12 @@ module.exports = exports =
         http: "409"
         description: """
                      A similar stream already exists. The error's `data` contains the conflicting properties.
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default) once merged, and larger than what is stored. `data: { field: 'clientData', maxBytes }`.
                      """
       ]
       examples: [
@@ -2027,7 +2091,7 @@ module.exports = exports =
 
                    A delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) receives `token` and `apiEndpoint` (in `access` and in `history`) only for itself and for the accesses it created. From open-pryv.io 2.0.0-rc.98, an access the platform keeps for a delegation (`clientData.delegation`: the control and notify channels, a pending invite's capability, a delegate's token) is returned without them to every caller except that access itself.
 
-                   A non-personal access fetching its own id gets its `clientData` with the user part (the token) of every URL in it removed, as in [access info](#access-info), since 2.0.0-rc.90.
+                   A non-personal access fetching its own id gets its `clientData` with the user part (the token) of every URL in it removed, as in [access info](#access-info), since 2.0.0-rc.90. From open-pryv.io 2.0.0-rc.100 the same applies to the rows of its `history` (before, they kept the credentials another account stamped in URLs there, such as a consent counterparty's endpoints), as already to an older serial.
 
                    Called with a personal access (the account owner's, or a delegate's personal access), the current head carries `usage`: approximate lifetime call counts of that access, per method and summed by class (see `usage` in the [access](##{dataStructure.getDocId("access")}) structure). An older version (a composite id with an earlier serial) and the `history` snapshots carry none. `usage` is absent when access tracking is off on the platform, and app and shared callers never receive it. Available from 2.0.0-rc.84.
                    """
@@ -2134,6 +2198,8 @@ module.exports = exports =
         http: "400"
         description: """
                      Among other format errors: a feature permission whose `feature` is not one of the known names (see [access](##{dataStructure.getDocId("access")})). The message names the entry and the known names; `data.feature` and `data.knownFeatures` give them too. Since 2.0.0-rc.90.
+
+                     From 2.0.0-rc.100, also for more `permissions` entries than one access may hold (`data: { field: 'permissions', maxItems }`, 1000 by default) and for a `clientData` over its size limit (`data: { field: 'clientData', maxBytes }`, 64 KiB by default): see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas).
                      """
       ,
         key: "invalid-operation"
@@ -2144,6 +2210,12 @@ module.exports = exports =
                      Also answered for a permission on an [account stream](/customer-resources/system-streams/) that the access cannot hold (`data.param` names the stream id): an unknown account stream, a hidden account stream, a level other than `read` or `none` on an account field or on the account root stream.
 
                      Also answered, to a personal access, for a permission whose `streamId` is the name of an account field without its prefix (e.g. `email`, or `:local:email`), with a `defaultName`, when no stream with that id exists (`account-field-name-collision` message, since 2.0.0-rc.90): it would create an ordinary, empty stream instead of giving access to the field. `data.param` is the id sent and `data.accountStreamId` the field's id (e.g. `:system:email`). Nothing is created. Use the prefixed id, or create the stream first with [create stream](##{_getDocId("streams", "streams.create")}).
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.100: the account reached its quota of app and shared accesses (`data: { quota: 'accesses', limit }`). Expired accesses count until they are deleted. See [Account quotas](/customer-resources/rate-limiting/#account-quotas).
                      """
       ]
       examples: [
@@ -2215,13 +2287,13 @@ module.exports = exports =
         key: "stale-resource"
         http: "409"
         description: """
-                     The provided composite `{id}` does not match the current head's serial. Refetch via `accesses.getOne` and retry.
+                     The provided composite `{id}` does not match the current head's serial. Refetch via `accesses.getOne` and retry. From 2.0.0-rc.100 also when another update of the access was written at the same time (a CMC scope update included): the second one is refused and nothing of it is written, where both could be written under one serial before.
                      """
       ,
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). An unknown name the access already holds may stay, so permissions read from the access can be written back.
+                     Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). An unknown name the access already holds may stay, so permissions read from the access can be written back. From 2.0.0-rc.100, also for more `permissions` entries or a larger `clientData` (as merged) than allowed, as for create access; an access already over a limit is refused only what makes it larger.
                      """
       ,
         key: "invalid-operation"
@@ -2363,7 +2435,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). Since 2.0.0-rc.90.
+                     Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](##{_getDocId("accesses", "accesses.create")}). Since 2.0.0-rc.90. From 2.0.0-rc.100, also for more `requestedPermissions` entries than one access may hold (`data.maxItems`, 1000 by default).
                      """
       ,
         key: "invalid-operation"
@@ -3137,7 +3209,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     A field other than `url` and `scopes` is sent, or the `url` is not accepted (not `http(s)`, with credentials, or too long).
+                     A field other than `url` and `scopes` is sent, or the `url` is not accepted (not `http(s)`, with credentials, or too long). From open-pryv.io 2.0.0-rc.100 also a scope the access may not hold: an invalid `content` or `clientData` condition (as [get events](#get-events) refuses it; it answered 500), or a CMC or account-delegation internal stream (see [webhook](##{dataStructure.getDocId("webhook")}) `scopes`).
                      """
       ]
       examples: [
@@ -3162,6 +3234,10 @@ module.exports = exports =
                    Modifies the webhook. You can only modify webhooks with the access that was used to create them, unless you are using a personal token.
                    Updating the `state` to `active` resets the `currentRetries` counter.
                    Refused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`. A webhook owned by such an access does not fire: it is set `inactive` when it next would.
+
+                   **A delegate's personal access** ([account delegation](/guides/account-delegation/#webhooks-of-the-controlled-account)) may update only the webhooks it created (those of the accesses it created), from open-pryv.io 2.0.0-rc.100 (**behaviour change**): on the owner's webhooks it gets `403 forbidden`. The account owner's own personal access is unchanged.
+
+                   From open-pryv.io 2.0.0-rc.100 a refusal of the new `scopes` is answered as such (`400`, as for [create webhook](##{_getDocId("webhooks", "webhooks.create")})); before, any error there was answered `500`.
                    """
       params:
         properties: [
@@ -3191,6 +3267,18 @@ module.exports = exports =
                        """
         ]
       errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A `scopes` entry is refused: malformed, more than the platform's limit, an invalid `content` or `clientData` condition, or a CMC or account-delegation internal stream (the last two from open-pryv.io 2.0.0-rc.100).
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     The webhook was not created by this access (and the access is not personal), the access carries `webhooks: forbidden`, or (from open-pryv.io 2.0.0-rc.100) a delegate's personal access did not create the webhook.
+                     """
+      ,
         key: "item-already-exists"
         http: "409"
         description: """
@@ -3212,7 +3300,7 @@ module.exports = exports =
       title: "Delete webhook"
       http: "DELETE /webhooks/{id}"
       description: """
-                   Deletes the specified webhook. You can only delete webhooks with the access that was used to create them, unless you are using a personal token.
+                   Deletes the specified webhook. You can only delete webhooks with the access that was used to create them, unless you are using a personal token. From open-pryv.io 2.0.0-rc.100 a delegate's personal access deletes only the webhooks it created (those of the accesses it created): `403 forbidden` on the owner's, as for [update webhook](##{_getDocId("webhooks", "webhooks.update")}).
                    """
       params:
         properties: [
@@ -3248,7 +3336,7 @@ module.exports = exports =
       description: """
                    Replaces the webhook's signing secret and returns the new one. The replacement is immediate, with no overlap: the next call of the webhook is signed with the new secret only, so the receiver should accept both secrets while it switches. A webhook created before signed calls were introduced has no secret (`signed: false`); this method gives it its first one.
 
-                   The same access rules as [update webhook](##{_getDocId("webhooks", "webhooks.update")}) apply: only the access that created the webhook, or a personal access. Also refused to an account delegate that may not read the webhook's URL in full.
+                   The same access rules as [update webhook](##{_getDocId("webhooks", "webhooks.update")}) apply: only the access that created the webhook, or a personal access; a delegate's personal access only on a webhook it created (one of the accesses it created).
                    """
       params:
         properties: [
@@ -3300,7 +3388,7 @@ module.exports = exports =
 
                    The call follows the same rules as the webhook's own calls (destination checked, no redirect followed, platform timeout) and, for a webhook with a secret, carries the same `Pryv-Signature` header. Whatever the reason of a failure, the answer is the same error.
 
-                   Refused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`.
+                   Refused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`, and (from open-pryv.io 2.0.0-rc.100) to a delegate's personal access on a webhook it did not create, as for [update webhook](##{_getDocId("webhooks", "webhooks.update")}).
                    """
       params:
         properties: [
@@ -3781,6 +3869,13 @@ module.exports = exports =
                        The updated app profile set.
                        """
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`.
+                     """
+      ]
       examples: [
         params:
           setting1: "new value",
@@ -3846,6 +3941,13 @@ module.exports = exports =
                        The updated public profile set.
                        """
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`.
+                     """
+      ]
       examples: []
 
     ,
@@ -3891,6 +3993,13 @@ module.exports = exports =
                        The updated private profile set.
                        """
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`.
+                     """
+      ]
       examples: []
     ]
 
@@ -4178,6 +4287,11 @@ module.exports = exports =
                    The caller never sends the record id. It sends a blinded value, `HMAC(K_namespace, recordId)`, computed with its own namespace key, which never reaches the platform. An id belongs to at most one account on the whole platform, and an account holds at most one id per namespace: to change it, use [replace an external id](##{_getDocId("account", "account.externalIds.replace")}).
 
                    Claims are within a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the [external id lookup](/reference-system/#get-core-holding-an-external-id): at most 10 lookups or refused claims in a one-minute window opened by the first. A refused claim (`409`) counts, a successful one does not. An address over the budget is refused before the claim runs.
+
+                   From open-pryv.io 2.0.0-rc.100 (**behaviour change**) the refusals count whatever the transport (HTTP, a [batch call](#call-batch), socket.io; before, on the HTTP route only), and also per account: at most 10 refused claims a minute per account, past which its claims are refused `429` the same way. Two consequences to plan for:
+
+                   - **A shared address.** Users behind one NAT, or a bridge server claiming for many accounts, share the address budget: ten lookups or refusals from that address refuse every claim from it, successful ones included, for up to a minute. Retry after `Retry-After`.
+                   - **A concurrent burst.** Claims sent at the same time each pass the check before any refusal is counted, so a burst can exceed 10 by its concurrency.
                    """
       params:
         properties: [
@@ -4239,7 +4353,7 @@ module.exports = exports =
         key: "too-many-attempts"
         http: "429"
         description: """
-                     More than 10 lookups or refused claims within one minute from this client address on this core. The claim is not run. Retry after the `Retry-After` header (seconds), also given as `error.data.retryAfterSeconds`.
+                     More than 10 lookups or refused claims within one minute from this client address on this core, or (from open-pryv.io 2.0.0-rc.100) more than 10 refused claims within one minute for this account. The claim is not run. Retry after the `Retry-After` header (seconds), also given as `error.data.retryAfterSeconds`.
                      """
       ]
       examples: [
@@ -4298,7 +4412,7 @@ module.exports = exports =
       description: """
                    Replaces the account's id in the namespace with a new one: the new id is linked, then the old one is released. Requires a personal access token. When the account holds nothing in the namespace, it behaves as [claim an external id](##{_getDocId("account", "account.externalIds.claim")}); when it already holds that exact value, nothing changes.
 
-                   Within the same per-address budget as the claim: a refused replace (`409`) counts.
+                   Within the same budgets as the claim (per address and, from open-pryv.io 2.0.0-rc.100, per account, whatever the transport): a refused replace (`409`) counts.
                    """
       params:
         properties: [
@@ -4347,7 +4461,7 @@ module.exports = exports =
         key: "too-many-attempts"
         http: "429"
         description: """
-                     More than 10 lookups or refused claims within one minute from this client address on this core. Retry after the `Retry-After` header (seconds).
+                     More than 10 lookups or refused claims within one minute from this client address on this core, or (from open-pryv.io 2.0.0-rc.100) more than 10 refused claims within one minute for this account. Retry after the `Retry-After` header (seconds).
                      """
       ]
       examples: [
@@ -5853,6 +5967,8 @@ module.exports = exports =
           description: """
                        The ids of the consent grants (cross-account messaging data grants) the delegate gave for this account that the account owner keeps. Over HTTP, repeat the query parameter: `?keepAccessIds=<id>&keepAccessIds=<id>`. Nothing is kept by default.
 
+                       From open-pryv.io 2.0.0-rc.100 each id must be the grant's current one, as [get accesses](##{_getDocId("accesses", "accesses.get")}) returns it: with its serial (`<base>:<serial>`) once the grant was updated, bare only when it never was. A grant updated while the call runs is not kept.
+
                        A kept grant becomes the account owner's own consent: its delegation lineage (`clientData.delegation`) is removed, `access-info` no longer reports a delegation, the requester is told nothing, and its accept event records `content.ownerConfirmedAt` (seconds). A grant not kept is deleted, its requester receives `consent/revoke-cmc`, and its accept event records `content.withdrawal = { at, by: 'delegation-detach', relId }` (the same server-owned record the other ways of ending a consent write, see [Revoking](/guides/cross-account-messaging/#revoking)). The other accesses granted through the delegation are deleted whatever this list holds.
                        """
         ]
@@ -5862,7 +5978,7 @@ module.exports = exports =
         key: "delegation-invalid-keep-list"
         http: "400"
         description: """
-                     `keepAccessIds` is not an array of ids, or one of its ids is not a consent grant given through the relationship being removed. Nothing is written; `error.data.accessId` names the first id refused.
+                     `keepAccessIds` is not an array of ids, or one of its ids is not a consent grant given through the relationship being removed, or (from 2.0.0-rc.100) is not the current id of one. Nothing is written; `error.data.accessId` names the first id refused, with `error.data.currentSerial` when the id is outdated: read the grants again. An empty list is never refused for this.
                      """
       ,
         key: "delegation-genuine-login-required"

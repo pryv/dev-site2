@@ -85,7 +85,7 @@ module.exports = exports =
       ,
         key: "_json"
         description: """
-                     Considered as the JSON request body if set (overriding all other body content, if any).
+                     Considered as the JSON request body if set (overriding all other body content, if any). From open-pryv.io 2.0.0-rc.100, a form holding it more than once is refused (`400 invalid-request-structure`), as a repeated `_method` or `_auth` already was; before, it was ignored and the form fields were taken as the parameters.
                      """
       ]
     ]
@@ -232,6 +232,8 @@ module.exports = exports =
                   - `getSubscriptions` — list the active scopes. Acknowledged with `{ scopes: { key: { kind, query } } }`.
 
                   As soon as a connection holds at least one scope, it **opts out** of the coarse broadcasts and instead receives a single `notificationsChanged` message whose payload is `{ keys: [...] }` — the matched scope keys. Older servers that don't support scoped subscriptions reject `subscribe` (treating it as an unknown method); clients should fall back to the coarse messages in that case.
+
+                  A refused `subscribe` adds none of its scopes (all or nothing) and is acknowledged with `{ error: { id, message } }` in the callback's first argument. From open-pryv.io 2.0.0-rc.100 a scope naming an internal stream of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`, with or without the `!` marker, in `streams`, `any` or `all`) is refused with `invalid-parameters-format`, as for a [webhook](#webhook) scope.
                   """
       examples: [
         title: "Subscribe to a scoped events stream (Javascript)"
@@ -1267,7 +1269,7 @@ module.exports = exports =
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors.
+                     The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors. From open-pryv.io 2.0.0-rc.100 it is also the answer to a stored field over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas): `data` is then an object naming it, with `data.field` and `data.maxBytes` (or `data.maxItems`).
                      """
       ,
         key: "unknown-referenced-resource"
@@ -1286,6 +1288,12 @@ module.exports = exports =
         http: "403"
         description: """
                      The given access token does not grant permission for this operation. See [accesses](##{dataStructure.getDocId("access")}) for more details about accesses and permissions.
+                     """
+      ,
+        key: "quota-exceeded"
+        http: "403"
+        description: """
+                     From open-pryv.io 2.0.0-rc.100: the account reached one of the quotas its platform sets. `data.quota` is `events`, `attachmentBytes` or `accesses`, `data.limit` the value set. It is not a missing permission: retrying or asking for more permissions does not help; something must be deleted, or the operator asked. Only creations get it (an event, an attached file, an access, and an event turned into another one while the account is above its quota); reads, updates, deletions and sign-ins keep working. See [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas).
                      """
       ,
         key: "unknown-resource"

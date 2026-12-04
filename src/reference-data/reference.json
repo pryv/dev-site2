@@ -40,7 +40,7 @@
                 },
                 {
                   "key": "_json",
-                  "description": "Considered as the JSON request body if set (overriding all other body content, if any)."
+                  "description": "Considered as the JSON request body if set (overriding all other body content, if any). From open-pryv.io 2.0.0-rc.100, a form holding it more than once is refused (`400 invalid-request-structure`), as a repeated `_method` or `_auth` already was; before, it was ignored and the form fields were taken as the parameters."
                 }
               ]
             }
@@ -101,7 +101,7 @@
             {
               "id": "scoped-subscriptions",
               "title": "Scoped subscriptions (websockets)",
-              "description": "By default a websocket connection receives the coarse `eventsChanged` / `streamsChanged` / `accessesChanged` messages above for **every** change in the account. You can instead register one or more **named scopes** so the server wakes you only when a *matching* change occurs.\n\nManage scopes by emitting these messages (each takes a callback that receives an acknowledgement):\n\n- `subscribe` — register scopes. Payload is a single `{ key, kind, query }` or a bulk `{ scopes: { key: { kind, query } } }`. `kind` is one of `events` (default), `streams` or `accesses`; `query` is shaped like the parameters of the matching read method (an [events.get](#get-events) query for `events`, `{ streams }` for `streams`, an accesses filter for `accesses`). Acknowledged with `{ ok: true, keys: [...] }`.\n- `unsubscribe` — remove scopes. Payload is `{ key }`, `{ keys: [...] }` or `{ all: true }`. Acknowledged with `{ ok: true, keys: [...] }`.\n- `getSubscriptions` — list the active scopes. Acknowledged with `{ scopes: { key: { kind, query } } }`.\n\nAs soon as a connection holds at least one scope, it **opts out** of the coarse broadcasts and instead receives a single `notificationsChanged` message whose payload is `{ keys: [...] }` — the matched scope keys. Older servers that don't support scoped subscriptions reject `subscribe` (treating it as an unknown method); clients should fall back to the coarse messages in that case.",
+              "description": "By default a websocket connection receives the coarse `eventsChanged` / `streamsChanged` / `accessesChanged` messages above for **every** change in the account. You can instead register one or more **named scopes** so the server wakes you only when a *matching* change occurs.\n\nManage scopes by emitting these messages (each takes a callback that receives an acknowledgement):\n\n- `subscribe` — register scopes. Payload is a single `{ key, kind, query }` or a bulk `{ scopes: { key: { kind, query } } }`. `kind` is one of `events` (default), `streams` or `accesses`; `query` is shaped like the parameters of the matching read method (an [events.get](#get-events) query for `events`, `{ streams }` for `streams`, an accesses filter for `accesses`). Acknowledged with `{ ok: true, keys: [...] }`.\n- `unsubscribe` — remove scopes. Payload is `{ key }`, `{ keys: [...] }` or `{ all: true }`. Acknowledged with `{ ok: true, keys: [...] }`.\n- `getSubscriptions` — list the active scopes. Acknowledged with `{ scopes: { key: { kind, query } } }`.\n\nAs soon as a connection holds at least one scope, it **opts out** of the coarse broadcasts and instead receives a single `notificationsChanged` message whose payload is `{ keys: [...] }` — the matched scope keys. Older servers that don't support scoped subscriptions reject `subscribe` (treating it as an unknown method); clients should fall back to the coarse messages in that case.\n\nA refused `subscribe` adds none of its scopes (all or nothing) and is acknowledged with `{ error: { id, message } }` in the callback's first argument. From open-pryv.io 2.0.0-rc.100 a scope naming an internal stream of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`, with or without the `!` marker, in `streams`, `any` or `all`) is refused with `invalid-parameters-format`, as for a [webhook](#webhook) scope.",
               "examples": [
                 {
                   "title": "Subscribe to a scoped events stream (Javascript)",
@@ -845,7 +845,7 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors."
+                  "description": "The request's parameters do not follow the expected format. The error's `data` contains an array of validation errors. From open-pryv.io 2.0.0-rc.100 it is also the answer to a stored field over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas): `data` is then an object naming it, with `data.field` and `data.maxBytes` (or `data.maxItems`)."
                 },
                 {
                   "key": "unknown-referenced-resource",
@@ -861,6 +861,11 @@
                   "key": "forbidden",
                   "http": "403",
                   "description": "The given access token does not grant permission for this operation. See [accesses](#data-structure-access) for more details about accesses and permissions."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From open-pryv.io 2.0.0-rc.100: the account reached one of the quotas its platform sets. `data.quota` is `events`, `attachmentBytes` or `accesses`, `data.limit` the value set. It is not a missing permission: retrying or asking for more permissions does not help; something must be deleted, or the operator asked. Only creations get it (an event, an attached file, an access, and an event turned into another one while the account is above its quota); reads, updates, deletions and sign-ins keep working. See [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)."
                 },
                 {
                   "key": "unknown-resource",
@@ -2049,7 +2054,7 @@
               "type": "method",
               "title": "Get one event",
               "http": "GET /events/{id}",
-              "description": "Fetches a specific event. This request is mostly used to fetch an event's version history, allowing to review all the modifications to an event's data.",
+              "description": "Fetches a specific event. This request is mostly used to fetch an event's version history, allowing to review all the modifications to an event's data.\n\n**A deleted event** (a deletion record, no streams kept) is answered `{ id, deleted }` (with `includeHistory`, `{ id, modified }` and its history) to an access that reads the whole store: the personal access, or an access reading `*`. From open-pryv.io 2.0.0-rc.100 (**behaviour change**) any other access gets `404 unknown-resource` for it, as [get events](#get-events) leaves deletion records out of `includeDeletions` for such an access; before, any token of the account got the record. An event the access cannot read is still answered `403 forbidden` (event ids are random, so this tells nothing).",
               "params": {
                 "properties": [
                   {
@@ -2135,6 +2140,18 @@
                     ]
                   }
                 }
+              ],
+              "errors": [
+                {
+                  "key": "unknown-resource",
+                  "http": "404",
+                  "description": "No event with this id, or (from open-pryv.io 2.0.0-rc.100) a deleted event and an access that does not read the whole store."
+                },
+                {
+                  "key": "forbidden",
+                  "http": "403",
+                  "description": "The event exists and the access cannot read it."
+                }
               ]
             },
             {
@@ -2160,12 +2177,22 @@
                 {
                   "key": "invalid-operation",
                   "http": "400",
-                  "description": "The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](#methods-account-account-update))."
+                  "description": "The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](#methods-account-account-update)). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default)."
                 },
                 {
                   "key": "invalid-event-type",
                   "http": "400",
                   "description": "The type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the account reached its quota of events, or its quota of attached bytes when the request carries files (`data: { quota, limit }`). What ends a relationship passes, see [Account quotas](/customer-resources/rate-limiting/#account-quotas)."
                 }
               ],
               "examples": [
@@ -2277,6 +2304,16 @@
                   "key": "invalid-event-type",
                   "http": "400",
                   "description": "The new type starts with `series:` but is not a known High-Frequency series type (`data.type`): free types cannot use that prefix."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: a field is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas). `data.field` names it (`content`, `clientData`, `description`) and `data.maxBytes` gives the limit. Judged on what would be stored (the merged `clientData`), and refused only when the update makes the field larger: an event already over the limit stays updatable."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the update attaches files past the quota of attached bytes; or, while the account is above its quota of events, it turns an event that ends a relationship into another one (another type, other streams, another content, a larger size). `data: { quota, limit }`."
                 }
               ],
               "examples": [
@@ -2331,6 +2368,18 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-operation",
+                  "http": "400",
+                  "description": "From 2.0.0-rc.100: the event would carry more files than one event may (`data.maxAttachments`, 100 by default, `limits.events.maxAttachments`)."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the account reached its quota of attached bytes (`data: { quota: 'attachmentBytes', limit }`)."
+                }
+              ],
               "examples": [
                 {
                   "title": "cURL",
@@ -3103,6 +3152,11 @@
                   "key": "invalid-item-id",
                   "http": "400",
                   "description": "The specified id is invalid: a reserved word such as `null` or `..`, or (since 2.0.0-rc.85) a path-style id (`:_cmc:…`, kept as given) holding whitespace or a control character."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default). `data: { field: 'clientData', maxBytes }`."
                 }
               ],
               "examples": [
@@ -3169,6 +3223,11 @@
                   "key": "item-already-exists",
                   "http": "409",
                   "description": "A similar stream already exists. The error's `data` contains the conflicting properties."
+                },
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: `clientData` is over its [size limit](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas) (64 KiB by default) once merged, and larger than what is stored. `data: { field: 'clientData', maxBytes }`."
                 }
               ],
               "examples": [
@@ -3400,7 +3459,7 @@
               "title": "Get one access",
               "v2Tag": true,
               "http": "GET /accesses/{id}",
-              "description": "Returns the access identified by `{id}`. The id can be either:\n\n- **bare** `<base>`, returns the current head row.\n- **composite** `<base>:<serial>` matching the current head's serial, returns the current head row.\n- **composite** `<base>:<serial>` referring to an *older* serial, returns the historical snapshot from that version, alongside a `current` hint pointing at the live head's composite id. Mirrors GitHub's `GET /repos/X/Y/commits/<sha>` behaviour for ref-by-version.\n- any other id (unknown base, or a serial that never existed), `404 unknown-resource`.\n\nPass `?includeHistory=true` to also return the full chronological history of the access (oldest first) in a `history` array. Default `false`, the singular case covers the typical \"audit this access\" use case without the list-side overhead.\n\nApp callers can only fetch their own access (self) or shared accesses they directly manage; other access ids return `404 unknown-resource` to avoid info leakage.\n\nA delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) receives `token` and `apiEndpoint` (in `access` and in `history`) only for itself and for the accesses it created. From open-pryv.io 2.0.0-rc.98, an access the platform keeps for a delegation (`clientData.delegation`: the control and notify channels, a pending invite's capability, a delegate's token) is returned without them to every caller except that access itself.\n\nA non-personal access fetching its own id gets its `clientData` with the user part (the token) of every URL in it removed, as in [access info](#access-info), since 2.0.0-rc.90.\n\nCalled with a personal access (the account owner's, or a delegate's personal access), the current head carries `usage`: approximate lifetime call counts of that access, per method and summed by class (see `usage` in the [access](#data-structure-access) structure). An older version (a composite id with an earlier serial) and the `history` snapshots carry none. `usage` is absent when access tracking is off on the platform, and app and shared callers never receive it. Available from 2.0.0-rc.84.",
+              "description": "Returns the access identified by `{id}`. The id can be either:\n\n- **bare** `<base>`, returns the current head row.\n- **composite** `<base>:<serial>` matching the current head's serial, returns the current head row.\n- **composite** `<base>:<serial>` referring to an *older* serial, returns the historical snapshot from that version, alongside a `current` hint pointing at the live head's composite id. Mirrors GitHub's `GET /repos/X/Y/commits/<sha>` behaviour for ref-by-version.\n- any other id (unknown base, or a serial that never existed), `404 unknown-resource`.\n\nPass `?includeHistory=true` to also return the full chronological history of the access (oldest first) in a `history` array. Default `false`, the singular case covers the typical \"audit this access\" use case without the list-side overhead.\n\nApp callers can only fetch their own access (self) or shared accesses they directly manage; other access ids return `404 unknown-resource` to avoid info leakage.\n\nA delegated personal access ([account delegation](/guides/account-delegation/#credentials-of-the-accounts-other-accesses)) receives `token` and `apiEndpoint` (in `access` and in `history`) only for itself and for the accesses it created. From open-pryv.io 2.0.0-rc.98, an access the platform keeps for a delegation (`clientData.delegation`: the control and notify channels, a pending invite's capability, a delegate's token) is returned without them to every caller except that access itself.\n\nA non-personal access fetching its own id gets its `clientData` with the user part (the token) of every URL in it removed, as in [access info](#access-info), since 2.0.0-rc.90. From open-pryv.io 2.0.0-rc.100 the same applies to the rows of its `history` (before, they kept the credentials another account stamped in URLs there, such as a consent counterparty's endpoints), as already to an older serial.\n\nCalled with a personal access (the account owner's, or a delegate's personal access), the current head carries `usage`: approximate lifetime call counts of that access, per method and summed by class (see `usage` in the [access](#data-structure-access) structure). An older version (a composite id with an earlier serial) and the `history` snapshots carry none. `usage` is absent when access tracking is off on the platform, and app and shared callers never receive it. Available from 2.0.0-rc.84.",
               "params": {
                 "properties": [
                   {
@@ -3513,12 +3572,17 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names (see [access](#data-structure-access)). The message names the entry and the known names; `data.feature` and `data.knownFeatures` give them too. Since 2.0.0-rc.90."
+                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names (see [access](#data-structure-access)). The message names the entry and the known names; `data.feature` and `data.knownFeatures` give them too. Since 2.0.0-rc.90.\n\nFrom 2.0.0-rc.100, also for more `permissions` entries than one access may hold (`data: { field: 'permissions', maxItems }`, 1000 by default) and for a `clientData` over its size limit (`data: { field: 'clientData', maxBytes }`, 64 KiB by default): see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)."
                 },
                 {
                   "key": "invalid-operation",
                   "http": "400",
                   "description": "With `randomAlias`: the account already holds `accesses.maxAliasesPerAccount` aliases (`data: { maxAliasesPerAccount }`). Delete the accesses the account no longer uses (an expired access keeps its alias until it is deleted), or create the access without `randomAlias`. No alias is reserved by a refused request.\n\nAlso answered for a permission on an [account stream](/customer-resources/system-streams/) that the access cannot hold (`data.param` names the stream id): an unknown account stream, a hidden account stream, a level other than `read` or `none` on an account field or on the account root stream.\n\nAlso answered, to a personal access, for a permission whose `streamId` is the name of an account field without its prefix (e.g. `email`, or `:local:email`), with a `defaultName`, when no stream with that id exists (`account-field-name-collision` message, since 2.0.0-rc.90): it would create an ordinary, empty stream instead of giving access to the field. `data.param` is the id sent and `data.accountStreamId` the field's id (e.g. `:system:email`). Nothing is created. Use the prefixed id, or create the stream first with [create stream](#methods-streams-streams-create)."
+                },
+                {
+                  "key": "quota-exceeded",
+                  "http": "403",
+                  "description": "From 2.0.0-rc.100: the account reached its quota of app and shared accesses (`data: { quota: 'accesses', limit }`). Expired accesses count until they are deleted. See [Account quotas](/customer-resources/rate-limiting/#account-quotas)."
                 }
               ],
               "examples": [
@@ -3596,12 +3660,12 @@
                 {
                   "key": "stale-resource",
                   "http": "409",
-                  "description": "The provided composite `{id}` does not match the current head's serial. Refetch via `accesses.getOne` and retry."
+                  "description": "The provided composite `{id}` does not match the current head's serial. Refetch via `accesses.getOne` and retry. From 2.0.0-rc.100 also when another update of the access was written at the same time (a CMC scope update included): the second one is refused and nothing of it is written, where both could be written under one serial before."
                 },
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). An unknown name the access already holds may stay, so permissions read from the access can be written back."
+                  "description": "Among other format errors: `permissions` adds a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). An unknown name the access already holds may stay, so permissions read from the access can be written back. From 2.0.0-rc.100, also for more `permissions` entries or a larger `clientData` (as merged) than allowed, as for create access; an access already over a limit is refused only what makes it larger."
                 },
                 {
                   "key": "invalid-operation",
@@ -3757,7 +3821,7 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). Since 2.0.0-rc.90."
+                  "description": "Among other format errors: a feature permission whose `feature` is not one of the known names, as for [create access](#methods-accesses-accesses-create). Since 2.0.0-rc.90. From 2.0.0-rc.100, also for more `requestedPermissions` entries than one access may hold (`data.maxItems`, 1000 by default)."
                 },
                 {
                   "key": "invalid-operation",
@@ -4621,7 +4685,7 @@
                 {
                   "key": "invalid-parameters-format",
                   "http": "400",
-                  "description": "A field other than `url` and `scopes` is sent, or the `url` is not accepted (not `http(s)`, with credentials, or too long)."
+                  "description": "A field other than `url` and `scopes` is sent, or the `url` is not accepted (not `http(s)`, with credentials, or too long). From open-pryv.io 2.0.0-rc.100 also a scope the access may not hold: an invalid `content` or `clientData` condition (as [get events](#get-events) refuses it; it answered 500), or a CMC or account-delegation internal stream (see [webhook](#data-structure-webhook) `scopes`)."
                 }
               ],
               "examples": [
@@ -4740,7 +4804,7 @@
               "type": "method",
               "title": "Update webhook",
               "http": "PUT /webhooks/{id}",
-              "description": "Modifies the webhook. You can only modify webhooks with the access that was used to create them, unless you are using a personal token.\nUpdating the `state` to `active` resets the `currentRetries` counter.\nRefused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`. A webhook owned by such an access does not fire: it is set `inactive` when it next would.",
+              "description": "Modifies the webhook. You can only modify webhooks with the access that was used to create them, unless you are using a personal token.\nUpdating the `state` to `active` resets the `currentRetries` counter.\nRefused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`. A webhook owned by such an access does not fire: it is set `inactive` when it next would.\n\n**A delegate's personal access** ([account delegation](/guides/account-delegation/#webhooks-of-the-controlled-account)) may update only the webhooks it created (those of the accesses it created), from open-pryv.io 2.0.0-rc.100 (**behaviour change**): on the owner's webhooks it gets `403 forbidden`. The account owner's own personal access is unchanged.\n\nFrom open-pryv.io 2.0.0-rc.100 a refusal of the new `scopes` is answered as such (`400`, as for [create webhook](#methods-webhooks-webhooks-create)); before, any error there was answered `500`.",
               "params": {
                 "properties": [
                   {
@@ -4772,6 +4836,16 @@
                 ]
               },
               "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "A `scopes` entry is refused: malformed, more than the platform's limit, an invalid `content` or `clientData` condition, or a CMC or account-delegation internal stream (the last two from open-pryv.io 2.0.0-rc.100)."
+                },
+                {
+                  "key": "forbidden",
+                  "http": "403",
+                  "description": "The webhook was not created by this access (and the access is not personal), the access carries `webhooks: forbidden`, or (from open-pryv.io 2.0.0-rc.100) a delegate's personal access did not create the webhook."
+                },
                 {
                   "key": "item-already-exists",
                   "http": "409",
@@ -4832,7 +4906,7 @@
               "type": "method",
               "title": "Delete webhook",
               "http": "DELETE /webhooks/{id}",
-              "description": "Deletes the specified webhook. You can only delete webhooks with the access that was used to create them, unless you are using a personal token.",
+              "description": "Deletes the specified webhook. You can only delete webhooks with the access that was used to create them, unless you are using a personal token. From open-pryv.io 2.0.0-rc.100 a delegate's personal access deletes only the webhooks it created (those of the accesses it created): `403 forbidden` on the owner's, as for [update webhook](#methods-webhooks-webhooks-update).",
               "params": {
                 "properties": [
                   {
@@ -4873,7 +4947,7 @@
               "type": "method",
               "title": "Rotate webhook secret",
               "http": "POST /webhooks/{id}/rotate-secret",
-              "description": "Replaces the webhook's signing secret and returns the new one. The replacement is immediate, with no overlap: the next call of the webhook is signed with the new secret only, so the receiver should accept both secrets while it switches. A webhook created before signed calls were introduced has no secret (`signed: false`); this method gives it its first one.\n\nThe same access rules as [update webhook](#methods-webhooks-webhooks-update) apply: only the access that created the webhook, or a personal access. Also refused to an account delegate that may not read the webhook's URL in full.",
+              "description": "Replaces the webhook's signing secret and returns the new one. The replacement is immediate, with no overlap: the next call of the webhook is signed with the new secret only, so the receiver should accept both secrets while it switches. A webhook created before signed calls were introduced has no secret (`signed: false`); this method gives it its first one.\n\nThe same access rules as [update webhook](#methods-webhooks-webhooks-update) apply: only the access that created the webhook, or a personal access; a delegate's personal access only on a webhook it created (one of the accesses it created).",
               "params": {
                 "properties": [
                   {
@@ -4954,7 +5028,7 @@
               "type": "method",
               "title": "Test webhook",
               "http": "POST /webhooks/{id}/test",
-              "description": "Sends a post request containing a message called `test` to the URL of the specified webhook's `url`. You can only test webhooks with the access that was used to create them, unless you are using a personal token.\n\nThe call follows the same rules as the webhook's own calls (destination checked, no redirect followed, platform timeout) and, for a webhook with a secret, carries the same `Pryv-Signature` header. Whatever the reason of a failure, the answer is the same error.\n\nRefused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`.",
+              "description": "Sends a post request containing a message called `test` to the URL of the specified webhook's `url`. You can only test webhooks with the access that was used to create them, unless you are using a personal token.\n\nThe call follows the same rules as the webhook's own calls (destination checked, no redirect followed, platform timeout) and, for a webhook with a secret, carries the same `Pryv-Signature` header. Whatever the reason of a failure, the answer is the same error.\n\nRefused (`403 forbidden`) for an access carrying the feature permission `webhooks: forbidden`, and (from open-pryv.io 2.0.0-rc.100) to a delegate's personal access on a webhook it did not create, as for [update webhook](#methods-webhooks-webhooks-update).",
               "params": {
                 "properties": [
                   {
@@ -5328,6 +5402,13 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`."
+                }
+              ],
               "examples": [
                 {
                   "params": {
@@ -5398,6 +5479,13 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`."
+                }
+              ],
               "examples": []
             },
             {
@@ -5434,6 +5522,13 @@
                   }
                 ]
               },
+              "errors": [
+                {
+                  "key": "invalid-parameters-format",
+                  "http": "400",
+                  "description": "Among other format errors, from 2.0.0-rc.100: the profile set, once merged, is over its size limit (64 KiB of JSON by default) and larger than what is stored. `data: { field: 'update', maxBytes }`."
+                }
+              ],
               "examples": []
             }
           ]
@@ -5725,7 +5820,7 @@
               "title": "Claim an external id",
               "v2Tag": true,
               "http": "POST /account/external-ids",
-              "description": "Links a third-party record id (an EHR patient id, for example) to the account, in a namespace registered by the platform administrator. Requires a personal access token. See the [External ids guide](/customer-resources/external-ids/).\n\nThe caller never sends the record id. It sends a blinded value, `HMAC(K_namespace, recordId)`, computed with its own namespace key, which never reaches the platform. An id belongs to at most one account on the whole platform, and an account holds at most one id per namespace: to change it, use [replace an external id](#methods-account-account-externalIds.replace).\n\nClaims are within a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the [external id lookup](/reference-system/#get-core-holding-an-external-id): at most 10 lookups or refused claims in a one-minute window opened by the first. A refused claim (`409`) counts, a successful one does not. An address over the budget is refused before the claim runs.",
+              "description": "Links a third-party record id (an EHR patient id, for example) to the account, in a namespace registered by the platform administrator. Requires a personal access token. See the [External ids guide](/customer-resources/external-ids/).\n\nThe caller never sends the record id. It sends a blinded value, `HMAC(K_namespace, recordId)`, computed with its own namespace key, which never reaches the platform. An id belongs to at most one account on the whole platform, and an account holds at most one id per namespace: to change it, use [replace an external id](#methods-account-account-externalIds.replace).\n\nClaims are within a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the [external id lookup](/reference-system/#get-core-holding-an-external-id): at most 10 lookups or refused claims in a one-minute window opened by the first. A refused claim (`409`) counts, a successful one does not. An address over the budget is refused before the claim runs.\n\nFrom open-pryv.io 2.0.0-rc.100 (**behaviour change**) the refusals count whatever the transport (HTTP, a [batch call](#call-batch), socket.io; before, on the HTTP route only), and also per account: at most 10 refused claims a minute per account, past which its claims are refused `429` the same way. Two consequences to plan for:\n\n- **A shared address.** Users behind one NAT, or a bridge server claiming for many accounts, share the address budget: ten lookups or refusals from that address refuse every claim from it, successful ones included, for up to a minute. Retry after `Retry-After`.\n- **A concurrent burst.** Claims sent at the same time each pass the check before any refusal is counted, so a burst can exceed 10 by its concurrency.",
               "params": {
                 "properties": [
                   {
@@ -5784,7 +5879,7 @@
                 {
                   "key": "too-many-attempts",
                   "http": "429",
-                  "description": "More than 10 lookups or refused claims within one minute from this client address on this core. The claim is not run. Retry after the `Retry-After` header (seconds), also given as `error.data.retryAfterSeconds`."
+                  "description": "More than 10 lookups or refused claims within one minute from this client address on this core, or (from open-pryv.io 2.0.0-rc.100) more than 10 refused claims within one minute for this account. The claim is not run. Retry after the `Retry-After` header (seconds), also given as `error.data.retryAfterSeconds`."
                 }
               ],
               "examples": [
@@ -5850,7 +5945,7 @@
               "title": "Replace an external id",
               "v2Tag": true,
               "http": "PUT /account/external-ids/{namespace}",
-              "description": "Replaces the account's id in the namespace with a new one: the new id is linked, then the old one is released. Requires a personal access token. When the account holds nothing in the namespace, it behaves as [claim an external id](#methods-account-account-externalIds.claim); when it already holds that exact value, nothing changes.\n\nWithin the same per-address budget as the claim: a refused replace (`409`) counts.",
+              "description": "Replaces the account's id in the namespace with a new one: the new id is linked, then the old one is released. Requires a personal access token. When the account holds nothing in the namespace, it behaves as [claim an external id](#methods-account-account-externalIds.claim); when it already holds that exact value, nothing changes.\n\nWithin the same budgets as the claim (per address and, from open-pryv.io 2.0.0-rc.100, per account, whatever the transport): a refused replace (`409`) counts.",
               "params": {
                 "properties": [
                   {
@@ -5897,7 +5992,7 @@
                 {
                   "key": "too-many-attempts",
                   "http": "429",
-                  "description": "More than 10 lookups or refused claims within one minute from this client address on this core. Retry after the `Retry-After` header (seconds)."
+                  "description": "More than 10 lookups or refused claims within one minute from this client address on this core, or (from open-pryv.io 2.0.0-rc.100) more than 10 refused claims within one minute for this account. Retry after the `Retry-After` header (seconds)."
                 }
               ],
               "examples": [
@@ -7707,7 +7802,7 @@
                     "key": "keepAccessIds",
                     "type": "array of strings",
                     "optional": true,
-                    "description": "The ids of the consent grants (cross-account messaging data grants) the delegate gave for this account that the account owner keeps. Over HTTP, repeat the query parameter: `?keepAccessIds=<id>&keepAccessIds=<id>`. Nothing is kept by default.\n\nA kept grant becomes the account owner's own consent: its delegation lineage (`clientData.delegation`) is removed, `access-info` no longer reports a delegation, the requester is told nothing, and its accept event records `content.ownerConfirmedAt` (seconds). A grant not kept is deleted, its requester receives `consent/revoke-cmc`, and its accept event records `content.withdrawal = { at, by: 'delegation-detach', relId }` (the same server-owned record the other ways of ending a consent write, see [Revoking](/guides/cross-account-messaging/#revoking)). The other accesses granted through the delegation are deleted whatever this list holds."
+                    "description": "The ids of the consent grants (cross-account messaging data grants) the delegate gave for this account that the account owner keeps. Over HTTP, repeat the query parameter: `?keepAccessIds=<id>&keepAccessIds=<id>`. Nothing is kept by default.\n\nFrom open-pryv.io 2.0.0-rc.100 each id must be the grant's current one, as [get accesses](#methods-accesses-accesses-get) returns it: with its serial (`<base>:<serial>`) once the grant was updated, bare only when it never was. A grant updated while the call runs is not kept.\n\nA kept grant becomes the account owner's own consent: its delegation lineage (`clientData.delegation`) is removed, `access-info` no longer reports a delegation, the requester is told nothing, and its accept event records `content.ownerConfirmedAt` (seconds). A grant not kept is deleted, its requester receives `consent/revoke-cmc`, and its accept event records `content.withdrawal = { at, by: 'delegation-detach', relId }` (the same server-owned record the other ways of ending a consent write, see [Revoking](/guides/cross-account-messaging/#revoking)). The other accesses granted through the delegation are deleted whatever this list holds."
                   }
                 ]
               },
@@ -7718,7 +7813,7 @@
                 {
                   "key": "delegation-invalid-keep-list",
                   "http": "400",
-                  "description": "`keepAccessIds` is not an array of ids, or one of its ids is not a consent grant given through the relationship being removed. Nothing is written; `error.data.accessId` names the first id refused."
+                  "description": "`keepAccessIds` is not an array of ids, or one of its ids is not a consent grant given through the relationship being removed, or (from 2.0.0-rc.100) is not the current id of one. Nothing is written; `error.data.accessId` names the first id refused, with `error.data.currentSerial` when the id is outdated: read the grants again. An empty list is never refused for this."
                 },
                 {
                   "key": "delegation-genuine-login-required",
@@ -7835,7 +7930,7 @@
               "key": "content",
               "type": "any type",
               "optional": true,
-              "description": "The `type`-specific content of the event, if any."
+              "description": "The `type`-specific content of the event, if any.\n\nFrom open-pryv.io 2.0.0-rc.100 at most 10 MiB by default (the UTF-8 bytes of its JSON; `limits.events.maxContentBytes`, see [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)). Pictures and other media belong in attachments, not in `content` as base64, which makes them 4/3 of their size."
             },
             {
               "key": "tags",
@@ -8473,6 +8568,13 @@
                   "description": "Bytes used by attached files."
                 }
               ]
+            },
+            {
+              "key": "quotas",
+              "type": "object",
+              "optional": true,
+              "readOnly": true,
+              "description": "From open-pryv.io 2.0.0-rc.100, when the platform sets at least one [account quota](/customer-resources/rate-limiting/#account-quotas): one entry per quota set, `events`, `attachmentBytes`, `accesses`, each `{ limit, used }`. `used` is counted up to one above the limit for `events` and `accesses`: `limit + 1` means above it. The field is absent when no quota is set, and when a figure cannot be counted."
             }
           ],
           "examples": []
@@ -8671,7 +8773,7 @@
               "key": "scopes",
               "type": "object",
               "optional": true,
-              "description": "Optional map of **named scopes** that restrict the webhook to specific changes. When omitted, the webhook fires on every change in the account (default, unfiltered behaviour).\n\nEach entry is keyed by a name you choose and has the shape `{ kind, query }`:\n\n- `kind` — one of `events` (default), `streams` or `accesses`.\n- `query` — a filter shaped like the parameters of the matching read method: an [events.get](#get-events) query for `events` (`streams`, `types`, `content`, `clientData`), a `{ streams }` query for `streams`, or an accesses filter for `accesses`.\n\nA scoped webhook receives notifications **only** for changes matching one of its scopes. Instead of the coarse `eventsChanged` / `streamsChanged` messages, the [data changes payload](#with-webhooks) then carries the **matched scope keys** — so your endpoint knows *which* subscription fired without inspecting the data:\n\n```json\n{\n  \"scopes\": {\n    \"newReadings\": { \"kind\": \"events\", \"query\": { \"streams\": [\"measurements\"], \"types\": [\"mass/kg\"] } },\n    \"structure\":   { \"kind\": \"streams\", \"query\": { \"streams\": [\"measurements\"] } }\n  }\n}\n```\n\n`scopes` is alterable: include it in an [update webhook](#methods-webhooks-webhooks-update) call to change the subscriptions of an existing webhook."
+              "description": "Optional map of **named scopes** that restrict the webhook to specific changes. When omitted, the webhook fires on every change in the account (default, unfiltered behaviour).\n\nEach entry is keyed by a name you choose and has the shape `{ kind, query }`:\n\n- `kind` — one of `events` (default), `streams` or `accesses`.\n- `query` — a filter shaped like the parameters of the matching read method: an [events.get](#get-events) query for `events` (`streams`, `types`, `content`, `clientData`), a `{ streams }` query for `streams`, or an accesses filter for `accesses`.\n\nA scoped webhook receives notifications **only** for changes matching one of its scopes. Instead of the coarse `eventsChanged` / `streamsChanged` messages, the [data changes payload](#with-webhooks) then carries the **matched scope keys** — so your endpoint knows *which* subscription fired without inspecting the data:\n\n```json\n{\n  \"scopes\": {\n    \"newReadings\": { \"kind\": \"events\", \"query\": { \"streams\": [\"measurements\"], \"types\": [\"mass/kg\"] } },\n    \"structure\":   { \"kind\": \"streams\", \"query\": { \"streams\": [\"measurements\"] } }\n  }\n}\n```\n\n`scopes` is alterable: include it in an [update webhook](#methods-webhooks-webhooks-update) call to change the subscriptions of an existing webhook.\n\n**Streams a scope cannot name** (from open-pryv.io 2.0.0-rc.100, **behaviour change**): the internal streams of cross-account messaging and account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), as a bare id, `streamId`, `any` or `all`, with or without the do-not-expand marker `!`. [Get events](#get-events) never returns those records, and a scope's match told about them. Refused `400 invalid-parameters-format` on create and update. A stored scope naming one is dropped at the webhook's next rescope (below); a webhook left without scopes is set `inactive`.\n\n**Rescope.** The scopes are resolved again after a stream is created, moved, trashed or deleted, and after the webhook's access changes. From open-pryv.io 2.0.0-rc.100 only a scope the access is refused (an error answer below 500) is dropped there; any other failure (storage, an unexpected error) is logged and the stored scopes are kept. Before, it dropped the scope for good and could set the webhook `inactive`."
             },
             {
               "key": "created",
@@ -9359,7 +9461,7 @@
                         {
                           "key": "notified",
                           "type": "`mail`|`audit-only`",
-                          "description": "`mail` when the mail to the account was sent, `audit-only` when only its audit trail records the release: mail not configured, the notice switched off, the account has no email address, or the send failed."
+                          "description": "`mail` when the mail to the account was sent, `audit-only` when only its audit trail records the release: mail not configured, the notice switched off, the account has no email address, the send failed, or (from open-pryv.io 2.0.0-rc.100) its stored address is held by another account now (an account restored from an older backup), as for the password reset and the MFA change notice."
                         }
                       ]
                     },
@@ -10794,7 +10896,7 @@
                     {
                       "key": "reserved",
                       "type": "boolean",
-                      "description": "`true` if registration would refuse the username: an account holds it (as its username or a former one), or the platform answers that name itself (reserved names, DNS records). `false` otherwise."
+                      "description": "`true` if registration would refuse the username: an account holds it (as its username or a former one), or the platform answers that name itself (reserved names, DNS records). `false` otherwise.\n\nFrom open-pryv.io 2.0.0-rc.100 the reserved names include the first segment of every account route: `access-info`, `accesses`, `delegations`, `events`, `oauth-apps`, `oauth-publisher`, `shared-secrets`, `streams`, `webhooks` joined `account`, `profile` and the others. An existing account of such a name keeps working by path (`https://{hostname}/events/events`) and restores from a backup; on its own host (`https://events.<domain>/events`) that path is read as the account's root."
                     }
                   ]
                 },
@@ -11071,7 +11173,7 @@
                 "http": "GET /cores",
                 "httpOnly": true,
                 "server": "register",
-                "description": "Get the core of a Pryv.io account according to the given username or email. You must provide **only** one of them.",
+                "description": "Get the core of a Pryv.io account according to the given username or email. You must provide **only** one of them.\n\n**By email the answer is a core URL only**, never an API endpoint naming the account (from open-pryv.io 2.0.0-rc.100, **behaviour change**): on a multi-core platform the core of the account holding the address, otherwise this core's own URL, for a known address as for an unknown one. Before, a single core answered the account's API endpoint (holding its username) in cleartext mode, and `404` for a known address in hashed mode. To learn the username, use [get username from email](#get-username-from-email). By email the lookup is counted with the other public email lookups (30 a minute per client address, then `429`). Lookups by username are unchanged.",
                 "params": {
                   "properties": [
                     {
@@ -11082,7 +11184,7 @@
                     {
                       "key": "email",
                       "type": "string",
-                      "description": "The email to look for. When using the email parameter, you will always get a core returned, even if no such email is registered.\nThis is meant to prevent email discovery."
+                      "description": "The email to look for. When using the email parameter, you will always get a core URL returned, even if no such email is registered.\nThis is meant to prevent email discovery."
                     }
                   ]
                 },
@@ -11128,7 +11230,7 @@
                 "http": "POST /ext-id/cores",
                 "httpOnly": true,
                 "server": "register",
-                "description": "Get the base URL of the core holding an [external id](/customer-resources/external-ids/): the core of the one account that claimed it. It never tells which account. No authentication. On a DNS-less setup the route is `https://{hostname}/reg/ext-id/cores`.\n\nIt is a `POST` so the blinded value never appears in a URL. An unknown namespace and an id nobody claimed give the same answer, `404 unknown-resource`.\n\nEvery lookup counts toward a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the refused claims of [claim an external id](/reference/#claim-an-external-id): at most 10 in a one-minute window opened by the first. Past it the lookup is refused with `429 too-many-attempts` until the window ends. The address is read through `http.trustedProxies`.",
+                "description": "Get the base URL of the core holding an [external id](/customer-resources/external-ids/): the core of the one account that claimed it. It never tells which account. No authentication. On a DNS-less setup the route is `https://{hostname}/reg/ext-id/cores`.\n\nIt is a `POST` so the blinded value never appears in a URL. An unknown namespace and an id nobody claimed give the same answer, `404 unknown-resource`.\n\nEvery lookup counts toward a budget per client address (an IPv4 address, or the /64 of an IPv6 address), kept by each core and shared with the refused claims of [claim an external id](/reference/#claim-an-external-id): at most 10 in a one-minute window opened by the first. Past it the lookup is refused with `429 too-many-attempts` until the window ends. The address is read through `http.trustedProxies`. Users behind one NAT, or a bridge server, share that budget with their claims (see [claim an external id](/reference/#claim-an-external-id)). From open-pryv.io 2.0.0-rc.100 the method (`auth.extIdCores`) is refused inside a batch call or over socket.io (`invalid-operation`), as the email lookups are: through them the budget did not apply.",
                 "params": {
                   "properties": [
                     {
@@ -14824,7 +14926,7 @@
       {
         "id": "operator-clis",
         "title": "Operator CLIs",
-        "description": "The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:\n\n- **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99). See [First boot and administrators](/customer-resources/administrators/#binadminjs).\n- **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).\n- **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.\n- **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).\n- **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.\n- **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.\n- **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).\n- **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.\n- **integrity-check.js**, **backfill-access-index.js**, **breach-scope.js**, **reconcile-user-cores.js**: maintenance.\n- **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.\n\nRun each with `--help` for its full options."
+        "description": "The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:\n\n- **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99). See [First boot and administrators](/customer-resources/administrators/#binadminjs).\n- **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).\n- **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).\n- **admin.js cmc audit-peers**, from 2.0.0-rc.100: the consent relationships whose counterparty does not verify against its host, or is outside `cmc.allowedPeerHosts` (read-only, run it on every core, recorded in the platform trail). See [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers).\n- **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.\n- **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).\n- **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.\n- **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.\n- **oauth-client.js**: OAuth2 app-account management: `create`, `list`, `show`, `update`, `revoke`, key revocation, and the review acts `validate`, `unvalidate`, `suspend`, `resume`; from 2.0.0-rc.94 `reject-submission <clientId> --digest <d> --reason <text>`, and `show` prints a waiting submission (no approval of a submission from the shell: it does not read account data).\n- **backup.js** / **migrate.js** / **migrate-platform.js**: backup/restore and database/platform migrations.\n- **integrity-check.js**, **backfill-access-index.js**, **breach-scope.js**, **reconcile-user-cores.js**: maintenance.\n- **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.\n\nRun each with `--help` for its full options."
       }
     ]
   }

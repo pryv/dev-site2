@@ -288,6 +288,8 @@ The patient can also delete one member's access, but while the grant lasts that 
 | `detach` | The delegate administrator who approved it was removed, and the owner did not keep it. |
 | `account-deleted` | The group account was deleted. Its member accesses on patients' cores are deleted through the grants before the account is erased; no record is kept, since the account is gone. |
 
+**Memberships narrowed before open-pryv.io 2.0.0-rc.100.** Since 2.0.0-rc.53, a membership narrowed with `accesses.update` swept nothing: the accesses the member had opened on the patients of the teams dropped lived until their own expiry, with no sweep record. From 2.0.0-rc.100 they are deleted and recorded (`narrowed`). For a membership narrowed on an earlier release, the periodic pass does not end them: any later `accesses.update` of the membership (a rename is enough) or revoking it does; otherwise each lasts until it expires, at most `cmc:memberAccess:maxTtl` after it was made.
+
 **A team stream deleted for good** is a narrowing. When the group deletes a stream under `:_cmc:apps` for good (the second `streams.delete`, once the stream is trashed), every membership whose teams include that stream, lie under it or lie above it is swept as `narrowed` for the patients under that stream: the member accesses created there are deleted on the patients' cores. The record is written on the deleted stream's parent (or on `:_cmc:apps`) and names the stream in `uncovered`. Trashing a stream is not a narrowing: its member accesses stay until it is deleted or they expire.
 
 The sweep deletes each member access the group's core created for that member, through the patient's grant, then reads back. Except at account deletion, it is recorded by the server as a `consent/member-revoke-cmc` event on the membership's team stream (client writes of that type are refused with `cmc-protected-event-write`):
@@ -319,6 +321,10 @@ The record is server-owned: an app or shared access, a membership included, cann
 
 Each of these is bounded by the access's own expiry. An access the sweep record lists but the group's records no longer hold is, unless it has expired, deleted and checked on the patient's core like the others before it is reported. On earlier releases such cases could be reported `absent`.
 
+**A member access the patient updated on its own account** is deleted under its current id and looked for by its base id, from open-pryv.io 2.0.0-rc.100. Before, the patient's core answered `409 stale-resource`, the access stayed until its expiry as a residual, and a sweep could take one it had failed to delete for gone. The member access ask records and answers the base id.
+
+**A patient who narrows its consent with a scope update** narrows the member accesses made through it at the same time, from open-pryv.io 2.0.0-rc.100 on the patient's core (deleted when nothing is left, see [A scope update versions the grant](/guides/cross-account-messaging/#a-scope-update-versions-the-grant)). On an earlier patient core they keep their reach until they expire or the relationship ends.
+
 Expiry bounds every residual: at most 7 days with the default settings, 24 hours for an access asked with the default expiry, and never beyond the membership's own expiry. Keep `expireAfter` short to keep that window short. Residuals are listed on the sweep event (`residuals`) with their expiry.
 
 ## The trust boundary
@@ -348,6 +354,7 @@ Pryv provides the membership, the per-member access, the attribution and the off
 - **The app.** Signing in, showing and scanning the membership QR code, listing the member's patients, asking again for an access when it expires or when the answer says to retry.
 - **The teams.** Creating the team streams, choosing who is granted which, and at which level (`contribute` lets a member edit or delete the team's patient invites). Deleting a team stream for good offboards its members from the patients under it.
 - **Watching the sweeps.** Keeping the retry loop on, checking residuals after an offboarding, and contacting the patients' operators when a core stays unreachable.
+- **Listing the platforms, on a closed deployment.** With [`cmc.allowedPeerHosts`](/guides/cross-account-messaging/#closed-deployments-cmcallowedpeerhosts) set (from open-pryv.io 2.0.0-rc.100), the platforms of the members and of the patients must be in the list: others can neither join, nor be invited, nor be written to. The offboarding sweeps and revocations still reach a platform taken off the list.
 - **Everything outside Pryv.** The group's agreements with its members and patients, its role under the applicable regulations, and how data read by members is used once it leaves Pryv.
 
 ## Several cores and older releases
