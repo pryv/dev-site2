@@ -5250,6 +5250,8 @@ module.exports = exports =
                    Called by a controlled account to invite another account to become its delegate. Creates a pending invite the delegate can accept with [accept a delegation](##{_getDocId("delegations", "delegations.acceptAttach")}). Requires a personal access token.
 
                    From open-pryv.io 2.0.0-rc.95, an account holding an active administrator role cannot ask for a delegate (`400 invalid-operation`, `data.id: account-holds-admin-role`): its role is revoked first. An account that has a delegate is never an administrator (see [First boot and administrators](/customer-resources/administrators/#no-administration-while-delegated)).
+
+                   From open-pryv.io 2.0.0-rc.99, an invite expires 30 days after it is made (`expiresAt`): an expired invite is no longer listed and no longer blocks a new invite to the same delegate. Expired invites are deleted, at most 200 per write, on the requesting account by its next call of this method, and on the delegate's account by the next invite it receives, accepts or refuses; [cancel a sent invite](##{_getDocId("delegations", "delegations.cancelInvite")}) and the lists delete none. Pending invites are limited: an account holds at most 50 pending invites received as a delegate and 20 sent (platform settings `delegation.maxPendingInvitesReceived` / `delegation.maxPendingInvitesSent`); past either this method answers `429 delegation-too-many-pending-invites`. An account already holding 1000 or more pending invites (written before that release) is refused every new invite the same way, whatever the configured limit, until enough of them have expired and been deleted. Invites sent for an [account transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) are outside both limits. See [Limits](/guides/account-delegation/#limits).
                    """
       params:
         properties: [
@@ -5287,10 +5289,16 @@ module.exports = exports =
                      A pending or active delegation to this delegate already exists.
                      """
       ,
+        key: "delegation-too-many-pending-invites"
+        http: "429"
+        description: """
+                     From 2.0.0-rc.99: one side holds as many pending invites as it may (or, for an account already holding 1000 or more older ones, until they are deleted). `data.side` is `"received"` (the delegate holds too many invites awaiting its answer: it must accept or refuse some first; this tells the requesting account that the named account is at its limit) or `"sent"` (this account sent too many: cancel some first; `data.limit` gives the limit).
+                     """
+      ,
         key: "delegation-delivery-failed"
         http: "503"
         description: """
-                     The invite could not be delivered to the delegate's core. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
+                     The invite could not be delivered to the delegate's core, or that core refused it for another reason than the pending-invite limit (until 2.0.0-rc.98 every refusal by the delegate's core was answered this way). From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
                      """
       ,
         key: "invalid-operation"
@@ -5351,7 +5359,7 @@ module.exports = exports =
         key: "delegation-invite-expired"
         http: "410"
         description: """
-                     The invite has expired or is no longer valid on the controlled account.
+                     The invite has expired or is no longer valid on the controlled account. From 2.0.0-rc.99 an invite not answered within its 30 days is refused this way without calling the controlled account's core, and is removed: the controlled account invites again.
                      """
       ,
         key: "delegation-delivery-failed"
@@ -5388,6 +5396,8 @@ module.exports = exports =
       http: "POST /delegations/controlled/{username}/refuse"
       description: """
                    Called by an invited delegate to decline a pending delegation from the controlled account `{username}`. Requires a personal access token.
+
+                   From open-pryv.io 2.0.0-rc.99 it acts on a pending invite only: on an active or stale relationship it answers `404 delegation-not-found` and changes nothing. Before, it also removed the delegate's record of an active relationship, leaving the controlled account with an active delegate nobody could use. An active relationship ends by the controlled account's [remove a delegate](##{_getDocId("delegations", "delegations.detachDelegate")}).
                    """
       params:
         properties: [
@@ -5405,7 +5415,7 @@ module.exports = exports =
         key: "delegation-not-found"
         http: "404"
         description: """
-                     No pending invite from that controlled account.
+                     No pending invite from that controlled account (from 2.0.0-rc.99, also when the relationship is active or stale).
                      """
       ]
       examples: [
@@ -5467,6 +5477,14 @@ module.exports = exports =
           description: """
                        One entry per delegate: `relId`, `delegate` (`{ username, hostSlug }`), `status` (`"invite"` | `"active"` | `"stale"`), `requestedAt`, `activatedAt`, `lastTokenIssuedAt` and `origin`.
                        `origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `"created"` (the delegate created this account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (this account invited an existing delegate, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
+                       From 2.0.0-rc.99 an invite not answered within its 30 days is left out, except an invite sent for an account transfer.
+                       """
+        ,
+          key: "truncated"
+          type: "boolean"
+          optional: true
+          description: """
+                       From 2.0.0-rc.99: `true` when the account holds more relationships of one status than one answer carries (20 000); absent otherwise.
                        """
         ]
       examples: [
@@ -5503,6 +5521,14 @@ module.exports = exports =
           description: """
                        One entry per controlled account: `relId`, `controlled` (`{ username, hostSlug }`), `status` (`"invite"` | `"active"` | `"stale"`), `requestedAt`, `activatedAt` and `origin`.
                        `origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `"created"` (this account created the controlled account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (the controlled account invited this account, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
+                       From 2.0.0-rc.99 an invite not answered within its 30 days is left out. Relationships are read by status, so an active one is always listed whatever the number of pending invites the account received (until 2.0.0-rc.98, more than 1000 invites hid the older relationships).
+                       """
+        ,
+          key: "truncated"
+          type: "boolean"
+          optional: true
+          description: """
+                       From 2.0.0-rc.99: `true` when the account holds more relationships of one status than one answer carries (20 000); absent otherwise.
                        """
         ]
       examples: [
@@ -5529,6 +5555,8 @@ module.exports = exports =
       http: "POST /delegations/controlled"
       description: """
                    Called by a delegate to create a brand-new controlled account, active from birth, with this account as its delegate. The new account has no email and no usable password unless supplied, so it is reachable only through its delegates until someone sets real credentials. On a multi-core platform the target core defaults to the delegate's own core. Requires a personal access token; from open-pryv.io 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`).
+
+                   From open-pryv.io 2.0.0-rc.99 the creation follows the registration policy of the core that creates the account: where registration needs an [invitation token](/reference-admin/#invitation-tokens), so does this method (`invitationToken`; a stored token is consumed, and given back when the creation fails), and while the platform setup is pending it answers `403 forbidden`, as registration does (checked by the core the request reaches and again by the core that creates the account). A platform may opt out (`delegation.accountCreation.followRegistrationPolicy: false`). One account creates at most 20 accounts a day (`delegation.accountCreation.maxPerDay`), whatever the policy; a failed creation does not count, except one refused for a wrong invitation token or for an email held by another account, which both count. The email address given is not proved, also on a platform that requires a verified email at registration. See [Limits](/guides/account-delegation/#limits).
                    """
       params:
         properties: [
@@ -5565,6 +5593,13 @@ module.exports = exports =
           description: """
                        Optional two-letter language code for the new account.
                        """
+        ,
+          key: "invitationToken"
+          type: "string"
+          optional: true
+          description: """
+                       From 2.0.0-rc.99: an invitation token, where the platform's registration needs one. Ignored where registration is open, or where the platform opted out.
+                       """
         ]
       result:
         http: "201 Created"
@@ -5598,6 +5633,30 @@ module.exports = exports =
         http: "409"
         description: """
                      The requested username is already taken.
+                     """
+      ,
+        key: "item-already-exists"
+        http: "409"
+        description: """
+                     From 2.0.0-rc.99: another account holds the email address given, `data: { email }`, as registration answers it (until 2.0.0-rc.98 it was answered `delegation-username-taken`). Counts toward the daily creation limit.
+                     """
+      ,
+        key: "invitationToken-invalid"
+        http: "400"
+        description: """
+                     From 2.0.0-rc.99: the platform's registration needs an invitation token, and none or an unknown one was given. Nothing is created; counts toward the daily creation limit.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     From 2.0.0-rc.99: the platform setup is pending, registration is not open yet (on the core the request reaches or on the core that creates the account).
+                     """
+      ,
+        key: "delegation-too-many-accounts-created"
+        http: "429"
+        description: """
+                     From 2.0.0-rc.99: this account created as many accounts in a day as it may. The answer carries `Retry-After` and `data: { limit, retryAfterSeconds }`.
                      """
       ,
         key: "delegation-creation-failed"
