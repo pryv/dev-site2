@@ -1,6 +1,6 @@
 ---
 title: 'Administration audit trail'
-description: "The platform trail of Pryv.io: what each core records of the administration acts, who acted and on what, how to read it (GET /system/admin/audit, bin/admin.js audit tail), what it holds by default and how it is kept."
+description: "The platform trail of Pryv.io: what each core records of the administration acts, who acted and on what, how to read it (GET /system/admin/audit, bin/admin.js audit tail), what it holds by default, how long it is kept (audit.platformTrail.retentionDays), how to export it (bin/admin.js audit export) and how to remove old records by hand (bin/admin.js audit prune)."
 ---
 
 
@@ -63,14 +63,91 @@ The filter has the semantics of the other [audit filters](/customer-resources/au
 
 ### Reads of the trail
 
-From open-pryv.io 2.0.0-rc.96, reads of the platform trail are recorded in that trail, as `system.audit.read`: the first read (`GET /system/admin/audit`) of an administrator session (or of the admin key, or the setup session) with a given filter set (`methodId`, `subject`, `target`, `targetUsername`) in an hour on that core; paging and refreshing add nothing. The record holds who read (as every administration record), the filters and the time range of that read, never the results. A filter naming an account is recorded by the account id when it is an account of this core (also as the record's `target`, so `?methodId=system.audit.read&target=<id>` lists who read about it), any other `target` value by its keyed hash (`targetHash`), a `targetUsername` by its keyed hash (`usernameHash`, `hashKeyId`), never in clear. A refused read is not recorded.
+From open-pryv.io 2.0.0-rc.96, reads of the platform trail are recorded in that trail, as `system.audit.read`: the first read (`GET /system/admin/audit`) of an administrator session (or of the admin key, or the setup session) with a given filter set (`methodId`, `subject`, `target`, `targetUsername`) in an hour on that core; paging and refreshing add nothing. The record holds who read (as every administration record) and the filters, never the results nor a time range: the hour's window covers every range read with the same filters. A filter naming an account is recorded by the account id when it is an account of this core (also as the record's `target`, so `?methodId=system.audit.read&target=<id>` lists who read about it), any other `target` value by its keyed hash (`targetHash`), a `targetUsername` by its keyed hash (`usernameHash`, `hashKeyId`), never in clear. A refused read is not recorded.
 
 ## How long it is kept
 
-The platform trail is kept like every audit trail of the core: there is no retention setting and no pruning, in this release or for any other audit trail. It holds, by default, the administration acts only (setup, sessions, roles and claim codes, configuration changes, account administration, OAuth reviews and the admin-key writes under `/reg`): one record per act, so its size follows the administration activity of the platform, not the accounts' traffic. Opting public calls in through `audit.platformTrail.filter` makes it grow with that traffic.
+By default the platform trail is kept until you remove it. It holds, by default, the administration acts only (setup, sessions, roles and claim codes, configuration changes, account administration, OAuth reviews and the admin-key writes under `/reg`): one record per act, so its size follows the administration activity of the platform, not the accounts' traffic. Opting public calls in through `audit.platformTrail.filter` makes it grow with that traffic.
 
 The trail outlives the accounts it names: it is outside their erasure (an account appears in it by id and keyed username hash only). It is not part of an account backup, and a restore refuses `platform-trail` as an account id (in the backup or as the id an account is remapped to).
 
-**Export it** before any clean-up of the audit storage, or to keep it elsewhere: read `GET /system/admin/audit` page by page on each core (by time windows with `fromTime` and `toTime`), or print the last records with `node bin/admin.js audit tail`. With `audit.syslog.active`, each record also reaches the audit syslog channel, where your own log retention applies.
+### Retention: `audit.platformTrail.retentionDays`
+
+From open-pryv.io 2.0.0-rc.99, each core can remove the records of its platform trail older than a period you set:
+
+```yaml
+audit:
+  platformTrail:
+    retentionDays: null   # default: kept. Else a whole number of days from 30 to 36500
+```
+
+- **Per core, in the configuration files only.** The key is not part of the [platform configuration](/customer-resources/platform-configuration/): `/system/admin/platform-config` refuses it, so that an administrator session cannot shorten the record of its own acts. Set it on each core; cores under different rules may keep different periods.
+- **`null` is the only way to say "keep".** The boot and `bin/check-config.js` refuse `0`, a value under 30 or over 36500, a fraction and a text. They warn when the period is under 365 days, and when the trail keeps public calls (a filter naming anything besides `admin-acts`) with no retention.
+- **Which period.** The one your security policy and your regulators ask for. Without a stricter rule: **2190** days (six years) for a HIPAA-regulated core, or when you do not know yet; **1095** days otherwise; under 365 days, write down why. The same period applies to every record of the trail (there is no shorter period for opted-in public calls). State it where you document your other retention periods (records of processing, privacy notice).
+
+**The pass.** With a retention, the pass that follows each [account auto-deletion sweep](/customer-resources/account-auto-deletion/) (one API worker per core) removes, at most once a day per core, the records older than the period, oldest first. At most 50,000 records go per pass; a larger backlog (the first pass after setting a retention on a long trail) goes over the following sweeps. Accounts' own audit trails are not affected. The pass is off when the key is `null`, when audit is off on the core, or when its audit storage does not keep the trail.
+
+**The record of the removal.** Before removing anything, the pass writes one record in the trail itself, `admin.platformTrail.pruned`:
+
+- `subject`: `{ via: "system" }` (the pass) or `{ via: "cli", osUser }` (a [removal by hand](#remove-by-hand));
+- `target`: `{ trail: "platform-trail" }`;
+- `diff`: `{ retentionDays }`, the period applied (`null`: none), with `before` (seconds) for a removal by hand and `pruneOnlyExported: true` when the [export watermark](#remove-only-what-was-exported) is on;
+- `result`: `cutoffTime` (seconds), `removed` (how many), `first` and `last` (time and id of the oldest and the newest record removed), `capped` (`true` when the pass stopped at its limit and the next one goes on), `exportRef` (the newest recorded export whose range holds all the removed records: record id, SHA-256, range, count; `null` when no single export does), `exportedUntil` (with the export watermark: where the recorded exports stop), `trigger` (`pass` or `cli`) and `anchor` (reserved, `null`).
+
+With `audit.syslog.active`, that record also reaches the audit syslog channel, out of reach of the cut. When the record cannot be written (audit storage failure, or audit filters that would not keep `admin.platformTrail.pruned`), **nothing is removed** and the core's log says why. A pass with nothing to remove writes nothing. The record names the period and the range, so a reader of the trail can always tell that older records existed and why they are gone. The records themselves go nowhere: export what you must keep first, or turn on the export watermark below.
+
+With SQLite audit storage, the trail's file does not shrink after a removal (its free pages are reused): run `VACUUM` on it with the core stopped if the space matters.
+
+### Remove only what was exported
+
+`audit.platformTrail.pruneOnlyExported` (from open-pryv.io 2.0.0-rc.99, per core, in the configuration files only, `false` by default) ties every removal to the exports recorded in the trail, for "archive six years, keep one year online":
+
+```yaml
+audit:
+  platformTrail:
+    retentionDays: 365
+    pruneOnlyExported: true
+```
+
+- A removal then goes no further than the range the recorded exports (`admin.cli.trail.exported`) cover **without a gap from the oldest record**, and never past the retention. Consecutive exports join; a missing month stops the removals at its start until an export of it is recorded. With no such export nothing is removed, and the core's log says how many records wait.
+- **Make the first export without `--since`**: it then holds everything before its `--until`. A first export that starts later than the oldest record covers nothing, and holds everything back.
+- When the export records cannot be read, nothing is removed.
+- The boot and `bin/check-config.js` refuse anything but `true` or `false`, and warn when it is on with no retention (the pass then removes nothing) or when the audit filters drop `admin.cli.trail.exported`.
+- It shows that an export was made and recorded, not that the file is still kept or readable: that stays yours.
+
+### Remove by hand
+
+With no retention set, or to drain a backlog without waiting for the next pass (from open-pryv.io 2.0.0-rc.99):
+
+```
+node bin/admin.js audit prune --before <when> --dry-run
+node bin/admin.js audit prune --before <when> --yes
+```
+
+- Removes the records of this core's platform trail strictly older than `<when>`, under the rules of the daily pass: oldest first, at most 50,000 per run (the command says when more are due), the record of the removal written and read back before anything goes (`trigger: "cli"`, with the OS user), the export watermark honoured.
+- `<when>` is a duration (`400d`), a date (`2025-01-01`, read as 00:00 UTC) or an ISO 8601 date-time with its zone (`2025-01-01T00:00:00Z`). Anything else is refused: a date-time without a zone, trailing text, a day the month does not have.
+- It is refused when `<when>` is later than the retention allows (with `retentionDays: null`: later than 30 days ago), when the record of the removal cannot be written or would not be kept, and while another removal of the core runs (the daily pass or another `audit prune`; after a run that was stopped, for at most one hour).
+- `--dry-run` prints the cut, the count, the first and last record and what the watermark holds back, and writes nothing. One of `--dry-run` and `--yes` is required. Run it as the server's user, as the export.
+
+**A deletion path that exists with no key set.** The command applies the configuration it is started with: whoever can run it as the server's user can lower a configured retention down to the 30-day floor, or turn the watermark off, for that run. What holds whatever the files say: never a record younger than 30 days, only the oldest ones, and never without the record of the removal written first (with the `retentionDays` and `pruneOnlyExported` of that run). Restrict shell access as the server's user, watch for `admin.platformTrail.pruned` records with `trigger: "cli"`, and forward the audit syslog channel off the host if the record of a removal must survive a later one.
+
+### Export it
+
+**On a core's shell** (from open-pryv.io 2.0.0-rc.99), also while the API is down:
+
+```
+node bin/admin.js audit export --out <file> [--since <when>] [--until <when>]
+```
+
+- Writes the platform trail of this core, or a time range of it, as **JSON Lines**: one record per line, oldest first (records sharing a time by id), each the audit event as stored, keys in a fixed order, so that the same records give the same bytes on either audit engine. None of the paging limits of the route apply.
+- `--since` is included and `--until` excluded (default: now); both take a duration (`90m`, `12h`, `30d`), a date (00:00 UTC) or an ISO 8601 date-time with its zone, read strictly as for `audit prune` (so does `audit tail --since`, from 2.0.0-rc.99). Consecutive exports therefore tile without overlap, for example a monthly cron job: `node bin/admin.js audit export --out /backups/trail-2026-11.jsonl --since 2026-11-01T00:00:00Z --until 2026-12-01T00:00:00Z`.
+- **`<file>.manifest.json`** beside it holds the format (`pryv-platform-trail-export/1`), the core id, the server version, the range, the count, the first and last record, the **SHA-256** of the file, and the `hashKeyId` values found (which key made the username hashes). `signature`, `keyId` and `chain` are reserved (`null`). The command also prints the digest.
+- Both files are mode 0600, written under a temporary name and renamed when complete, the manifest last: a manifest on disk means a complete export. An existing file is never overwritten.
+- **The export is recorded in the trail** (`admin.cli.trail.exported`, subject `cli` with the OS user; `result`: the range, the count, the first and last record and the SHA-256; never the file path). An export whose record cannot be written is refused before anything is written. With syslog on, the digest is witnessed there too.
+- Run it as the server's user: with SQLite audit storage, a trail file of another OS user is refused, as for `audit tail` (in a container: `docker exec --user node <container> node bin/admin.js audit export ...`). With SQLite audit storage and no trail file yet, it prints that nothing was exported and writes no file (nor a record). It is refused when audit is off on the core or its audit storage does not keep the trail.
+
+Run the export at a shorter period than the retention, so that every record reaches the archive before the pass removes it; the server checks that an export was made before it prunes only with [`pruneOnlyExported`](#remove-only-what-was-exported). To make the archive tamper-evident, sign the manifest with your own tool (minisign, gpg, cosign) and keep both files on write-once storage. **The archive is personal data too** (administrators' and accounts' ids, keyed username hashes, the IP addresses of opted-in public calls): keep it under the same retention policy as the trail; pruning the trail while keeping every export forever does not limit storage.
+
+**Over HTTP**, read `GET /system/admin/audit` page by page on each core (by time windows with `fromTime` and `toTime`). With `audit.syslog.active`, each record also reaches the audit syslog channel, where your own log retention applies.
 
 **Upgrade note:** the administration acts, which reached syslog only, are now also stored: the audit storage grows with the administration traffic.
