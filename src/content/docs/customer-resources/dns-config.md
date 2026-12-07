@@ -41,6 +41,8 @@ dns:
 
 In multi-core, the DNS server on each core reads from the same PlatformDB and returns consistent answers cluster-wide, for what comes from the store. What comes from a core's files (`dns.staticEntries`, the `dns.records.root` types the store's `@` row does not carry) is that core's own: keep it identical on every core that runs the DNS server, or move it to the store (see [The bare domain in the platform store](#the-bare-domain-in-the-platform-store) and [Moving static entries to the platform](#moving-static-entries-to-the-platform)).
 
+Set `dns.publicIp` too (the public address the zone gives for `core.<domain>`): without it the core does not publish `core.<domain>` nor start certificate issuance. From open-pryv.io 2.0.0-rc.101 the setup checks of the administration portal report the embedded DNS without `dns.publicIp` as blocking, even when `core.ip` is set (before, as information, with `core.ip` as the glue address).
+
 The first core of a platform records the platform's domain in the store. From 2.0.0-rc.98 a core whose `dns.domain` differs logs an error at boot and reports `domainMismatch: true` in [its zone view](#checking-that-every-core-serves-a-change) (it still boots).
 
 ### Delegation and glue stay at the registrar

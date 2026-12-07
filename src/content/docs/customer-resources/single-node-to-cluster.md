@@ -258,6 +258,8 @@ node bin/bootstrap.js revoke-token core-c --ip 5.6.7.8
 
 If `--ip` is omitted, only the token is revoked; the DNS / PlatformDB pre-registration stays. Pass `--ip <ip>` to fully unwind the issuance.
 
+Up to 2.0.0-rc.100, `revoke-token --ip` (and the rollback of a failed `new-core`) printed `coreInfoDeleted=true` but left the core's pre-registration in the platform database (`available: false`), so `new-core` kept refusing that id without `--replace`. From open-pryv.io 2.0.0-rc.101 the pre-registration is removed. Also from 2.0.0-rc.101, `new-core --replace` with another `--ip` removes the previous IP from `lsc.<domain>` unless another core has it. The join tokens that `--replace` revokes are not given back when the issuance then fails.
+
 
 ## Nginx / reverse-proxy notes
 

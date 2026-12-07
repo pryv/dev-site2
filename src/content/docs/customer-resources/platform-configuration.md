@@ -1,10 +1,10 @@
 ---
 title: 'Platform configuration'
-description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
+description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy included), what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
 ---
 
 
-A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
+A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
 
 To see what a core actually runs with, and where each value comes from, read its [effective configuration](/reference-system/#get-the-effective-configuration).
 
@@ -14,7 +14,7 @@ To see what a core actually runs with, and where each value comes from, read its
 |---|---|---|
 | each core's files and environment | everything, as before; a key with no value in the platform store reads them exactly as before | editing the files, then a restart |
 | the platform store (replicated to every core) | the keys listed [below](#keys-the-platform-store-holds), once a value is written there | `/system/admin/platform-config`, `bin/platform-config.js` |
-| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`; `portal.site` and `portal.url` up to 2.0.0-rc.99), hosted sites, data stores | editing the files, then a restart |
+| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`; `portal.site` and `portal.url` up to 2.0.0-rc.99), hosted sites, data stores; the record of the administrators' own acts and the proof of erasures (`audit.*`, `accountErasure.ledger.enabled`), `webhooks.allowedPrivateHosts`, and what the storages read when they start (`integrity.*`, `storages.contentIndexes`): see [What stays in the files](#what-stays-in-the-files-and-why) | editing the files, then a restart |
 
 Which lines of a core's files still do something, and which can go: [Slimming a core's files](#slimming-a-cores-files).
 
@@ -61,7 +61,7 @@ From 2.0.0-rc.93, the OAuth registration policy and what the administration port
 
 From 2.0.0-rc.97, `managedStorage.userAccess.permissions` (applied at once; `config:write` and `managedStorage:write` from grants at scope `platform`, step-up for a session): see [Managed storage](/customer-resources/managed-storage/#the-user-policy).
 
-From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; from 2.0.0-rc.100 the keys that decide where users sign in and who may administer the platform are (below).
+From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; from 2.0.0-rc.100 the keys that decide where users sign in and who may administer the platform are (below), and from 2.0.0-rc.101 the keys of the [data policy](#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy) that decide what is kept of the data, what is deleted and whether account use is recorded.
 
 ### Sign-in pages, allow-lists and the portal's address
 
@@ -96,6 +96,83 @@ An address no browser opens (a port out of range, a control character, credentia
 **Upgrading.** A core of an earlier release ignores these rows. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys (on a rollback, remove them, an earlier release does not know them).
 
 The registration policy keys are of capability `oauthClients`: a write needs `oauthClients:write` besides `config:write`, both from grants at scope `platform` (a grant at a region gives `oauthClients:write` for that region's clients only, which does not count here), and a recent second factor; without it, `403 forbidden` with `data.permission`. `oauth.clientRegistration.mode: delegated` held in the store does not apply on a core without an OAuth extension: that core stays `curated` and lists the value as not applied. From 2.0.0-rc.96 a stored `levels.<level>.scopeTemplate` that a core's OAuth extension refuses is not loaded on that core either, which keeps its files' template: the list shows the row with `source: local` and `notApplied` (the grammar's refusal), and the core logs `[platform-config-not-applicable]` once (before, every client of the level was then refused at `/oauth2/authorize` with `invalid_scope`); a core without an OAuth extension loads it as before. What a policy means: [OAuth control levels](/customer-resources/oauth-app-review/#per-level-policies). The registration limits, the developer terms and the audiences offered to developers (`oauth.clientRegistration.limits`, `oauth.developerTerms`, `oauth.clientRegistration.audiences`) stay in the configuration files.
+
+### Data policy: what is kept, uploads, webhooks and the account policy
+
+From 2.0.0-rc.101 these settings can be held once for the whole platform, from the portal or `bin/platform-config.js`. **Nothing changes until a value is written**: each core reads its files as before. There is one key per setting (one leaf of the files), so a row replaces that one setting and leaves the others of its block to the files.
+
+**Who may write them.** "Owner" below means `config:write` and `config:security` (role `owner`) with a recent second factor ([step-up](/customer-resources/administrators/#administrator-sessions)): the keys that decide what is kept of the data, what is deleted, and whether account use is recorded. "Step-up" means `config:write` with a recent second factor. A key of capability `managedStorage` also needs `managedStorage:write` from a grant at scope `platform`. The second factor is asked of administrator sessions only: the admin key and the shell tool write without one.
+
+| Key | Value | Applies | Write needs |
+|---|---|---|---|
+| `versioning.forceKeepHistory` | `true` or `false` | at once, at the next update or deletion | owner |
+| `versioning.deletionMode` | `keep-nothing`, `keep-authors` or `keep-everything` | at once, at the next deletion | owner |
+| `uploads.maxSizeMb` | 1 to 1024 | `restart` | `config:write` |
+| `uploads.maxFiles` | 1 to 100 | `restart` | `config:write` |
+| `webhooks.minIntervalMs` | 1000 to 86 400 000 | at once, for the webhooks created after the change | `config:write` |
+| `webhooks.maxRetries` | 0 to 100 | at once, for the webhooks created after the change | `config:write` |
+| `webhooks.maxPerAccess` | 0 to 10 000 | at once | `config:write` |
+| `webhooks.maxPerUser` | 0 to 100 000 | at once | `config:write` |
+| `webhooks.maxScopes` | 0 to 1000 | at once | `config:write` |
+| `webhooks.requestTimeoutMs` | 1000 to 120 000 | at once, the next call | `config:write` |
+| `accessTracking.isActive` | `true` or `false` | `restart` (the sign-in recording and the auto-deletion triggers follow the row at once) | owner |
+| `user-account.delete` | a list of `adminToken`, `personalToken` (each once) | at once | owner |
+| `updates.ignoreProtectedFields` | `true` or `false` | at once | `config:write` |
+| `auth.usernameChangeLimit` | 0 to 100 | at once | owner |
+| `account.maxEmails` | 1 to 20 | at once | `config:write` |
+| `account.emailVerification.tokenMaxAgeMs` | 60 000 ms to 30 days | at once | `config:write` |
+| `account.emailVerification.codeMaxAttempts` | 1 to 20 | at once | `config:write` |
+| `account.emailVerification.codeFailuresPerDay` | 1 to 100 | at once | `config:write` |
+| `account.emailVerification.registrationCodeMaxAgeMs` | 60 000 ms to 1 day | at once | `config:write` |
+| `account.emailVerification.registrationCodeMaxAttempts` | 1 to 20 | at once | `config:write` |
+| `account.emailVerification.registrationCodeDailyLimit` | 1 to 1000 | at once | `config:write` |
+| `account.emailVerification.registrationCodeFailuresPerDay` | 1 to 1000 | at once | `config:write` |
+| `account.emailVerification.registrationProofMaxAgeMs` | 60 000 ms to 1 day | at once | `config:write` |
+| `account.emailVerification.requireAtRegistration` | `true` or `false` | at once | step-up |
+| `account.emailVerification.resendCooldownMs` | 10 000 ms to 1 day | at once | step-up |
+| `account.emailVerification.registrationCodeResendCooldownMs` | 10 000 ms to 1 day | at once | step-up |
+| `account.emailVerification.registrationCodesPerIpPerHour` | 1 to 10 000 | at once | step-up |
+| `account.emailVerification.addressesPerAccountPerDay` | 1 to 1000 | at once | step-up |
+| `account.storageUsed.intervalHours` | 0 (off) to 8760 | `restart` | `config:write` |
+| `account.autoDeletion.enabled`, `dryRun`, `inactivity.countAppUse`, `userOverride`, `allowUserOptOut` | `true` or `false` | at once, at the next pass of the sweep | owner |
+| `account.autoDeletion.inactivity.defaultDays`, `inactivity.minDays`, `inactivity.maxDays`, `date.minLeadDays`, `reminders.minNoticeDays`, `transfer.claimWindowDays` | 1 to 36 500 days | at once | owner |
+| `account.autoDeletion.reminders.leadDays` | 1 to 20 numbers of days (1 to 36 500), in decreasing order | at once | owner |
+| `account.autoDeletion.maxDeletionsPerPass` | 0 to 100 000 | at once | owner |
+| `account.autoDeletion.sweepIntervalMs` | 60 000 ms to 7 days | `restart` | owner |
+| `managedStorage.onUserDelete` | `keep` or `erase` | at once | owner, `managedStorage:write` |
+| `managedStorage.retentionDays` | 1 to 36 500 days | at once | owner, `managedStorage:write` |
+| `accountErasure.ledger.retentionDays` | 0 (forever) to 36 500 days; [only lengthens](#the-erasure-ledgers-retention-only-lengthens) | at once, at the next pass of the sweep | owner |
+
+What each setting does is described with its feature: [account auto-deletion](/customer-resources/account-auto-deletion/), [managed storage](/customer-resources/managed-storage/), [webhooks](/guides/webhooks/), [email verification](/guides/email-verification/), and the comments of `config/default-config.yml`.
+
+- **"No preset" and "kept until purged"** are the removal of the row: `account.autoDeletion.inactivity.defaultDays` and `managedStorage.retentionDays` take a number of days in the store, and their `null` stays a value of the files.
+- **`restart`**: the core's workers read the value when they start; [restart them](#restarting-the-workers-of-a-core) on each core listed in `restartPending`. Behaviour change from 2.0.0-rc.101: the JSON body parser of the API workers is built at their first request instead of when the worker starts, so `uploads.maxSizeMb` from the store also bounds JSON bodies once the workers have restarted (the limit itself is unchanged).
+- **`versioning.*`** is read by the local and managed stores at each update and deletion (it was read once, when the worker started): a stored value applies to the next change, with no restart.
+- **Webhooks:** a webhooks service run on its own (`webhooks.inProcess: false`) reads its files only.
+- **A row cannot turn off the limits of the unauthenticated mail paths** (`registrationCodesPerIpPerHour`, `addressesPerAccountPerDay`, `resendCooldownMs`, `registrationCodeResendCooldownMs`): in the store they take at least 1, and the two cool-downs at least 10 000 ms. A 0 is refused at the write (`400 invalid-parameters-format`), and a row of 0 put straight into the store is not loaded. The files can still set 0; a core under another rule pins the key (`platform.configStore.localOnly`).
+- **Checks of the area**, at the write and at each load: reminders not in decreasing order, a preset outside the periods a user may choose, an inactivity preset with access tracking off (whichever key changes), `requireAtRegistration: true` on a core that cannot send mail. A write is refused (`400 platform-config-cross-check`); a row written through another core is not loaded on a core where it fails (`notApplied`), which keeps its own value.
+
+#### The erasure ledger's retention only lengthens
+
+Every core purges the shared [erasure ledger](/customer-resources/administrators/#erasing-an-account) with its own retention, so the shortest value in force anywhere removes the proof of erasures for the whole platform. `accountErasure.ledger.retentionDays` in the store therefore only lengthens the retention:
+
+- **A write that lowers the row in force, or the deletion of that row, is refused**: `409 platform-config-lengthen-only`, with `data.key` and `data.current` (the row's value), also for a check with `validateOnly`. `bin/platform-config.js` refuses it too (`set`, `unset`, `import`, `revert`; `--force` does not lift it). 0 is forever, so going from 0 to a number of days is a lowering. Raising the value, or writing 0, is accepted. A [seed](#sign-in-pages-allow-lists-and-the-portals-address) writes only where no row is, so it never replaces the row in force. A row that does not match the schema is not in force: it can be replaced or deleted.
+- **At load, a row applies on a core only when it keeps the records at least as long as that core's own value** (its files, or the default of 1825 days): 0 applies everywhere, and a core whose files say 0 applies only 0. Elsewhere the core keeps its own value and lists the row as `notApplied`. So a row written while none was in force, or put straight into the store, never shortens a core's own retention.
+- **To shorten the retention**, set the new value in each core's files; while a longer row is in the store, also pin the key on each core (`platform.configStore.localOnly: [accountErasure.ledger.retentionDays]`), since the row outranks the files. Keep the records at least as long as your longest backup retention: a restore of an older backup is checked against them.
+
+#### What stays in the files, and why
+
+These keys are classified platform-wide but are never held in the store. A `PUT` of one answers `404 unknown-resource`, and a row put straight into the store is not loaded.
+
+| Keys | Why |
+|---|---|
+| `audit.*` (`audit.active`, `audit.onUserDelete`, the platform trail's retention and `pruneOnlyExported`) and `accountErasure.ledger.enabled` | they govern the record of the administrators' own acts and the proof of erasures: an administration session must not be able to weaken them on every core |
+| `webhooks.allowedPrivateHosts` | it opens a core's private network (instance metadata included) to the calls the core makes, and each core's network differs |
+| `integrity.isActive.*`, `integrity.algorithm` and `storages.contentIndexes` | read when the storages start, before the platform store answers; a change of `integrity.algorithm` also changes how every stored checksum is computed |
+
+Set them on every core, in its own files.
+
+**Upgrading to 2.0.0-rc.101.** A core of an earlier release ignores the rows of these keys. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys as read-only (on a rollback, remove them, an earlier release does not know them).
 
 ## Pinning keys to a core's files: `platform.configStore`
 
@@ -181,7 +258,7 @@ node bin/platform-config.js revert <rev>     # from 2.0.0-rc.99
 node bin/platform-config.js files-report     # from 2.0.0-rc.99
 ```
 
-`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses; from 2.0.0-rc.100 also a value that is the default the release ships); the API form is [`POST /system/admin/platform-config/seed`](#sign-in-pages-allow-lists-and-the-portals-address). `export` prints the rows as JSON; `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail. The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
+`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses; from 2.0.0-rc.100 also a value that is the default the release ships; from 2.0.0-rc.101 a key outside the schema given with `--keys` refuses the whole seed before anything is written, where the keys listed before it were written without a revision bump nor a history entry); the API form is [`POST /system/admin/platform-config/seed`](#sign-in-pages-allow-lists-and-the-portals-address). `export` prints the rows as JSON (from 2.0.0-rc.101 the tool's console logs go to stderr, so the output can be piped even with console logs on); `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. From 2.0.0-rc.101 they and `unset` refuse to lower or delete the row in force of `accountErasure.ledger.retentionDays`, `--force` or not ([only lengthens](#the-erasure-ledgers-retention-only-lengthens)). After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail. The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
 
 Shell access to a core is the operator's proof: the tool does not ask for a second factor and is not bound by the core's lockdown.
 
@@ -220,7 +297,7 @@ Other administrators get an empty list: whoever reads a fingerprint can test gue
 | `appliesAt` | When | What to do |
 |---|---|---|
 | `live` | at once on the core that served the write, within `platform.configPollSeconds` on the others | nothing |
-| `restart` | when the workers of a core start (`service.eventTypes`) | [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending` |
+| `restart` | when the workers of a core start (`service.eventTypes`; from 2.0.0-rc.101 `uploads.maxSizeMb`, `uploads.maxFiles`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`) | [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending` |
 | `host-restart` (from 2.0.0-rc.99, no key yet) | when the master process of a core starts | restart the service (systemd, Docker, Dokku...) on the host of each core listed in `hostRestartPending` |
 
 From 2.0.0-rc.99 the master process of a core loads the store's values too, right after it reaches the store (before, only the workers did). What it reads before that, how to reach the store and the core's identity, stays in the files.

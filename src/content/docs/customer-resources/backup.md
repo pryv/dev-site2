@@ -113,6 +113,8 @@ Into an install that already has conflicting users, pick one:
 
 With `audit.onUserDelete: keep`, from 2.0.0-rc.91, `--overwrite` does not clear the account's audit trail: see [The audit trail of a restored account](#the-audit-trail-of-a-restored-account).
 
+From open-pryv.io 2.0.0-rc.101 a restore stops when the backup holds events and the storage engine cannot import them, instead of restoring the account without its events and saying nothing. The PostgreSQL and SQLite engines import them.
+
 On a running core, from 2.0.0-rc.92, the restore tells the API workers to drop their cached streams and accesses of every account it wrote, so reads see the restored data at once (output line "Caches: the running core's workers were told ..."). When it cannot reach them it prints a warning: restart the API, or the workers may use the former streams and accesses for up to `caching:accessMaxAgeSeconds`. Earlier releases send nothing: restore an account while it is idle, or restart the API after the restore.
 
 Restore auto-detects an encrypted backup (from its `encryption.json`) and asks for the matching secret:
@@ -170,7 +172,7 @@ A backup of the whole core (no `--user`) also exports, from the platform databas
 
 A restore writes the rows of the accounts it restores and leaves those of the others as they are; it adds the missing external-id namespaces and keeps a live one whose salt differs (reported); the ledger is merged, nothing is removed from it. A backup of a single account (`--user`) carries no platform rows: its restore derives them from the account.
 
-It does **not** export: sessions and password-reset tokens (add `--include-ephemeral` if you want them), the rest of the platform database (certificates and ACME account, DNS records before 2.0.0-rc.99, mail templates, the [platform configuration](/customer-resources/platform-configuration/) held in the store (`node bin/platform-config.js export` writes it as JSON), the list of cores, invitation tokens, OAuth clients, observability settings: see [What to back up](#what-to-back-up)), user-level webhooks' ephemeral queue, or your YAML configuration files.
+It does **not** export: sessions and password-reset tokens (`--include-ephemeral` never had an effect: from open-pryv.io 2.0.0-rc.101 it is ignored with a warning and left out of the help, and a later release will refuse it), the rest of the platform database (certificates and ACME account, DNS records before 2.0.0-rc.99, mail templates, the [platform configuration](/customer-resources/platform-configuration/) held in the store (`node bin/platform-config.js export` writes it as JSON), the list of cores, invitation tokens, OAuth clients, observability settings: see [What to back up](#what-to-back-up)), user-level webhooks' ephemeral queue, or your YAML configuration files.
 
 ### DNS records in the backup
 

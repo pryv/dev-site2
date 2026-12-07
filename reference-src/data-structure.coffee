@@ -354,7 +354,7 @@ module.exports = exports =
                      - `secretSharing`: with `forbidden`, the access cannot create one-time shared secrets.
                      - `webhooks`: with `forbidden`, the access cannot create, update or test webhooks, and the webhooks it owns do not fire.
                      - `accessCreation`: with `forbidden`, the access cannot create accesses nor webhooks; it still manages the accesses it created.
-                     - `selfAudit`: with `forbidden`, the access has no read permission on its own audit stream (`:_audit:access-{id}`).
+                     - `selfAudit`: with `forbidden`, the access has no read permission on its own audit stream (`:_audit:access-{id}`). From open-pryv.io 2.0.0-rc.101 an app access carrying `selfAudit: allowed` may create a child with `selfAudit: forbidden` (it only narrows the child), as an app access without a `selfAudit` setting already could; it was refused `403`.
 
                      The set of names is closed. Since 2.0.0-rc.90, any other name is refused where permissions are submitted ([create access](#methods-accesses-accesses-create), [update access](#methods-accesses-accesses-update), [check app authorization](#methods-accesses-accesses-checkApp), with `400 invalid-parameters-format`); an access that already holds such a name keeps it and works as before.
 
