@@ -95,7 +95,7 @@ node bin/observability.js set-app-name 'open-pryv.io (example.com)'
 node bin/observability.js enable
 ```
 
-Plain `http://` is accepted when the collector is host-local: loopback, private (RFC1918) or link-local space, so a collector running as a sidecar container reached on the bridge gateway (`http://172.17.0.1:4318`, say) needs no certificate for a hop that never crosses a network. Cleartext to any routable address is refused, and the same rule is applied by the emitter at startup, not only by this command, so writing the value straight into PlatformDB or exporting it in the environment cannot get plaintext telemetry onto the wire.
+Plain `http://` is accepted when the collector is host-local: loopback, private (RFC1918) or link-local space, so a collector running as a sidecar container reached on the bridge gateway (`http://172.17.0.1:4318`, say) needs no certificate for a hop that never crosses a network. Cleartext to any routable address is refused, and the same rule is applied by the emitter at startup, not only by this command, so writing the value straight into PlatformDB or exporting it in the environment cannot get plaintext telemetry onto the wire. From open-pryv.io 2.0.0-rc.101 an IPv4-mapped IPv6 address of host-local space (`http://[::ffff:127.0.0.1]:4318`) is accepted as its IPv4 address is (it was refused); only a real IPv4-mapped address is read so, and `[::ffff:fe80:1]` or a three-group tail such as `[::ffff:fe80:0:1]` are refused (they were accepted as link-local).
 
 Check the effective configuration at any time — credential values are never echoed:
 

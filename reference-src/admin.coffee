@@ -940,7 +940,11 @@ module.exports = exports =
     description: """
                  #{since92} The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.
 
-                 Keys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97); from 2.0.0-rc.100 the sign-in pages, allow-lists and the portal's address: `service.account`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`, `access.defaultAuthUrl`, `access.trustedAuthUrls`, `access.returnOrigins`, `access.logoHosts`, `oauth.consentUrl`, `oauth.logoHosts` (capability `oauthClients`), `portal.site`, `portal.url`, `portal.cors.allowedOrigins`, `portal.customCapabilities` (all `appliesAt: live`; all but `portal.customCapabilities` `ownerOnly`, with a recent second factor).
+                 Keys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97); from 2.0.0-rc.100 the sign-in pages, allow-lists and the portal's address: `service.account`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`, `access.defaultAuthUrl`, `access.trustedAuthUrls`, `access.returnOrigins`, `access.logoHosts`, `oauth.consentUrl`, `oauth.logoHosts` (capability `oauthClients`), `portal.site`, `portal.url`, `portal.cors.allowedOrigins`, `portal.customCapabilities` (all `appliesAt: live`; all but `portal.customCapabilities` `ownerOnly`, with a recent second factor); from 2.0.0-rc.101 the data policy, one key per setting: `versioning.forceKeepHistory`, `versioning.deletionMode`, `uploads.maxSizeMb`, `uploads.maxFiles`, `webhooks.minIntervalMs`, `webhooks.maxRetries`, `webhooks.maxPerAccess`, `webhooks.maxPerUser`, `webhooks.maxScopes`, `webhooks.requestTimeoutMs`, `accessTracking.isActive`, `user-account.delete`, `updates.ignoreProtectedFields`, `auth.usernameChangeLimit`, `account.maxEmails`, the `account.emailVerification.*` settings, `account.storageUsed.intervalHours`, the `account.autoDeletion.*` settings, `managedStorage.onUserDelete` and `managedStorage.retentionDays` (capability `managedStorage`), `accountErasure.ledger.retentionDays`. `ownerOnly` with a recent second factor: `versioning.*`, `accessTracking.isActive`, `user-account.delete`, `auth.usernameChangeLimit`, every `account.autoDeletion.*` key, `managedStorage.*`, `accountErasure.ledger.retentionDays`; a recent second factor only: `account.emailVerification.requireAtRegistration` and the limits of the unauthenticated mail paths (`registrationCodesPerIpPerHour`, `addressesPerAccountPerDay`, `resendCooldownMs`, `registrationCodeResendCooldownMs`, which the store cannot set to 0). `appliesAt: restart`: `uploads.*`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`; the others `live`. See [Data policy](/customer-resources/platform-configuration/#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy).
+
+                 **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` and `storages.contentIndexes`. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why).
+
+                 **Only lengthens** (#{since101}): a write that lowers the row in force of `accountErasure.ledger.retentionDays` (0 is forever, so 0 to a number of days is a lowering), or deletes it, answers `409 platform-config-lengthen-only`; only `bin/platform-config.js --shorten-ledger-retention`, from a core's shell, lowers or removes it, recorded in that core's platform trail. See [The erasure ledger's retention only lengthens](/customer-resources/platform-configuration/#the-erasure-ledgers-retention-only-lengthens).
 
                  **Lockout guard** (from open-pryv.io 2.0.0-rc.100): a write (also with `validateOnly`) or a deletion of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` after which the core that answers would no longer accept the request's own `Origin` is refused, `409 would-lock-out`. Not for the admin key, a request without `Origin`, nor a page of the core's own origin. It speaks for the core that answers: another core accepts by its own files and rows.
 
@@ -1066,7 +1070,7 @@ module.exports = exports =
 
                    **Checking a value without writing it** (from 2.0.0-rc.99): with `validateOnly: true` in the body, every check of the write runs (schema, permissions, lockdown, pin, `ifRev`, and the startup checks of the key's area with the value applied), nothing is written and no second factor is asked; the call is not recorded in the trail. **Send it in the body.** `?validateOnly=true` in the query works too (and wins over the body), but a core of an earlier release ignores an unknown query parameter and writes the value, while it refuses an unknown body parameter (`400 invalid-parameters-format`).
 
-                   #{credential("config:write", false)} For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`, and, from 2.0.0-rc.99, a key marked `ownerOnly` also needs `config:security`.
+                   #{credential("config:write", false)} For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key, every `ownerOnly` key, and from 2.0.0-rc.101 `account.emailVerification.requireAtRegistration` and the limits of the unauthenticated mail paths), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`, and, from 2.0.0-rc.99, a key marked `ownerOnly` also needs `config:security`.
                    """
       params:
         properties: [
@@ -1160,7 +1164,7 @@ module.exports = exports =
         key: "unknown-resource"
         http: "404"
         description: """
-                     Not a key the platform store may hold.
+                     Not a key the platform store may hold (also the keys that stay in the files by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*`, `storages.contentIndexes`).
                      """
       ,
         key: "platform-config-rev-moved"
@@ -1173,6 +1177,12 @@ module.exports = exports =
         http: "409"
         description: """
                      #{since100} A write of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` (also with `validateOnly`) after which this core would no longer accept the request's own `Origin` (`data: { key, origin }`): first add the origin to `portal.cors.allowedOrigins`, or open the portal from an address that stays accepted, then repeat. Nothing is written.
+                     """
+      ,
+        key: "platform-config-lengthen-only"
+        http: "409"
+        description: """
+                     #{since101} A write that would lower the row in force of `accountErasure.ledger.retentionDays` (also with `validateOnly`; from 0, forever, any number of days is a lowering), `data: { key, current }` with the row's value. Nothing is written, and no parameter of the API lifts it. To shorten the retention: from a core's shell, `node bin/platform-config.js set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` (recorded in that core's platform trail), or in each core's files with the key pinned there (`platform.configStore.localOnly`) while a longer row is in the store.
                      """
       ]
     ,
@@ -1254,6 +1264,12 @@ module.exports = exports =
         http: "409"
         description: """
                      #{since100} Removing `portal.site`, `portal.url` or `portal.cors.allowedOrigins` would make this core refuse the request's own `Origin` (`data: { key, origin }`). Nothing is removed.
+                     """
+      ,
+        key: "platform-config-lengthen-only"
+        http: "409"
+        description: """
+                     #{since101} The row in force of `accountErasure.ledger.retentionDays` cannot be deleted through the API: it would shorten the retention of the proof of erasures (`data: { key, current }`). Nothing is removed. From a core's shell, `node bin/platform-config.js unset accountErasure.ledger.retentionDays --shorten-ledger-retention` removes it, recorded in that core's platform trail.
                      """
       ]
     ,
@@ -3560,10 +3576,11 @@ module.exports = exports =
                  The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:
 
                  - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
-                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
+                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
                  - **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).
                  - **admin.js cmc audit-peers**, from 2.0.0-rc.100: the consent relationships whose counterparty does not verify against its host, or is outside `cmc.allowedPeerHosts` (read-only, run it on every core, recorded in the platform trail). See [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers).
-                 - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`.
+                 - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`. From 2.0.0-rc.101 `revoke-token <core> --ip <ip>` (and the rollback of a failed `new-core`) also removes the core's pre-registration, so `new-core` can issue again for that id without `--replace`; `new-core --replace` with another `--ip` removes the previous IP from `lsc.<domain>` unless another core has it. See [Single node to cluster](/customer-resources/single-node-to-cluster/).
+                 - **cmc-scrub-credentials.js**: removes, in place, the access tokens older records kept: the CMC records, and with `--legacy-collector` (from 2.0.0-rc.100; every field of a record and the copies in accesses' `clientData` from 2.0.0-rc.101) the records of a legacy collector app. `--dry-run` first, `--report <file>`. After a rewrite: restart the workers of each core, run the dry run again until it finds nothing, start a new full backup. See [Tokens left in stored records](/guides/cross-account-messaging/#for-platform-operators-tokens-left-in-stored-records).
                  - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).
                  - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.
                  - **mail.js**: mail templates: `templates list|get|set|delete|seed`, `send-test`.
@@ -3573,5 +3590,7 @@ module.exports = exports =
                  - **check-config.js**, **config-to-env.js**, **init.js**: configuration and install.
 
                  Run each with `--help` for its full options.
+
+                 **Output** (#{since101}): every tool but `bin/master.js` sends its console logs to stderr (`logs.console.stderr`), so its output alone is on stdout and `--json | jq` works with console logs on (as `production-config.yml` has them). The logs stay visible in the terminal and in `docker exec` output; a script that read them from stdout reads them from stderr now.
                  """
   ]

@@ -1776,7 +1776,7 @@ module.exports = exports =
           key: "external-id-already-claimed"
           http: "409"
           description: """
-                      (`externalId` in `forced` mode) Another account holds the id (`data: { namespace, reason: 'value-taken' }`, never which account). Nothing is reserved: send the user to sign in with the account that holds it.
+                      (`externalId` in `forced` mode) Another account holds the id (`data: { namespace, reason: 'value-taken' }`, never which account). Nothing is reserved: send the user to sign in with the account that holds it. From open-pryv.io 2.0.0-rc.101 also when another account of this core claims the id between the check and the account write: the registration is refused with everything it reserved given back (before, the account was created unlinked, `externalIdLinked: false`). The id is linked before the account is written in this mode, so a core that stops between the two (a crash) leaves the id claimed by no account: every forced registration with it answers this error until the operator runs `bin/reconcile-user-cores.js --ext-ids` on that core, which releases it.
                       """
         ,
           key: "cross-core-registration-failed"
