@@ -4073,6 +4073,13 @@ module.exports = exports =
         http: "429"
         description: """
                      From open-pryv.io 2.0.0-rc.100: the changes of which address is primary run one after the other on an account (`email`, the `emails` operations `setPrimary` and `remove`, and `add` or `resend` on an account whose emails record is being created). One that waits more than 10 seconds for another, or whose turn ends before it writes, is refused, with `Retry-After: 5`. The `emails` operations of one call are applied in order: those before the refused one stay applied (an `add` and its mail). Send the rest again.
+                     Also when the core's breaker of mails a caller can trigger is reached (`services.email.maxPerHour`) and the call waits for its mail, with `Retry-After`. See [rate limiting](/customer-resources/rate-limiting/).
+                     """
+      ,
+        key: "too-many-attempts"
+        http: "429"
+        description: """
+                     An `emails` `resend` when this account already sent verification mails to `account.emailVerification.addressesPerAccountPerDay` different addresses today (`data.reason: 'account-address-limit'`, `data.email`, `Retry-After`). An `add` past that limit is applied without its mail. See [rate limiting](/customer-resources/rate-limiting/).
                      """
       ]
       examples: [
