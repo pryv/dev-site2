@@ -758,6 +758,8 @@ module.exports = exports =
                    }
                    ```
 
+                   An `accesses` scope may list `accessIds`. An update gives an access a new versioned id (`{id}:{serial}`): from open-pryv.io 2.0.0-rc.101 a listed id, with or without its serial, matches every version of that access; before, only the listed version matched, so an update of the access was never notified (its deletion was).
+
                    `scopes` is alterable: include it in an [update webhook](#methods-webhooks-webhooks-update) call to change the subscriptions of an existing webhook.
 
                    **Streams a scope cannot name** (from open-pryv.io 2.0.0-rc.100, **behaviour change**): the internal streams of cross-account messaging and account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), as a bare id, `streamId`, `any` or `all`, with or without the do-not-expand marker `!`. [Get events](#get-events) never returns those records, and a scope's match told about them. Refused `400 invalid-parameters-format` on create and update. A stored scope naming one is dropped at the webhook's next rescope (below); a webhook left without scopes is set `inactive`.

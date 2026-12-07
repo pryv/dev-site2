@@ -36,7 +36,7 @@ adapterRoutes:
 | `upstream` | an absolute `http:` or `https:` origin, no path, query or credentials; never a host of this platform nor this core's own listener. `http:` to an address that is not loopback, private, link-local or a container name warns at boot (the traffic, credentials included, travels in clear) |
 | `paths` | each entry starts with `/adapter/<name>/` or `/.well-known/<label>/adapter/<name>/` and ends with `/`; the core's own `.well-known` documents (`oauth-authorization-server`, `openid-configuration`, `acme-challenge`) are refused |
 | `maxBodyBytes` | positive integer, bytes |
-| `idleTimeoutMs` | positive integer, milliseconds, at most 24 h; below 5 s warns |
+| `idleTimeoutMs` | positive integer, milliseconds, at most 24 h; below 5 s warns. From open-pryv.io 2.0.0-rc.101 a value above `http.responseIdleTimeoutMs` (120 s by default) holds: the client connection waits as long for the route's requests. Before, the core closed the client connection after `http.responseIdleTimeoutMs` without an answer while the sidecar was silent |
 
 Unknown keys are refused. `bin/check-config.js` and the boot validation report every problem with its key path. Keep the route names and `paths` identical on every core of a platform (the same adapter at the same URL on each); `upstream` is per core.
 
@@ -58,7 +58,7 @@ From open-pryv.io 2.0.0-rc.75, on a platform with per-user hosts, an adapter is 
 
 On a per-user host the core:
 
-1. **Answers `421 wrong-core`** when the platform serves the account from another core (a resolver still holding an earlier DNS answer, a hosts entry, a pinned proxy), for every method, without contacting the sidecar and never with a redirect. The answer carries `Retry-After` (`dns.defaultTTL`, 300 s by default) and `coreUrl`. **The client retries the same address**; `coreUrl` says which core should be answering and is not an address to call (`coreUrl` + the path is a platform address: no account is named there). The answer has no CORS header, like every answer of the core on adapter paths: a browser client sees a network error and retries later.
+1. **Answers `421 wrong-core`** when the platform serves the account from another core (a resolver still holding an earlier DNS answer, a hosts entry, a pinned proxy), for every method, without contacting the sidecar and never with a redirect. The answer carries `Retry-After` (`dns.defaultTTL`, 300 s by default) and `coreUrl`, except when the platform has no usable address for that core (none, or, from open-pryv.io 2.0.0-rc.101, one that leads back to the core that answers). **The client retries the same address**; `coreUrl` says which core should be answering and is not an address to call (`coreUrl` + the path is a platform address: no account is named there). The answer has no CORS header, like every answer of the core on adapter paths: a browser client sees a network error and retries later.
 2. **Forwards a name the platform does not map** like a local one (the sidecar's own authentication refuses a stranger).
 3. **Names the account to the sidecar** with two headers, set by the core only. Client-sent copies, in any `-` / `_` spelling, are dropped on every adapter request, a trusted proxy's included.
 
@@ -87,6 +87,7 @@ Callers that hold a username build the address from `/service/info`: `api` with 
 | 421 | the request is addressed to an account another core serves (see [per-user addresses](#per-user-addresses-and-the-addressed-account)), with `Retry-After` |
 | 500 | the request is addressed to an account and the platform cannot say where it lives: not forwarded on a guess |
 | 502 | the sidecar cannot be reached |
+| 503 | `api-unavailable` with `Retry-After`: the request is addressed to an account and the platform database did not answer the lookup of its core (a leader change); not forwarded. From open-pryv.io 2.0.0-rc.101 (before, `500`) |
 | 504 | no byte moved for `idleTimeoutMs` before the sidecar answered |
 
 The body is JSON (`{ "error": { "id", "message" } }`) and never names the upstream address.
@@ -123,7 +124,7 @@ nginx can route the same prefixes straight to the sidecar, or leave them to the 
 - **413:** raise `maxBodyBytes` for that route (and nginx's `client_max_body_size` if one is in front).
 - **The core refuses to boot: "a user named adapter exists":** rename that account, then restart.
 - **A browser app gets a CORS error:** the sidecar must answer the preflight and send `Access-Control-Allow-Origin` itself.
-- **421 `wrong-core` on a per-user address:** the address is right; the request reached the wrong core (a stale resolver, a hosts entry, a pinned proxy). Retry the same URL after `Retry-After`; `coreUrl` tells the operator which core should be answering.
+- **421 `wrong-core` on a per-user address:** the address is right; the request reached the wrong core (a stale resolver, a hosts entry, a pinned proxy). Retry the same URL after `Retry-After`; `coreUrl` tells the operator which core should be answering (absent when the platform has no usable address for that core: set its `core.url`, or `dns.domain`).
 - **The sidecar never sees `X-Adapter-Name`:** the host is a platform address (a service or core host, a host not under `dns.domain`, a dnsLess core, `dns.domain` unset), or an nginx routes `/adapter/` around the core (see [Behind nginx](#behind-nginx)).
 
 The full operator reference is open-pryv.io [`docs/adapter-routes.md`](https://github.com/pryv/open-pryv.io/blob/master/docs/adapter-routes.md).

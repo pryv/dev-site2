@@ -204,6 +204,8 @@ Each scope is `{ kind, query }`:
 - `kind` — `events` (default), `streams` or `accesses`.
 - `query` — a filter shaped like the parameters of the matching read method. For `events` this is an [events.get](/reference/#get-events) query (`streams`, `types`, `content`, `clientData`); for `streams` a `{ streams }` query; for `accesses` an accesses filter.
 
+An `accesses` scope may list `accessIds`. An update gives an access a new versioned id (`<id>:<serial>`): from open-pryv.io 2.0.0-rc.101 a listed id, with or without its serial, matches every version of that access; before, only the listed version matched, so an update of the access was never notified (its deletion was).
+
 ```json
 {
   "url": "https://notifications.service.com/pryv",

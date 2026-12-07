@@ -234,6 +234,8 @@ module.exports = exports =
                   As soon as a connection holds at least one scope, it **opts out** of the coarse broadcasts and instead receives a single `notificationsChanged` message whose payload is `{ keys: [...] }` — the matched scope keys. Older servers that don't support scoped subscriptions reject `subscribe` (treating it as an unknown method); clients should fall back to the coarse messages in that case.
 
                   A refused `subscribe` adds none of its scopes (all or nothing) and is acknowledged with `{ error: { id, message } }` in the callback's first argument. From open-pryv.io 2.0.0-rc.100 a scope naming an internal stream of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`, with or without the `!` marker, in `streams`, `any` or `all`) is refused with `invalid-parameters-format`, as for a [webhook](#webhook) scope.
+
+                  An `accesses` scope may list `accessIds`. An update gives an access a new versioned id (`{id}:{serial}`): from open-pryv.io 2.0.0-rc.101 a listed id, with or without its serial, matches every version of that access, so the scope follows it across updates. Before, only the listed version matched (an update of the access was never notified, its deletion was), and the scope lost its `accessIds` filter once the scopes were resolved again (every 30 seconds by default, or after a stream or access change), then matching the changes of other accesses too.
                   """
       examples: [
         title: "Subscribe to a scoped events stream (Javascript)"
@@ -1317,7 +1319,7 @@ module.exports = exports =
         key: "payload-too-large"
         http: "413"
         description: """
-                     The request is larger than the platform accepts: an attached file over the upload size limit, an oversized access request body, or an image with too many pixels to be previewed.
+                     The request is larger than the platform accepts: an attached file or the JSON part of a multipart upload over the upload size limit (`uploads.maxSizeMb`, given as `data.limitMb`; a plain JSON body over it is answered `400 invalid-request-structure`), an oversized access request body, or an image with too many pixels to be previewed.
                      """
       ,
         key: "missing-header"
@@ -1368,9 +1370,11 @@ module.exports = exports =
         http: "421"
         description: """
                      **Multi-core deployments only.** The request reached a core that does not host the requested user account.
-                     The error's `data.coreUrl` contains the correct API endpoint for this user. Clients MUST retry the
+                     The error's `coreUrl` (`error.coreUrl`, next to `id` and `message`) contains the correct API endpoint for this user. Clients MUST retry the
                      request directly against `coreUrl`. An HTTP redirect is not used because cross-origin redirects strip
                      the `Authorization` header.
+
+                     From open-pryv.io 2.0.0-rc.101, when the platform has no usable address for that core (none, or one that leads back to the core that answers, in any spelling), the answer carries no `coreUrl`: retry later. Before, `coreUrl` could name the core that answered, `null/` or an empty url.
                      """
       ,
         key: "external-id-already-claimed"
