@@ -359,6 +359,8 @@ module.exports = exports =
                      The set of names is closed. Since 2.0.0-rc.90, any other name is refused where permissions are submitted ([create access](#methods-accesses-accesses-create), [update access](#methods-accesses-accesses-update), [check app authorization](#methods-accesses-accesses-checkApp), with `400 invalid-parameters-format`); an access that already holds such a name keeps it and works as before.
 
                      An access carrying `secretSharing`, `webhooks` or `accessCreation` as `forbidden` passes the entry on to every access it creates; asking for `allowed` on such a child is refused.
+
+                     **Forced streams.** An access migrated from a v1 platform may hold `{ "feature": "forcedStreams", "streams": [...] }` (its former tag permissions): its event reads are limited to events that are also in those streams. The entry is set by the server only: a request cannot ask for it. From open-pryv.io 2.0.0-rc.102 a shared access created or updated by an access holding forced streams gets the same entry (the union of its creator's), and reads show it. [Update access](#methods-accesses-accesses-update) keeps the entry: the permissions may be sent back as read, or without it, but an entry the access does not hold as sent (a new one, changed streams, a `setting`) is refused with `403 forbidden`. Before that release a child access did not get it and could read events outside those streams: operators list such accesses with `bin/access-scope-audit.js` (read only) and recreate them, or update them with the access that created them.
                      """
       ,
         key: "setting"

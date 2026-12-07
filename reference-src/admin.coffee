@@ -2405,7 +2405,7 @@ module.exports = exports =
           key: "invitations"
           type: "array of objects"
           description: """
-                       Oldest first: `id` (the token's SHA-256, never the token), `createdAt`, `createdBy`, `description`, `consumed`, `consumedAt`, and `consumedBy` (the account that used it) only to the admin key or a grant at scope `platform`. A still unused token seeded from `invitationTokens` of the configuration (a token a person chose) is listed under a keyed id instead of its SHA-256, or with `id: null` when the core has no key to compute one (it cannot be deleted here then).
+                       Oldest first: `id` (the token's SHA-256, never the token), `createdAt`, `createdBy`, `description`, `consumed`, `consumedAt`, and `consumedBy` (the account that used it: from open-pryv.io 2.0.0-rc.102, with `platform.piiMode: hashed`, the default, its username token as the other platform-store rows hold it, not the username; operators rewrite the rows written before with `node bin/platform-pii-migrate.js up` once every core runs that release) only to the admin key or a grant at scope `platform`. A still unused token seeded from `invitationTokens` of the configuration (a token a person chose) is listed under a keyed id instead of its SHA-256, or with `id: null` when the core has no key to compute one (it cannot be deleted here then).
                        """
         ]
     ,

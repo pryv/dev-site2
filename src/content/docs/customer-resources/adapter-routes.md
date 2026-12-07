@@ -65,7 +65,7 @@ On a per-user host the core:
 | Header | Value | Example |
 |---|---|---|
 | `X-Adapter-Name` | the addressed name, lowercased | `alice` |
-| `X-Adapter-Base` | the route's base as the client addressed it: forwarded scheme, host lowercased with its port and without a final dot, the route root `/adapter/<name>/` | `https://alice.example.com/adapter/calendar/` |
+| `X-Adapter-Base` | the route's base as the client addressed it: forwarded scheme (from open-pryv.io 2.0.0-rc.102 the last entry of `X-Forwarded-Proto`), host lowercased with its port and without a final dot, the route root `/adapter/<name>/` | `https://alice.example.com/adapter/calendar/` |
 
 Both are absent on a platform address. **They are an address, not an identity:** the core authenticates nothing on these paths, the token is the identity. What the sidecar does with them:
 
