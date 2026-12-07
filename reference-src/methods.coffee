@@ -883,7 +883,9 @@ module.exports = exports =
     description: """
                   Sends a batch of API methods calls in one go (e.g. for syncing offline changes when resuming connectivity).
 
-                  From open-pryv.io 2.0.0-rc.101 `POST /{username}` (without a trailing slash) reads the access token as every other route does: a `Bearer` or `Basic` `Authorization` header, or the `auth` query parameter. Before, it took the raw header only, so `Bearer <token>` answered `403 invalid-access-token` and `?auth=` was ignored (`POST /{username}/` was not affected). On a multi-core platform, a batch call for an account another core serves answers `421 wrong-core` with `coreUrl`, as every `/{username}/...` route does; before, without the trailing slash, it answered `unknown-resource`.
+                  The batch is authorized like any other call: the `Authorization` header (the token alone, `Bearer {token}` or Basic) or the `auth` query parameter. From open-pryv.io 2.0.0-rc.101 this holds for `POST /{username}` as for `POST /{username}/`; before, without the final slash, `Bearer {token}` was read as the token `Bearer` (`403 invalid-access-token`) and `auth` was ignored.
+
+                  Each call's error is in its own result, the batch answering `200` (see the example). From open-pryv.io 2.0.0-rc.101 a call whose database statement ran past the platform's time limit (PostgreSQL) gets `api-unavailable` (503) in its result, as it does over plain HTTP, and the other calls are served; before, a streamed read (`events.get`, the audit reads) got `unexpected-error` there. The same applies over [socket.io](#call-with-websockets).
                   """
     params:
       description: """
@@ -909,6 +911,13 @@ module.exports = exports =
         type: "array of call results"
         description: "The results of each method call, in order."
       ]
+    errors: [
+      key: "wrong-core"
+      http: "421"
+      description: """
+                   **Multi-core platforms.** The account is served by another core: retry against the error's `coreUrl`, as described in the [errors](##{basics.getDocId("errors")}). From open-pryv.io 2.0.0-rc.101 also for `POST /{username}` without the final slash, which answered `unknown-resource` before.
+                   """
+    ]
     examples: [
       title: "Ensure stream path for a new event. In this example the 'health' stream already exists."
       params: [
@@ -1601,7 +1610,7 @@ module.exports = exports =
           type: "[timestamp](##{dataStructure.getDocId("timestamp")})"
           optional: true
           description: """
-                       Only returns data points earlier than this deltaTime. If no value is given the server will return only data that is in the past. The bound is exclusive: from open-pryv.io 2.0.0-rc.101 (**behaviour change**) `toDeltaTime=0` returns no point, as a stored deltaTime is never negative; before, `0` was read as no bound and every point was returned. `fromDeltaTime=0` still matches every point.
+                       Only returns data points earlier than this deltaTime. If no value is given the server will return only data that is in the past. From open-pryv.io 2.0.0-rc.101 `0` returns no point (the bound is exclusive and a deltaTime is never negative); before, it was read as no bound and every point was returned. `fromDeltaTime=0` still matches every point.
                        """
         ]
       result:

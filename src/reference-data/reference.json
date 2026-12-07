@@ -905,7 +905,7 @@
                 {
                   "key": "api-unavailable",
                   "http": "503",
-                  "description": "The server cannot serve the request right now, e.g. a feature that is not set up on this platform, or (from open-pryv.io 2.0.0-rc.87, PostgreSQL engine) a database statement of the request ran past the platform's time limit and was stopped. Nothing of a stopped statement is kept, so the same request can be retried; for an expensive read, narrowing the request (time range, streams, `limit`) is the better answer. A response already streaming when this happens is cut short instead.\n\n**Multi-core platforms** (from open-pryv.io 2.0.0-rc.90): while the platform database changes leader, or when the core cannot reach it, a request that needs a platform read waits up to 3 seconds for an answer, then answers `503 api-unavailable` with `Retry-After: 2` instead of acting on a missing row (an invitation or a name read as invalid, a user read as unknown). This applies to the API methods, the routing of `/{username}/*` requests, the `/reg/*` routes and the adapter ingress; a platform write the cluster did not carry out answers the same (it was `500`). Send the request again after the delay: a leader change usually takes 1 to 2 seconds."
+                  "description": "The server cannot serve the request right now, e.g. a feature that is not set up on this platform, or (from open-pryv.io 2.0.0-rc.87, PostgreSQL engine) a database statement of the request ran past the platform's time limit and was stopped. Nothing of a stopped statement is kept, so the same request can be retried; for an expensive read, narrowing the request (time range, streams, `limit`) is the better answer. A response already streaming when this happens is cut short instead. From open-pryv.io 2.0.0-rc.101 a streamed read (`events.get`, the audit reads) stopped this way inside a [batch call](#methods-callBatch) or over socket.io gets this error in its own result too, as over plain HTTP (before, `unexpected-error`).\n\n**Multi-core platforms** (from open-pryv.io 2.0.0-rc.90): while the platform database changes leader, or when the core cannot reach it, a request that needs a platform read waits up to 3 seconds for an answer, then answers `503 api-unavailable` with `Retry-After: 2` instead of acting on a missing row (an invitation or a name read as invalid, a user read as unknown). This applies to the API methods, the routing of `/{username}/*` requests, the `/reg/*` routes and the adapter ingress; a platform write the cluster did not carry out answers the same (it was `500`). Send the request again after the delay: a leader change usually takes 1 to 2 seconds."
                 },
                 {
                   "key": "unsupported-operation",
@@ -1595,7 +1595,7 @@
           "type": "method",
           "title": "Call batch",
           "http": "POST /",
-          "description": "Sends a batch of API methods calls in one go (e.g. for syncing offline changes when resuming connectivity).\n\nFrom open-pryv.io 2.0.0-rc.101 `POST /{username}` (without a trailing slash) reads the access token as every other route does: a `Bearer` or `Basic` `Authorization` header, or the `auth` query parameter. Before, it took the raw header only, so `Bearer <token>` answered `403 invalid-access-token` and `?auth=` was ignored (`POST /{username}/` was not affected). On a multi-core platform, a batch call for an account another core serves answers `421 wrong-core` with `coreUrl`, as every `/{username}/...` route does; before, without the trailing slash, it answered `unknown-resource`.",
+          "description": "Sends a batch of API methods calls in one go (e.g. for syncing offline changes when resuming connectivity).\n\nThe batch is authorized like any other call: the `Authorization` header (the token alone, `Bearer {token}` or Basic) or the `auth` query parameter. From open-pryv.io 2.0.0-rc.101 this holds for `POST /{username}` as for `POST /{username}/`; before, without the final slash, `Bearer {token}` was read as the token `Bearer` (`403 invalid-access-token`) and `auth` was ignored.\n\nEach call's error is in its own result, the batch answering `200` (see the example). From open-pryv.io 2.0.0-rc.101 a call whose database statement ran past the platform's time limit (PostgreSQL) gets `api-unavailable` (503) in its result, as it does over plain HTTP, and the other calls are served; before, a streamed read (`events.get`, the audit reads) got `unexpected-error` there. The same applies over [socket.io](#call-with-websockets).",
           "params": {
             "description": "Array of method call objects, each defined as follows:",
             "properties": [
@@ -1621,6 +1621,13 @@
               }
             ]
           },
+          "errors": [
+            {
+              "key": "wrong-core",
+              "http": "421",
+              "description": "**Multi-core platforms.** The account is served by another core: retry against the error's `coreUrl`, as described in the [errors](#basics-errors). From open-pryv.io 2.0.0-rc.101 also for `POST /{username}` without the final slash, which answered `unknown-resource` before."
+            }
+          ],
           "examples": [
             {
               "title": "Ensure stream path for a new event. In this example the 'health' stream already exists.",
@@ -2732,7 +2739,7 @@
                     "key": "toDeltaTime",
                     "type": "[timestamp](#data-structure-timestamp)",
                     "optional": true,
-                    "description": "Only returns data points earlier than this deltaTime. If no value is given the server will return only data that is in the past. The bound is exclusive: from open-pryv.io 2.0.0-rc.101 (**behaviour change**) `toDeltaTime=0` returns no point, as a stored deltaTime is never negative; before, `0` was read as no bound and every point was returned. `fromDeltaTime=0` still matches every point."
+                    "description": "Only returns data points earlier than this deltaTime. If no value is given the server will return only data that is in the past. From open-pryv.io 2.0.0-rc.101 `0` returns no point (the bound is exclusive and a deltaTime is never negative); before, it was read as no bound and every point was returned. `fromDeltaTime=0` still matches every point."
                   }
                 ]
               },
@@ -8933,7 +8940,7 @@
         {
           "id": "integrity",
           "title": "Integrity",
-          "description": "An integrity hash computed from the JSON object it is contained in.\nThe hash is prefixed with the data structure it is computed for, as well as a representation version.\n\nThe integrity of an access verifies on the object the API returns, also after the access has been updated (from 2.0.0-rc.84): hash it with `@pryv/stable-object-representation`, which leaves out `integrity`, `lastUsed`, `calls`, `apiEndpoint` and, from version 1.2.0 on, `usage` (with an older version, remove `usage` first). A copy returned without credentials (token removed, counterparty URLs rewritten, as in `accessDeletions` or an app's listing of accesses it does not hold the token of) cannot be re-hashed by its receiver: the value is the server's record, which a holder of the credentials can verify after restoring them.",
+          "description": "An integrity hash computed from the JSON object it is contained in.\nThe hash is prefixed with the data structure it is computed for, as well as a representation version.\n\nThe integrity of an access verifies on the object the API returns, also after the access has been updated (from 2.0.0-rc.84): hash it with `@pryv/stable-object-representation`, which leaves out `integrity`, `lastUsed`, `calls`, `apiEndpoint` and, from version 1.2.0 on, `usage` (with an older version, remove `usage` first). A copy returned without credentials (token removed, counterparty URLs rewritten, as in `accessDeletions` or an app's listing of accesses it does not hold the token of) cannot be re-hashed by its receiver: the value is the server's record, which a holder of the credentials can verify after restoring them.\n\nAn item written while the platform computes no integrity for its kind (`integrity.isActive.events` or `.accesses` off) carries none. From open-pryv.io 2.0.0-rc.101 this holds for updates too: an event or access updated while integrity is off loses the `integrity` it had (the response carries none), so once integrity is on again it reads as missing, not as a mismatch, until its next update. Before, it kept the earlier value, which no longer matched the item. Values left stale by an earlier release are not changed.",
           "examples": [
             {
               "title": "A hash computed for an event with representation version 0:",
@@ -13926,14 +13933,14 @@
             "type": "method",
             "title": "Force certificate renewal",
             "http": "POST /system/admin/certs/force-renew",
-            "description": "Triggers an operator-initiated ACME certificate rollover on the renewer core.\n\nFrom open-pryv.io 2.0.0-rc.101. The call waits for a certificate issuance already running (a renewal of the core, or another forced renewal), then orders its own; before, it ran beside it. Behind a slow DNS-01 issuance it can answer `400` \"timed out\" (it waits up to 180 s for the master) while the master still issues the certificate afterwards: check the certificate before forcing again.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `certs:write`.",
+            "description": "Triggers an operator-initiated ACME certificate rollover on the renewer core.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `certs:write`.",
             "params": {
               "properties": [
                 {
                   "key": "hostname",
                   "type": "string",
                   "optional": true,
-                  "description": "The host to renew; defaults to the core's primary host. From open-pryv.io 2.0.0-rc.101. Only the platform's certificate name is accepted (**behaviour change**): another name answers `400 invalid-operation`. Before, another name was issued without the platform's other names and stored where nothing reads it, spending ACME quota."
+                  "description": "The host to renew; defaults to the core's primary host, the platform's certificate name. From open-pryv.io 2.0.0-rc.101 any other name is refused (`400 invalid-operation`); before, it was issued without the platform's other names and stored where no core reads it."
                 }
               ]
             },
@@ -13967,7 +13974,7 @@
               {
                 "key": "invalid-operation",
                 "http": "400",
-                "description": "This core is not the renewer, Let's Encrypt is not enabled, or the ACME exchange failed; the reason is in `message`. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name."
+                "description": "This core is not the renewer, Let's Encrypt is not enabled, `hostname` is not the platform's certificate name (from open-pryv.io 2.0.0-rc.101), or the ACME exchange failed; the reason is in `message`. From open-pryv.io 2.0.0-rc.101 the call waits for an issuance already running (a renewal of the core, another forced renewal) before ordering its own: behind a slow DNS-01 issuance it can answer \"timed out\" while the certificate is still issued afterwards, so check the certificates before forcing again. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name."
               }
             ]
           }

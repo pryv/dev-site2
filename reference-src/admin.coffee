@@ -2361,8 +2361,6 @@ module.exports = exports =
       description: """
                    Triggers an operator-initiated ACME certificate rollover on the renewer core.
 
-                   #{since101} The call waits for a certificate issuance already running (a renewal of the core, or another forced renewal), then orders its own; before, it ran beside it. Behind a slow DNS-01 issuance it can answer `400` "timed out" (it waits up to 180 s for the master) while the master still issues the certificate afterwards: check the certificate before forcing again.
-
                    #{credential("certs:write", false)}
                    """
       params:
@@ -2371,7 +2369,7 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       The host to renew; defaults to the core's primary host. #{since101} Only the platform's certificate name is accepted (**behaviour change**): another name answers `400 invalid-operation`. Before, another name was issued without the platform's other names and stored where nothing reads it, spending ACME quota.
+                       The host to renew; defaults to the core's primary host, the platform's certificate name. From open-pryv.io 2.0.0-rc.101 any other name is refused (`400 invalid-operation`); before, it was issued without the platform's other names and stored where no core reads it.
                        """
         ]
       result:
@@ -2399,7 +2397,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     This core is not the renewer, Let's Encrypt is not enabled, or the ACME exchange failed; the reason is in `message`. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name.
+                     This core is not the renewer, Let's Encrypt is not enabled, `hostname` is not the platform's certificate name (from open-pryv.io 2.0.0-rc.101), or the ACME exchange failed; the reason is in `message`. From open-pryv.io 2.0.0-rc.101 the call waits for an issuance already running (a renewal of the core, another forced renewal) before ordering its own: behind a slow DNS-01 issuance it can answer "timed out" while the certificate is still issued afterwards, so check the certificates before forcing again. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name.
                      """
       ]
     ]

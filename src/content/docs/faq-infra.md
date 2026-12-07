@@ -202,6 +202,7 @@ The core (open-pryv.io v2) logs to the targets set under `logs:` in its configur
 - **Colours:** `logs.console.format.color` decides whether console lines carry ANSI colour codes (default `true`, for interactive development; `false` in the production defaults). There is no `logs.console.colorize` key: a configuration that sets it should use `format.color: false` instead.
 - **JSON:** `LOG_FORMAT=json` (or `logs.console.format.json`) prints one JSON object per line; an error logged with its Error object carries its name, message and stack in `context`, in the JSON console from 2.0.0-rc.54 and in `logs.file` from 2.0.0-rc.55.
 - **Master lines:** from 2.0.0-rc.54 they read `[info]: [master:master] <msg>` (and `[warn]:` / `[error]:`), no longer `[master] WARNING: <msg>` or `[master] ERROR: <msg>`: adjust a monitoring grep on those prefixes.
+- **Command-line tools:** from 2.0.0-rc.101 every `bin/` tool but `bin/master.js` writes its console logs to `stderr` (`logs.console.stderr`), so its output on `stdout` can be piped (`node bin/admin.js limits report --json | jq`). Before, with console logs on (as in the production defaults), log lines came first on `stdout`; a script that read them there reads them from `stderr` now.
 - **Masking:** credentials (tokens, passwords, `auth=` parameters, URL user info and similar keys) are masked on every target before a line is written.
 
 `logs.file.rotation.maxSize` caps the size of each daily file (see the [change log, 2.0.0-rc.52](/change-log/#200-rc52)).
