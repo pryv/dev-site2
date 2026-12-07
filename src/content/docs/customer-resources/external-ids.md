@@ -157,7 +157,7 @@ curl -X POST https://<core>/system/admin/ext-id/release \
 
 - The answer is `{ "released": true, "notified": "mail" | "audit-only" }` and never names the account that held the id. `404` when no account holds it.
 - The account that held it gets an entry in its own audit trail (`account.externalIds.adminRelease`, with the namespace and the reason, never the value) and, when the platform sends mail, the `external-id-released` mail with the namespace label and the reason. The holder reads the reason as written: keep it factual and free of anyone else's data. A failed mail does not undo the release; the answer then says `audit-only`. From open-pryv.io 2.0.0-rc.100 the mail is not sent either when the account's stored address is held by another account now (an account restored from an older backup): `audit-only` too.
-- Sent to a core that does not hold the id, the request answers `307` to the core that does (`{ "server": "<that core>" }`): send it again there.
+- Sent to a core that does not hold the id, the request answers `307` to the core that does (`{ "server": "<that core>" }`): send it again there. From open-pryv.io 2.0.0-rc.101, when the platform has no usable address for that core (none, or one that leads back to the core that answers), it answers `503 api-unavailable` instead: set that core's `core.url` (or `dns.domain`), then retry.
 - The patient can claim the id right after.
 
 Reference entry: [Release an external id claimed by the wrong account](/reference-system/#release-an-external-id-claimed-by-the-wrong-account).
