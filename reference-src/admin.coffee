@@ -23,6 +23,7 @@ since96 = "From open-pryv.io 2.0.0-rc.96."
 since98 = "From open-pryv.io 2.0.0-rc.98."
 since99 = "From open-pryv.io 2.0.0-rc.99."
 since100 = "From open-pryv.io 2.0.0-rc.100."
+since101 = "From open-pryv.io 2.0.0-rc.101."
 
 # The templates that carry a one-time secret (2.0.0-rc.100).
 secretTemplates = "From open-pryv.io 2.0.0-rc.100, a template that carries a one-time secret (the password reset, address verification, welcome and registration code mails, under their configured and default names, and any type whose source or a stored row prints a secret variable: `*_TOKEN`, `*_CODE`, `*_LINK`, `*_SECRET`, `*_KEY`, `CODE`) also needs `config:security` from a grant at scope `platform` (role `owner`) and a recent second factor ([step-up](#step-up)). See [Templates that carry a one-time secret](/customer-resources/emails-setup/#templates-that-carry-a-one-time-secret)."
@@ -3090,6 +3091,13 @@ module.exports = exports =
           key: "user"
           type: "boolean"
         ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     #{since101} `user` or `fieldsToDelete` is null or not an object. Before, `500`.
+                     """
+      ]
     ,
       id: "validate-user"
       type: "method"
@@ -3126,7 +3134,7 @@ module.exports = exports =
         key: "reservation-refused"
         http: "400"
         description: """
-                     `{ reservation: false, error }` with id `invalid-parameters-format` (no username, or a username account creation would refuse: 5 to 60 lowercase letters, digits or dashes, starting and ending with a letter or digit; nothing is reserved), `invitationToken-invalid` or `item-already-exists`.
+                     `{ reservation: false, error }` with id `invalid-parameters-format` (no username, or a username account creation would refuse: 5 to 60 lowercase letters, digits or dashes, starting and ending with a letter or digit; nothing is reserved; from 2.0.0-rc.101 also a `uniqueFields` that is null or not an object, which answered `500` before), `invitationToken-invalid` or `item-already-exists`.
                      """
       ]
     ,

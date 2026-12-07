@@ -36,7 +36,7 @@ adapterRoutes:
 | `upstream` | an absolute `http:` or `https:` origin, no path, query or credentials; never a host of this platform nor this core's own listener. `http:` to an address that is not loopback, private, link-local or a container name warns at boot (the traffic, credentials included, travels in clear) |
 | `paths` | each entry starts with `/adapter/<name>/` or `/.well-known/<label>/adapter/<name>/` and ends with `/`; the core's own `.well-known` documents (`oauth-authorization-server`, `openid-configuration`, `acme-challenge`) are refused |
 | `maxBodyBytes` | positive integer, bytes |
-| `idleTimeoutMs` | positive integer, milliseconds, at most 24 h; below 5 s warns |
+| `idleTimeoutMs` | positive integer, milliseconds, at most 24 h; below 5 s warns. From open-pryv.io 2.0.0-rc.101 a value above `http.responseIdleTimeoutMs` (120 s by default) holds: the client connection waits as long for the route's requests. Before, the core closed the client connection after `http.responseIdleTimeoutMs` without an answer while the sidecar was silent |
 
 Unknown keys are refused. `bin/check-config.js` and the boot validation report every problem with its key path. Keep the route names and `paths` identical on every core of a platform (the same adapter at the same URL on each); `upstream` is per core.
 
@@ -87,6 +87,7 @@ Callers that hold a username build the address from `/service/info`: `api` with 
 | 421 | the request is addressed to an account another core serves (see [per-user addresses](#per-user-addresses-and-the-addressed-account)), with `Retry-After` |
 | 500 | the request is addressed to an account and the platform cannot say where it lives: not forwarded on a guess |
 | 502 | the sidecar cannot be reached |
+| 503 | `api-unavailable` with `Retry-After`: the request is addressed to an account and the platform database did not answer the lookup of its core (a leader change); not forwarded. From open-pryv.io 2.0.0-rc.101 (before, `500`) |
 | 504 | no byte moved for `idleTimeoutMs` before the sidecar answered |
 
 The body is JSON (`{ "error": { "id", "message" } }`) and never names the upstream address.

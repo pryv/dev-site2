@@ -101,7 +101,7 @@
             {
               "id": "scoped-subscriptions",
               "title": "Scoped subscriptions (websockets)",
-              "description": "By default a websocket connection receives the coarse `eventsChanged` / `streamsChanged` / `accessesChanged` messages above for **every** change in the account. You can instead register one or more **named scopes** so the server wakes you only when a *matching* change occurs.\n\nManage scopes by emitting these messages (each takes a callback that receives an acknowledgement):\n\n- `subscribe` — register scopes. Payload is a single `{ key, kind, query }` or a bulk `{ scopes: { key: { kind, query } } }`. `kind` is one of `events` (default), `streams` or `accesses`; `query` is shaped like the parameters of the matching read method (an [events.get](#get-events) query for `events`, `{ streams }` for `streams`, an accesses filter for `accesses`). Acknowledged with `{ ok: true, keys: [...] }`.\n- `unsubscribe` — remove scopes. Payload is `{ key }`, `{ keys: [...] }` or `{ all: true }`. Acknowledged with `{ ok: true, keys: [...] }`.\n- `getSubscriptions` — list the active scopes. Acknowledged with `{ scopes: { key: { kind, query } } }`.\n\nAs soon as a connection holds at least one scope, it **opts out** of the coarse broadcasts and instead receives a single `notificationsChanged` message whose payload is `{ keys: [...] }` — the matched scope keys. Older servers that don't support scoped subscriptions reject `subscribe` (treating it as an unknown method); clients should fall back to the coarse messages in that case.\n\nA refused `subscribe` adds none of its scopes (all or nothing) and is acknowledged with `{ error: { id, message } }` in the callback's first argument. From open-pryv.io 2.0.0-rc.100 a scope naming an internal stream of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`, with or without the `!` marker, in `streams`, `any` or `all`) is refused with `invalid-parameters-format`, as for a [webhook](#webhook) scope.",
+              "description": "By default a websocket connection receives the coarse `eventsChanged` / `streamsChanged` / `accessesChanged` messages above for **every** change in the account. You can instead register one or more **named scopes** so the server wakes you only when a *matching* change occurs.\n\nManage scopes by emitting these messages (each takes a callback that receives an acknowledgement):\n\n- `subscribe` — register scopes. Payload is a single `{ key, kind, query }` or a bulk `{ scopes: { key: { kind, query } } }`. `kind` is one of `events` (default), `streams` or `accesses`; `query` is shaped like the parameters of the matching read method (an [events.get](#get-events) query for `events`, `{ streams }` for `streams`, an accesses filter for `accesses`). Acknowledged with `{ ok: true, keys: [...] }`.\n- `unsubscribe` — remove scopes. Payload is `{ key }`, `{ keys: [...] }` or `{ all: true }`. Acknowledged with `{ ok: true, keys: [...] }`.\n- `getSubscriptions` — list the active scopes. Acknowledged with `{ scopes: { key: { kind, query } } }`.\n\nAs soon as a connection holds at least one scope, it **opts out** of the coarse broadcasts and instead receives a single `notificationsChanged` message whose payload is `{ keys: [...] }` — the matched scope keys. Older servers that don't support scoped subscriptions reject `subscribe` (treating it as an unknown method); clients should fall back to the coarse messages in that case.\n\nA refused `subscribe` adds none of its scopes (all or nothing) and is acknowledged with `{ error: { id, message } }` in the callback's first argument. From open-pryv.io 2.0.0-rc.100 a scope naming an internal stream of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`, with or without the `!` marker, in `streams`, `any` or `all`) is refused with `invalid-parameters-format`, as for a [webhook](#webhook) scope.\n\nAn `accesses` scope may list `accessIds`. An update gives an access a new versioned id (`{id}:{serial}`): from open-pryv.io 2.0.0-rc.101 a listed id, with or without its serial, matches every version of that access, so the scope follows it across updates. Before, only the listed version matched (an update of the access was never notified, its deletion was), and the scope lost its `accessIds` filter once the scopes were resolved again (every 30 seconds by default, or after a stream or access change), then matching the changes of other accesses too.",
               "examples": [
                 {
                   "title": "Subscribe to a scoped events stream (Javascript)",
@@ -885,7 +885,7 @@
                 {
                   "key": "payload-too-large",
                   "http": "413",
-                  "description": "The request is larger than the platform accepts: an attached file over the upload size limit, an oversized access request body, or an image with too many pixels to be previewed."
+                  "description": "The request is larger than the platform accepts: an attached file or the JSON part of a multipart upload over the upload size limit (`uploads.maxSizeMb`, given as `data.limitMb`; a plain JSON body over it is answered `400 invalid-request-structure`), an oversized access request body, or an image with too many pixels to be previewed."
                 },
                 {
                   "key": "missing-header",
@@ -8783,7 +8783,7 @@
               "key": "scopes",
               "type": "object",
               "optional": true,
-              "description": "Optional map of **named scopes** that restrict the webhook to specific changes. When omitted, the webhook fires on every change in the account (default, unfiltered behaviour).\n\nEach entry is keyed by a name you choose and has the shape `{ kind, query }`:\n\n- `kind` — one of `events` (default), `streams` or `accesses`.\n- `query` — a filter shaped like the parameters of the matching read method: an [events.get](#get-events) query for `events` (`streams`, `types`, `content`, `clientData`), a `{ streams }` query for `streams`, or an accesses filter for `accesses`.\n\nA scoped webhook receives notifications **only** for changes matching one of its scopes. Instead of the coarse `eventsChanged` / `streamsChanged` messages, the [data changes payload](#with-webhooks) then carries the **matched scope keys** — so your endpoint knows *which* subscription fired without inspecting the data:\n\n```json\n{\n  \"scopes\": {\n    \"newReadings\": { \"kind\": \"events\", \"query\": { \"streams\": [\"measurements\"], \"types\": [\"mass/kg\"] } },\n    \"structure\":   { \"kind\": \"streams\", \"query\": { \"streams\": [\"measurements\"] } }\n  }\n}\n```\n\n`scopes` is alterable: include it in an [update webhook](#methods-webhooks-webhooks-update) call to change the subscriptions of an existing webhook.\n\n**Streams a scope cannot name** (from open-pryv.io 2.0.0-rc.100, **behaviour change**): the internal streams of cross-account messaging and account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), as a bare id, `streamId`, `any` or `all`, with or without the do-not-expand marker `!`. [Get events](#get-events) never returns those records, and a scope's match told about them. Refused `400 invalid-parameters-format` on create and update. A stored scope naming one is dropped at the webhook's next rescope (below); a webhook left without scopes is set `inactive`.\n\n**Rescope.** The scopes are resolved again after a stream is created, moved, trashed or deleted, and after the webhook's access changes. From open-pryv.io 2.0.0-rc.100 only a scope the access is refused (an error answer below 500) is dropped there; any other failure (storage, an unexpected error) is logged and the stored scopes are kept. Before, it dropped the scope for good and could set the webhook `inactive`."
+              "description": "Optional map of **named scopes** that restrict the webhook to specific changes. When omitted, the webhook fires on every change in the account (default, unfiltered behaviour).\n\nEach entry is keyed by a name you choose and has the shape `{ kind, query }`:\n\n- `kind` — one of `events` (default), `streams` or `accesses`.\n- `query` — a filter shaped like the parameters of the matching read method: an [events.get](#get-events) query for `events` (`streams`, `types`, `content`, `clientData`), a `{ streams }` query for `streams`, or an accesses filter for `accesses`.\n\nA scoped webhook receives notifications **only** for changes matching one of its scopes. Instead of the coarse `eventsChanged` / `streamsChanged` messages, the [data changes payload](#with-webhooks) then carries the **matched scope keys** — so your endpoint knows *which* subscription fired without inspecting the data:\n\n```json\n{\n  \"scopes\": {\n    \"newReadings\": { \"kind\": \"events\", \"query\": { \"streams\": [\"measurements\"], \"types\": [\"mass/kg\"] } },\n    \"structure\":   { \"kind\": \"streams\", \"query\": { \"streams\": [\"measurements\"] } }\n  }\n}\n```\n\nAn `accesses` scope may list `accessIds`. An update gives an access a new versioned id (`{id}:{serial}`): from open-pryv.io 2.0.0-rc.101 a listed id, with or without its serial, matches every version of that access; before, only the listed version matched, so an update of the access was never notified (its deletion was).\n\n`scopes` is alterable: include it in an [update webhook](#methods-webhooks-webhooks-update) call to change the subscriptions of an existing webhook.\n\n**Streams a scope cannot name** (from open-pryv.io 2.0.0-rc.100, **behaviour change**): the internal streams of cross-account messaging and account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), as a bare id, `streamId`, `any` or `all`, with or without the do-not-expand marker `!`. [Get events](#get-events) never returns those records, and a scope's match told about them. Refused `400 invalid-parameters-format` on create and update. A stored scope naming one is dropped at the webhook's next rescope (below); a webhook left without scopes is set `inactive`.\n\n**Rescope.** The scopes are resolved again after a stream is created, moved, trashed or deleted, and after the webhook's access changes. From open-pryv.io 2.0.0-rc.100 only a scope the access is refused (an error answer below 500) is dropped there; any other failure (storage, an unexpected error) is logged and the stored scopes are kept. Before, it dropped the scope for good and could set the webhook `inactive`."
             },
             {
               "key": "created",
@@ -9110,7 +9110,7 @@
                       "http": {
                         "text": "set in request path"
                       },
-                      "description": "The name of the core server."
+                      "description": "The core server: its id, its url as `GET /admin/servers` lists it (with or without the final slash), or that url's host. From open-pryv.io 2.0.0-rc.101 it must name one core exactly, and any other value answers an empty list; before, a fragment of a core url, such as the platform domain, listed the accounts of the first core whose url held it."
                     }
                   ]
                 },
@@ -11162,6 +11162,11 @@
                     "key": "unknown-email",
                     "http": "404",
                     "description": "The given email address is unknown (unregistered)."
+                  },
+                  {
+                    "key": "api-unavailable",
+                    "http": "503",
+                    "description": "(Multi-core platform, from open-pryv.io 2.0.0-rc.101) The platform has no usable address for the core that hosts the account (no url known for it, or one that leads back to the core that answers). No redirect is sent; retry later. The same answer is given by `GET /reg/{email}/uid` and by `GET` or `POST /reg/{username}/server`. Before, these routes redirected to the core that answers, to `null/` or to a relative path."
                   }
                 ],
                 "examples": [
@@ -14605,7 +14610,14 @@
                   "type": "boolean"
                 }
               ]
-            }
+            },
+            "errors": [
+              {
+                "key": "invalid-parameters-format",
+                "http": "400",
+                "description": "From open-pryv.io 2.0.0-rc.101. `user` or `fieldsToDelete` is null or not an object. Before, `500`."
+              }
+            ]
           },
           {
             "id": "validate-user",
@@ -14648,7 +14660,7 @@
               {
                 "key": "reservation-refused",
                 "http": "400",
-                "description": "`{ reservation: false, error }` with id `invalid-parameters-format` (no username, or a username account creation would refuse: 5 to 60 lowercase letters, digits or dashes, starting and ending with a letter or digit; nothing is reserved), `invitationToken-invalid` or `item-already-exists`."
+                "description": "`{ reservation: false, error }` with id `invalid-parameters-format` (no username, or a username account creation would refuse: 5 to 60 lowercase letters, digits or dashes, starting and ending with a letter or digit; nothing is reserved; from 2.0.0-rc.101 also a `uniqueFields` that is null or not an object, which answered `500` before), `invitationToken-invalid` or `item-already-exists`."
               }
             ]
           },

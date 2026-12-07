@@ -189,7 +189,7 @@ module.exports = exports =
             http:
               text: "set in request path"
             description: """
-                        The name of the core server.
+                        The core server: its id, its url as `GET /admin/servers` lists it (with or without the final slash), or that url's host. From open-pryv.io 2.0.0-rc.101 it must name one core exactly, and any other value answers an empty list; before, a fragment of a core url, such as the platform domain, listed the accounts of the first core whose url held it.
                         """
           ]
         result:
@@ -2079,6 +2079,12 @@ module.exports = exports =
           http: "404"
           description: """
                       The given email address is unknown (unregistered).
+                      """
+        ,
+          key: "api-unavailable"
+          http: "503"
+          description: """
+                      (Multi-core platform, from open-pryv.io 2.0.0-rc.101) The platform has no usable address for the core that hosts the account (no url known for it, or one that leads back to the core that answers). No redirect is sent; retry later. The same answer is given by `GET /reg/{email}/uid` and by `GET` or `POST /reg/{username}/server`. Before, these routes redirected to the core that answers, to `null/` or to a relative path.
                       """
         ]
         examples: [
