@@ -256,7 +256,7 @@ node bin/bootstrap.js revoke-token core-c --ip 5.6.7.8
 # Cleaned up DNS/PlatformDB: coreInfoDeleted=true, perCoreDeleted=true, lscIpsAfter=[1.2.3.4]
 ```
 
-If `--ip` is omitted, only the token is revoked; the DNS / PlatformDB pre-registration stays. Pass `--ip <ip>` to fully unwind the issuance.
+If `--ip` is omitted, only the token is revoked; the DNS / PlatformDB pre-registration stays. Pass `--ip <ip>` to fully unwind the issuance: `new-core` can then issue again for that id without `--replace`. Before open-pryv.io 2.0.0-rc.101 the core's pre-registration row stayed (although the output said `coreInfoDeleted=true`), so `new-core` kept refusing the id without `--replace`. From the same release, `new-core --replace` with another `--ip` removes the previous IP from `lsc.<domain>` unless another core has it; the join tokens `--replace` revokes are not given back when issuing fails.
 
 
 ## Nginx / reverse-proxy notes

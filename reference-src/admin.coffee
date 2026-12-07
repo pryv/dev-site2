@@ -2353,7 +2353,7 @@ module.exports = exports =
           type: "string"
           optional: true
           description: """
-                       The host to renew; defaults to the core's primary host.
+                       The host to renew; defaults to the core's primary host, the platform's certificate name. From open-pryv.io 2.0.0-rc.101 any other name is refused (`400 invalid-operation`); before, it was issued without the platform's other names and stored where no core reads it.
                        """
         ]
       result:
@@ -2381,7 +2381,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     This core is not the renewer, Let's Encrypt is not enabled, or the ACME exchange failed; the reason is in `message`. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name.
+                     This core is not the renewer, Let's Encrypt is not enabled, `hostname` is not the platform's certificate name (from open-pryv.io 2.0.0-rc.101), or the ACME exchange failed; the reason is in `message`. From open-pryv.io 2.0.0-rc.101 the call waits for an issuance already running (a renewal of the core, another forced renewal) before ordering its own: behind a slow DNS-01 issuance it can answer "timed out" while the certificate is still issued afterwards, so check the certificates before forcing again. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name.
                      """
       ]
     ]
