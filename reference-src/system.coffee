@@ -485,7 +485,7 @@ module.exports = exports =
           httpOnly: true
           server: "core"
           description: """
-                      Removes the link between an id and the account that holds it, so the right account can claim it (from open-pryv.io 2.0.0-rc.60). Send it to the core that holds the id; another core answers `307` with that core in `server` (and the `Location` header) to the admin key: send the call again there. From open-pryv.io 2.0.0-rc.96 an administrator session gets `400 invalid-operation` with `data.homeCoreUrl` (the core to ask) instead: a browser following a `307` to another origin drops the session's `Authorization` header. The answer never names the account.
+                      Removes the link between an id and the account that holds it, so the right account can claim it (from open-pryv.io 2.0.0-rc.60). Send it to the core that holds the id; another core answers `307` with that core in `server` (and the `Location` header) to the admin key: send the call again there. From open-pryv.io 2.0.0-rc.96 an administrator session gets `400 invalid-operation` with `data.homeCoreUrl` (the core to ask) instead: a browser following a `307` to another origin drops the session's `Authorization` header. From open-pryv.io 2.0.0-rc.101, when the platform has no usable address for that core (none, or one that leads back to the core that answers), both get `503 api-unavailable` instead (before, a `307` back to the same core or to `null/`, or an empty or self-naming `data.homeCoreUrl`). The answer never names the account.
 
                       The account that held the id gets an `account.externalIds.adminRelease` entry in its own audit trail (the namespace and the reason, never the value) and, when the platform sends mail, the `external-id-released` mail with the namespace label and the reason (setting `services.email.sendExternalIdReleased`, `services.email.enabled.externalIdReleased` up to 2.0.0-rc.90; template `services.email.externalIdReleasedTemplate`). The holder reads the reason as written: keep it factual and free of anyone else's data. A failed mail does not undo the release. The call itself is audited without a user. See the guide, [Releasing an id claimed by the wrong account](/customer-resources/external-ids/#releasing-an-id-claimed-by-the-wrong-account).
                       """
@@ -542,6 +542,12 @@ module.exports = exports =
             description: """
                         No account holds this id (from 2.0.0-rc.96 with `data.id: 'unknown-external-id'`; the message is unchanged). Also when this core's index names it for an account that no longer exists here: the reconcile (`bin/reconcile-user-cores.js --ext-ids`) cleans such a row.
                         """
+          ,
+            key: "api-unavailable"
+            http: "503"
+            description: """
+                        From open-pryv.io 2.0.0-rc.101: another core holds the id and the platform has no usable address for it (none, or one that leads back to the core that answers). Nothing is released; retry later, or set that core's `core.url` (or `dns.domain`).
+                        """
           ]
           examples: [
             title: "Releasing an id"
@@ -569,7 +575,7 @@ module.exports = exports =
           httpOnly: true
           server: "core"
           description: """
-                      For a holder who cannot sign in in time (in hospital, travelling) and whose account is about to be deleted or transferred. By default the schedule **restarts**: its clock starts again from now, as a sign-in would, with its full period, reminders and minimum notice; the policy that applies (your preset or the holder's own period) does not change. A holder's own **date** has no clock to restart and is refused unless `removeSetting` is set. Send it to the core that hosts the account; another core answers `307` with that core in `server` (and the `Location` header) to the admin key, and from open-pryv.io 2.0.0-rc.96 `400 invalid-operation` with `data.homeCoreUrl` to an administrator session.
+                      For a holder who cannot sign in in time (in hospital, travelling) and whose account is about to be deleted or transferred. By default the schedule **restarts**: its clock starts again from now, as a sign-in would, with its full period, reminders and minimum notice; the policy that applies (your preset or the holder's own period) does not change. A holder's own **date** has no clock to restart and is refused unless `removeSetting` is set. Send it to the core that hosts the account; another core answers `307` with that core in `server` (and the `Location` header) to the admin key, and from open-pryv.io 2.0.0-rc.96 `400 invalid-operation` with `data.homeCoreUrl` to an administrator session. From open-pryv.io 2.0.0-rc.101, when the platform has no usable address for that core (none, or one that leads back to the core that answers), both get `503 api-unavailable` instead.
 
                       `removeSetting: true` removes the holder's own schedule (date or period), after which your platform's policy applies again from now. That schedule is the holder's own erasure request: use it only on their verified request. A "never" setting is never removed.
 
@@ -665,7 +671,7 @@ module.exports = exports =
             key: "api-unavailable"
             http: "503"
             description: """
-                        A pending claim invite could not be removed on this core (a storage error); nothing changed, the call can be repeated.
+                        A pending claim invite could not be removed on this core (a storage error); nothing changed, the call can be repeated. From open-pryv.io 2.0.0-rc.101 also when another core hosts the account and the platform has no usable address for it (none, or one that leads back to the core that answers): retry later, or set that core's `core.url` (or `dns.domain`).
                         """
           ,
             key: "unavailable-method"
@@ -2084,7 +2090,7 @@ module.exports = exports =
           key: "api-unavailable"
           http: "503"
           description: """
-                      (Multi-core platform, from open-pryv.io 2.0.0-rc.101) The platform has no usable address for the core that hosts the account (no url known for it, or one that leads back to the core that answers). No redirect is sent; retry later. The same answer is given by `GET /reg/{email}/uid` and by `GET` or `POST /reg/{username}/server`. Before, these routes redirected to the core that answers, to `null/` or to a relative path.
+                      (Multi-core platform, from open-pryv.io 2.0.0-rc.101) The platform has no usable address for the core that hosts the account: no url known for it, or one that leads back to the core that answers (its own url in any spelling: letter case, an explicit default port, a final slash; or its configured `core.url`), as when that core has no `core.url` and the platform no `dns.domain`. No redirect is sent; retry later. The same answer is given by `GET /reg/{email}/uid` and by `GET` or `POST /reg/{username}/server`. Before, these routes redirected to the core that answers, to `null/` or to a relative path.
                       """
         ]
         examples: [

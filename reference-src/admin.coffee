@@ -40,7 +40,10 @@ accountHasDelegate = "From 2.0.0-rc.95: `data.id: account-has-delegate`, the acc
 reviewConflict = "From 2.0.0-rc.96, for an administrator session, **separation of duties**: the act is refused when the session's account owns the client or is the publisher, or is an active delegate of that account, or, from 2.0.0-rc.98, holds an active membership of that account as a team member of a group account, or is an active delegate of such a member whose account is on the owner's home core (`403 review-conflict-of-interest`), and it is served by **the owner's home core only** (`421 not-home-core` with `data.check: 'review-conflict'` elsewhere). The admin key is not concerned and is served on every core. See [Separation of duties](/customer-resources/oauth-review/#separation-of-duties)."
 notifiedText = "From 2.0.0-rc.94 the answer also carries `notified: { event, mail }`: whether a decision notice was written in the developer's account and a mail sent (see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices))."
 
-homeCore = "A personal token is accepted on its account's home core only: elsewhere the call answers `400 invalid-operation` with `data.homeCoreUrl`, the URL of the core to send it to."
+# The answer of a call that another core serves, when that core has no usable address (2.0.0-rc.101).
+noHomeAddress = "From open-pryv.io 2.0.0-rc.101, when the platform has no usable address for that core (none, or one that leads back to the core that answers, in any spelling), the call answers `503 api-unavailable` instead: retry later, or have the operator set that core's `core.url` (or `dns.domain`)."
+
+homeCore = "A personal token is accepted on its account's home core only: elsewhere the call answers `400 invalid-operation` with `data.homeCoreUrl`, the URL of the core to send it to. #{noHomeAddress}"
 
 module.exports = exports =
   id: "admin"
@@ -323,7 +326,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     Setup is not finished, or the account's home core is another one (`data.homeCoreUrl`). #{accountHasDelegate}
+                     Setup is not finished, or the account's home core is another one (`data.homeCoreUrl`). #{noHomeAddress} #{accountHasDelegate}
                      """
       ,
         key: "too-many-requests"
@@ -392,7 +395,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     Not the session's home core (`data.homeCoreUrl`). #{accountHasDelegate}
+                     Not the session's home core (`data.homeCoreUrl`). #{noHomeAddress} #{accountHasDelegate}
                      """
       ]
     ,
@@ -432,7 +435,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     Not the session's home core (`data.homeCoreUrl`). #{accountHasDelegate}
+                     Not the session's home core (`data.homeCoreUrl`). #{noHomeAddress} #{accountHasDelegate}
                      """
       ]
     ]
@@ -546,7 +549,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     The account's home core is another one (`data.homeCoreUrl`). #{accountHasDelegate}
+                     The account's home core is another one (`data.homeCoreUrl`). #{noHomeAddress} #{accountHasDelegate}
                      """
       ]
     ,
@@ -637,7 +640,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     The account's home core is another one (`data.homeCoreUrl`).
+                     The account's home core is another one (`data.homeCoreUrl`). #{noHomeAddress}
                      """
       ,
         key: "unknown-resource"
@@ -3193,7 +3196,7 @@ module.exports = exports =
                    #{since96} Erases an account for good (GDPR Art. 17 handled by the operator): its data, attachments, series, its own audit trail (unless `audit.onUserDelete: keep`), its platform rows, its relationships with other accounts (delegations, consent grants, apps), then the erasure ledger row (trigger `admin`). The same erasure as [Delete a user (full)](#delete-a-user-full) with the admin key: same steps in the same order, resumed by the core when it stops midway. The name travels in the body, never in the path, so no request or proxy log holds it. See [Erasing an account](/customer-resources/administrators/#erasing-an-account).
 
                    - **Second factor, always** for a session, whatever the role: `403 forbidden` with `data.stepUp: true` (checked by the route's method).
-                   - **Home core only**: another core answers `400 invalid-operation` with `data.homeCoreUrl`.
+                   - **Home core only**: another core answers `400 invalid-operation` with `data.homeCoreUrl`. #{noHomeAddress}
                    - **An administrator's account** (an active role grant) is erased only by a subject holding `roles:grant` (a platform owner) or the admin key; the erasure revokes its roles (`result.rolesRevoked` in the trail).
                    - **Deletion guards run strict** and fail closed: an objection, a guard that fails, and a guard that cannot decide refuse the erasure, whoever the subject, the admin key included. No override on this route (`DELETE /users/{username}` with the admin key keeps its override, unchanged).
                    - `users:erase` is held by `owner` only and is not a platform-only write: an `owner` grant scoped to a core, or a local `owner` grant, gives it on that core, for accounts that hold no role; `admin.localPolicy.requireLocalScope: [users:erase]` keeps it from replicated grants.
@@ -3250,7 +3253,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     `data.homeCoreUrl`: another core hosts the account. `data.id: administrator-account`: the account holds a role and the caller cannot revoke roles. `data.id: account-changed`: `userId` no longer matches the name. A guard's objection, with the guard's `data` and `guard` (for example `id: last-owner`, `controlledAccountsWithoutEmail`, or `unavailable: true` with `uncheckedRelationships` when a guard failed or a controlled account's core did not answer). An erasure of the account is already running (also on a dry run).
+                     `data.homeCoreUrl`: another core hosts the account. #{noHomeAddress} `data.id: administrator-account`: the account holds a role and the caller cannot revoke roles. `data.id: account-changed`: `userId` no longer matches the name. A guard's objection, with the guard's `data` and `guard` (for example `id: last-owner`, `controlledAccountsWithoutEmail`, or `unavailable: true` with `uncheckedRelationships` when a guard failed or a controlled account's core did not answer). An erasure of the account is already running (also on a dry run).
                      """
       ,
         key: "invalid-parameters-format"

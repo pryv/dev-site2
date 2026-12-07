@@ -1370,9 +1370,11 @@ module.exports = exports =
         http: "421"
         description: """
                      **Multi-core deployments only.** The request reached a core that does not host the requested user account.
-                     The error's `data.coreUrl` contains the correct API endpoint for this user. Clients MUST retry the
+                     The error's `coreUrl` (`error.coreUrl`, next to `id` and `message`) contains the correct API endpoint for this user. Clients MUST retry the
                      request directly against `coreUrl`. An HTTP redirect is not used because cross-origin redirects strip
                      the `Authorization` header.
+
+                     From open-pryv.io 2.0.0-rc.101, when the platform has no usable address for that core (none, or one that leads back to the core that answers, in any spelling), the answer carries no `coreUrl`: retry later. Before, `coreUrl` could name the core that answered, `null/` or an empty url.
                      """
       ,
         key: "external-id-already-claimed"
