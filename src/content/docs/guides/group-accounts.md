@@ -304,11 +304,11 @@ The sweep deletes each member access the group's core created for that member, t
 | `status` | `pending`, `delivered`, `completed` or `failed`. |
 | `outcome` | Per access, `{ childAccessId, result, reason? }`, `result` being `deleted`, `absent` (the patient's core confirmed it gone, or it expired) or `residual` (still there, or not confirmed gone; see below). |
 | `residuals` | The accesses left in place, `{ counterparty, childAccessId, expires, reason }` each. |
-| `failure` | `{ reason: 'cmc-member-revoke-residual', detail }` when accesses were left in place. |
+| `failure` | `{ reason: 'cmc-member-revoke-residual', detail }` when accesses a retry may still delete were left in place. |
 
 The record is server-owned: an app or shared access, a membership included, cannot update or delete it (`cmc-protected-event-write`).
 
-**Residuals.** A patient core that cannot be reached or refuses the deletion, or a relationship that cannot be read, leaves a residual, and the sweep record fails with `cmc-member-revoke-residual`. The sweep is retried through the retry queue (6 attempts over about 30 minutes); after that, the periodic ledger pass of the group's core sweeps residuals again, up to 50 per pass, every minute by default. The same pass sweeps memberships that expired or vanished. Both run with the CMC retry loop, `cmc:retryLoop:enabled`, which is on by default from open-pryv.io 2.0.0-rc.53. With it off, nothing is queued, the core logs a warning at boot, and a residual lasts until the access expires.
+**Residuals.** A patient core that cannot be reached or refuses the deletion, or a relationship that cannot be read, leaves a residual, and the sweep record fails with `cmc-member-revoke-residual`. The sweep is retried through the retry queue (6 attempts over about 30 minutes). From open-pryv.io 2.0.0-rc.102, a record whose only residuals are `grant-replaced` or `grant-unknown` (see below: no call can delete those, their expiry bounds them) ends `completed` with them listed in `residuals`, instead of being retried and ending `failed`. After that, the periodic ledger pass of the group's core sweeps residuals again, up to 50 per pass, every minute by default. The same pass sweeps memberships that expired or vanished. Both run with the CMC retry loop, `cmc:retryLoop:enabled`, which is on by default from open-pryv.io 2.0.0-rc.53. With it off, nothing is queued, the core logs a warning at boot, and a residual lasts until the access expires.
 
 **An access is `absent` only when the patient's core confirmed it gone** (from open-pryv.io 2.0.0-rc.90). Each residual names why in `reason`, among them:
 
