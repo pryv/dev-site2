@@ -284,6 +284,8 @@ Some grant paths write accesses outside `accesses.create` and cannot yet record 
 | OAuth2 consent (`POST /oauth2/authorize/accept`) | `403` with `error: 'access_denied'` |
 | Writing a `consent/request-cmc` or `consent/scope-update-cmc` event ([CMC](/guides/cross-account-messaging/)) | `400 invalid-operation` with `error.data.id === 'delegation-grant-requires-owner'` |
 
+From open-pryv.io 2.0.0-rc.102 this holds for `events.update` too: a delegate token may not give an event one of these two types, nor update one the account's owner wrote (its content, streams or type), with the same answer. A pending request is read again when its peer accepts, so an edited one could widen what the account grants without the delegation's lineage.
+
 Accepting a CMC consent (`consent/accept-cmc`) is not on this list: since open-pryv.io 2.0.0-rc.30 a delegate token may accept for the account it manages, and the grant records the delegation (see [Consent given by a delegate](#consent-given-by-a-delegate)).
 
 ### Credentials of the account's other accesses
@@ -550,7 +552,7 @@ Accepts a pending invite, activating the relationship. `{username}` is the contr
 | Status | Error id | |
 | --- | --- | --- |
 | 404 | `delegation-not-found` | No pending invite from this account. |
-| 410 | `delegation-invite-expired` | The invite has expired. From 2.0.0-rc.99 an invite older than its 30 days is refused without calling the controlled account's core and is removed. |
+| 410 | `delegation-invite-expired` | The invite has expired or the controlled account no longer holds it. From 2.0.0-rc.99 an invite older than its 30 days is refused without calling the controlled account's core and is removed. From 2.0.0-rc.102 an invite the controlled account no longer holds (for example a cancel that did not reach this core) is removed the same way. |
 | 400 | `delegation-delegate-mismatch` | The invite was not addressed to this account. |
 | 503 | `delegation-delivery-failed` | The controlled account's core could not be reached. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
@@ -582,6 +584,8 @@ Declines a pending invite. This is a handshake decline, not a detach, and is alw
 | token | **genuine login** |
 
 Withdraws a pending invite the controlled account sent. Because it removes a relationship record, it requires a genuine login (a delegate token cannot cancel invites). Result: `HTTP 200 OK`, empty body.
+
+From open-pryv.io 2.0.0-rc.102, an invite cancelled (here, or with [remove a delegate](#remove-a-delegate)) while the delegate accepts it leaves the delegate nothing: a delegate token it obtained meanwhile, the accesses granted with that token and the control access are removed with the invite. A [token request](#get-a-delegate-token) that finds the relationship ended while it runs answers `410 delegation-not-active` and keeps no token.
 
 **Errors**
 
@@ -653,7 +657,7 @@ Mints a fresh delegate token for an active controlled account and returns it wit
 | Status | Error id | |
 | --- | --- | --- |
 | 404 | `delegation-not-found` | No relationship with this account. |
-| 410 | `delegation-not-active` | The relationship is no longer active on the controlled account (the local row is marked `stale`). |
+| 410 | `delegation-not-active` | The relationship is no longer active on the controlled account (the local row is marked `stale`; from 2.0.0-rc.102 also when the controlled account answers that the relationship ended, not only when it refuses the control credential), or it ended while the token was issued (no token is kept). |
 | 503 | `delegation-delivery-failed` | The controlled account's core could not be reached. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
 
@@ -700,7 +704,7 @@ From open-pryv.io 2.0.0-rc.99, when an `email` was given the answer also carries
 | 400 | `invitationToken-invalid` | From 2.0.0-rc.99: registration needs an invitation token on this platform, and none or an unknown one was given; nothing is created; counts toward the daily limit. |
 | 403 | `forbidden` | From 2.0.0-rc.99: the platform setup is pending (registration is not open yet), on the core the request reaches or on the core that creates the account. |
 | 429 | `delegation-too-many-accounts-created` | From 2.0.0-rc.99: this account created as many accounts in a day as it may; `Retry-After`, `data: { limit, retryAfterSeconds }`. |
-| 502 | `delegation-creation-failed` | Account creation failed; any partial state is rolled back. |
+| 502 | `delegation-creation-failed` | The account could not be created, or it was created but this account's record of it could not be written (tried twice). From 2.0.0-rc.102, in the second case an account on the caller's own core is removed (its username is free again, an invitation token it used is given back) and the message says it was not kept; an account created on another core is kept, with its relationship, and its owner can end that relationship. |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
 | 403 | `forbidden` | From open-pryv.io 2.0.0-rc.99, with `data.emailVerificationRequired: true`: `emailProof` is not valid for the address; nothing is created. |
 | 400 | `invalid-parameters-format` | From open-pryv.io 2.0.0-rc.99: `email` (at most 300 characters), `emailProof` (256) or `language` (a language tag of 1 to 5 characters) is out of bounds or not a string; `data.param` names it. |
