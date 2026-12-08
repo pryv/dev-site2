@@ -2316,7 +2316,7 @@ module.exports = exports =
         key: "forbidden"
         http: "403"
         description: """
-                     Caller is not allowed to update the target (personal access, self-update, app-trying-to-update-a-non-managed-access, or shared caller).
+                     Caller is not allowed to update the target (personal access, self-update, app-trying-to-update-a-non-managed-access, or shared caller). From open-pryv.io 2.0.0-rc.102 also when `permissions` holds a `forcedStreams` entry the access does not hold as sent (see [access](##{dataStructure.getDocId("access")})): send it back as read, or leave it out.
                      """
       ,
         key: "unknown-resource"
@@ -2673,7 +2673,7 @@ module.exports = exports =
       description: """
                    Submits a draft of the application (an `oauth-app/draft` event of the app's stream, its content a registration) for the live row and for an app review.
 
-                   - **An App Validated application** (its review stands): nothing is applied; the row gets `pending`, for a reviewer (a second submit replaces it). A draft that leaves the review digest unchanged (only fields the review does not cover, such as `contacts`) is applied at once without `pending`.
+                   - **An App Validated application** (its review stands): nothing is applied; the row gets `pending`, for a reviewer (a second submit replaces it). A draft that leaves the review digest unchanged (only fields the review does not cover, such as `contacts` or `softwareId`) is applied at once without `pending`, unless the application is `suspended` or under `review` (from open-pryv.io 2.0.0-rc.102; before, it was applied there too).
                    - **Otherwise** (Non-Validated, Publisher Validated, a withdrawn review): the draft is applied at once, its status unchanged, and `pending` asks for an app review (`requestReview: false` applies only). A `suspended` application or one under `review` is never changed by a submit: it only gets `pending`.
 
                    An applied change adds a `statusLog` entry (`reason: developer-submit`, the reviewed `fields` changed). Never taken from a draft: the secret, the owner, the origin, the kind, the regions; a draft may not switch to or from `client_secret_basic`. Refused for a suspended publisher and without the current developer terms.
@@ -2835,7 +2835,7 @@ module.exports = exports =
       title: "Replace an app's secret"
       http: "POST /oauth-apps/{clientId}/rotate-secret"
       description: """
-                   A new secret for a `client_secret_basic` application, answered **once**. At most 10 a day per client. A rotation keeps the app's review and badge.
+                   A new secret for a `client_secret_basic` application, answered **once**. At most 10 a day per client; from open-pryv.io 2.0.0-rc.102 a rotation that wrote nothing (refused or failed) does not count. A rotation keeps the app's review and badge.
                    """
       params:
         properties: [

@@ -98,7 +98,7 @@ curl -s -X POST -H "Authorization: $PERSONAL_TOKEN" -H 'Content-Type: applicatio
 
 What happens next depends on the app:
 
-- **App Validated** (its review stands): nothing changes for users yet. The app gets `pending`, a request for a reviewer, who approves or rejects the submitted version. A draft that changes only fields the review does not cover (such as `contacts`) is applied at once.
+- **App Validated** (its review stands): nothing changes for users yet. The app gets `pending`, a request for a reviewer, who approves or rejects the submitted version. A draft that changes only fields the review does not cover (such as `contacts` or `softwareId`) is applied at once, unless the app is suspended or under review (next point; before open-pryv.io 2.0.0-rc.102 it was applied there too).
 - **Otherwise** (Non-Validated, Publisher Validated, a review withdrawn): the draft is applied at once, within the limits of the app's level, and `pending` asks for an app review. `requestReview: false` applies without asking.
 - A **suspended** app, or one under review, is never changed by a submit: it only gets `pending`.
 
@@ -116,7 +116,7 @@ A rejected submission leaves the live version serving; if its content was applie
 
 ## Secrets and deletion
 
-- **Replace a secret** with [`POST /oauth-apps/{clientId}/rotate-secret`](/reference/#methods-oauth-apps-oauthApps-rotateSecret) `{ keepPreviousSeconds? }`: the new secret is answered once; the replaced one stays accepted for `keepPreviousSeconds` (up to 30 days, default 0). At most 10 a day per app. A rotation keeps the app's review and badge.
+- **Replace a secret** with [`POST /oauth-apps/{clientId}/rotate-secret`](/reference/#methods-oauth-apps-oauthApps-rotateSecret) `{ keepPreviousSeconds? }`: the new secret is answered once; the replaced one stays accepted for `keepPreviousSeconds` (up to 30 days, default 0). At most 10 a day per app (from open-pryv.io 2.0.0-rc.102 a rotation that wrote nothing does not count). A rotation keeps the app's review and badge.
 - **Delete** with [`DELETE /oauth-apps/{clientId}`](/reference/#methods-oauth-apps-oauthApps-delete): every code, token and session of the app stops on every core at once. Users' grants stay as dead accesses until the operator purges them.
 - **Suspended publisher**: you can still list, read, withdraw, rotate a secret and delete; you cannot create, submit, set testers nor request. Apps without a standing review read Non-Validated meanwhile; reviewed apps keep their badge unless the reviewer suspends them one by one.
 - **Deleting your account** suspends, purges and removes each of its apps, and removes its publisher row.
