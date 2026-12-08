@@ -1684,7 +1684,7 @@ module.exports = exports =
             key: "password"
             type: "string"
             description: """
-                        The user's password.
+                        The user's password, 6 to 100 characters (`password-invalid` otherwise; from open-pryv.io 2.0.0-rc.102 its message states these bounds, it said 5 to 23 before).
                         """
           ,
             key: "email"

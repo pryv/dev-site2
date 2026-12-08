@@ -1206,7 +1206,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default).
+                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default). Also for an event in a stream of [account delegation](/guides/account-delegation/) (`:_delegation:…`, the `:local:` form included) or of a `delegation/…` type, whatever the token (`data.id: 'delegation-reserved-stream'`), and for a `consent/request-cmc` or `consent/scope-update-cmc` event written with a token obtained through account delegation (`data.id: 'delegation-grant-requires-owner'`).
                      """
       ,
         key: "invalid-event-type"
@@ -1283,7 +1283,7 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     The update turns a normal event into a High-Frequency series event or the reverse, or breaks the rules of an [account stream](/customer-resources/system-streams/): the event would be in more than one account stream, or in another stream next to it; it would move from one account stream to another; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})).
+                     The update turns a normal event into a High-Frequency series event or the reverse, or breaks the rules of an [account stream](/customer-resources/system-streams/): the event would be in more than one account stream, or in another stream next to it; it would move from one account stream to another; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})). An event in a stream of [account delegation](/guides/account-delegation/) is refused (`data.id: 'delegation-managed-resource'`). From 2.0.0-rc.102, also when the update would move the event into such a stream (`:_delegation:…`, the `:local:` form included) or give it a `delegation/…` type, whatever the token, the account's personal token included (`data.id: 'delegation-reserved-stream'`, as on [create event](##{_getDocId("events", "events.create")})); and, with a token obtained through account delegation, when it would give an event the type `consent/request-cmc` or `consent/scope-update-cmc`, or change such an event the account's owner wrote (`data.id: 'delegation-grant-requires-owner'`).
                      """
       ,
         key: "invalid-event-type"
@@ -1411,7 +1411,7 @@ module.exports = exports =
           type: "number"
           optional: true
           description: """
-                       The desired width in pixels (alias: `width`). Rounded up to 256, 512, 768 or 1024 (the maximum); the height follows the image's aspect ratio.
+                       The desired width in pixels (alias: `width`). Rounded up to 256, 512, 768 or 1024 (the maximum); a value equal to one of these sizes is used as is (from open-pryv.io 2.0.0-rc.102; before, `w=256` gave the 512 preview). The height follows the image's aspect ratio.
                        """
         ,
           key: "h"
@@ -5536,7 +5536,7 @@ module.exports = exports =
         key: "delegation-invite-expired"
         http: "410"
         description: """
-                     The invite has expired or is no longer valid on the controlled account. From 2.0.0-rc.99 an invite not answered within its 30 days is refused this way without calling the controlled account's core, and is removed: the controlled account invites again.
+                     The invite has expired or is no longer valid on the controlled account. From 2.0.0-rc.99 an invite not answered within its 30 days is refused this way without calling the controlled account's core, and is removed: the controlled account invites again. From 2.0.0-rc.102 an invite the controlled account no longer holds (for example a cancel that did not reach this core) is removed from this account's list too.
                      """
       ,
         key: "delegation-delivery-failed"
@@ -5610,6 +5610,8 @@ module.exports = exports =
       http: "POST /delegations/delegates/{username}/cancel"
       description: """
                    Called by a controlled account to cancel a pending invite it sent to `{username}`. Because cancelling removes a relationship record, it requires a *genuine* direct login on the controlled account: a delegate token is refused.
+
+                   From open-pryv.io 2.0.0-rc.102, an invite cancelled while the delegate accepts it leaves the delegate nothing: a delegate token it obtained meanwhile, the accesses granted with that token and the control access are removed with the invite. The same holds when [remove a delegate](##{_getDocId("delegations", "delegations.detachDelegate")}) ends a pending invite.
                    """
       params:
         properties: [
@@ -5860,7 +5862,7 @@ module.exports = exports =
         key: "delegation-creation-failed"
         http: "502"
         description: """
-                     The target core could not create the account. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log).
+                     The target core could not create the account, or it created it but this account's record of it could not be written (tried twice). From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log). From 2.0.0-rc.102, in the second case an account on this account's own core is removed (its username is free again, an invitation token it used is given back) and the message says it was not kept; an account created on another core is kept, with its relationship, and its owner can end that relationship.
                      """
       ,
         key: "delegation-chain-not-allowed"
@@ -5942,7 +5944,7 @@ module.exports = exports =
         key: "delegation-not-active"
         http: "410"
         description: """
-                     The relationship is not active (for example it was detached on the controlled account).
+                     The relationship is not active (for example it was detached on the controlled account); this account's entry is marked `stale`. From 2.0.0-rc.102 this is also answered when the relationship ended while the token was issued (no token is kept), and the entry is marked `stale` when the controlled account answers that the relationship ended, not only when it refuses the control credential.
                      """
       ,
         key: "delegation-delivery-failed"

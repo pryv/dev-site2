@@ -111,6 +111,10 @@ storages:
 Keep `override-config.yml` readable only by you (`chmod 600 override-config.yml`) and
 rotate `adminAccessKey` before exposing the host.
 
+`previewsDirPath` must be a directory used for previews only: from open-pryv.io 2.0.0-rc.102
+the nightly previews clean-up also removes, below it, any `*.tmp` file older than one hour
+and any empty directory not modified for five minutes.
+
 ## 4. Run Pryv.io
 
 Pick the current release tag for `pryvio/open-pryv.io` and bind-mount the config and data
