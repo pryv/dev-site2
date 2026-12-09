@@ -988,6 +988,8 @@ module.exports = exports =
                        **[Streams query](##{dataStructure.getDocId("streams-query")})**: Object used for filtering events by complex streamIds relations.
 
                        By default, all accessible events are returned regardless of their stream, except those of the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams, where the platform runs one), which are returned only when `streams` names them (or the store root `:_managed:`).
+
+                       A streams query item names streams of ONE store (`["A", "B"]`, or `[":_audit:action-events.get"]`). To read several stores in one call, use one item per store, e.g. `[{"any": ["A"]}, {"any": [":_audit:action-events.get"]}]` (an array of stream ids is grouped per store for you). From open-pryv.io 2.0.0-rc.104, the events of all stores come back as one list, see `sortAscending`, `skip` and `limit`.
                        """
         ,
           key: "tags"
@@ -1031,21 +1033,21 @@ module.exports = exports =
           type: "boolean"
           optional: true
           description: """
-                       If `true`, events will be sorted from oldest to newest. Default: false (sort descending).
+                       If `true`, events will be sorted from oldest to newest. Default: false (sort descending). From open-pryv.io 2.0.0-rc.104, when the call reads several stores, the sort applies to the whole list, all stores together; on equal times, local events come first, then the other stores in the order the query names them.
                        """
         ,
           key: "skip"
           type: "number"
           optional: true
           description: """
-                       The number of items to skip in the results.
+                       The number of items to skip in the results (from open-pryv.io 2.0.0-rc.104, the whole result, all stores together).
                        """
         ,
           key: "limit"
           type: "number"
           optional: true
           description: """
-                       The number of items to return in the results. A default value of 20 items is used if no other range limiting parameter is specified (`fromTime`, `toTime`).
+                       The number of items to return in the results. A default value of 20 items is used if no other range limiting parameter is specified (`fromTime`, `toTime`). From open-pryv.io 2.0.0-rc.104 it is the total over all the stores read by the call (before, each store applied it on its own). To page, add `limit` (or the number of events received) to `skip`; a page shorter than `limit` is the last one.
                        """
         ,
           key: "state"

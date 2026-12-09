@@ -230,6 +230,10 @@ You can obtain the streamId related to the access you wish to audit by prefixing
 
 In order to obtain audit events, you must specify the audit stream(s) in the [streams parameter of the events.get API method](/reference/#get-events). You can fetch any audit log by providing `:_audit:` or a specific one by providing an access or method id.
 
+#### Paging
+
+From open-pryv.io 2.0.0-rc.104, a call naming audit streams and streams of another store returns one list sorted by time, with `skip` and `limit` applied to it (see the [`streams` parameter](/reference/#methods-events-events-get)). Every call you make appends a record to the trail, so descending pages over `:_audit:` streams shift between calls: page with a pinned `toTime`, or ascending.
+
 ## Why using Audit Logs on Pryv.io
 
 In addition to providing proof of compliance and operational integrity, audit logs can help you monitor activity on your servers :
