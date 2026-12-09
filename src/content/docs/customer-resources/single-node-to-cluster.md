@@ -194,6 +194,8 @@ The master process:
 
 The ack response includes a snapshot of the cluster's cores so you can sanity-check what you've joined before the master proceeds with normal startup.
 
+**A voting core with an empty Raft data dir** (a core joined with `--bootstrap-as-voter`, a promoted core, a voter whose data dir was cleared) joins the running cluster from open-pryv.io 2.0.0-rc.103: rqlited gets `-join` with the other cores' Raft addresses that `lsc.<domain>` lists, and never bootstraps a cluster of its own. When none of them can be reached (or `lsc.<domain>` does not resolve), the core does not start and its message names the setting below; start it again once the cluster is reachable. Before, such a core bootstrapped a separate one-node cluster whenever the platform's cluster was unreachable at that moment. Non-voters (the default join) and cores that hold Raft state (every restart, and the first core moved from single-core here) are not affected. Only the first start of a **new** multi-core platform's first core, with an empty data dir, may bootstrap the cluster: set `storages.engines.rqlite.bootstrapCluster: true` on that core for that start, then remove it. See [SINGLE-TO-MULTIPLE.md, "Changing a core's role"](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#changing-a-cores-role-voter--non-voter).
+
 ### Common pitfalls when bringing up a fresh cluster on a freshly-delegated domain
 
 Most single-to-multi-core runs on an **existing** zone with a **valid wildcard cert** are uneventful. The gotchas below tend to bite the operator once, when the cluster is being brought up on a **new** domain before DNS delegation has reached the registrar and before Let's Encrypt has issued the new wildcard:

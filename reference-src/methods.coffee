@@ -1383,6 +1383,8 @@ module.exports = exports =
         description: """
                      The file's content, with a **Digest** header with SHA-256 hash of the file, encoded in base64, `SHA-256=....` to check file integrity see [RFC3230](https://www.ietf.org/rfc/rfc3230.txt) and [RFC5843](https://datatracker.ietf.org/doc/html/rfc5843)
 
+                     An attachment deleted while it is downloaded (PostgreSQL file storage, `storages.file.engine: postgresql`) fails the download from open-pryv.io 2.0.0-rc.103: `404 unknown-resource` when no byte was sent yet, otherwise a response cut before its `Content-Length`. Before, the server could end the response as if the file were complete. Check the `Digest` header against what you received.
+
                      The file is always sent with `Content-Disposition: attachment`. Since open-pryv.io 2.0.0-rc.34, a file whose content type a browser executes or renders as a document (HTML, XHTML, SVG, XML, XSL, any `+xml` type, `multipart/x-mixed-replace`, JavaScript) is also sent with `Content-Security-Policy: sandbox; default-src 'none'`: opened on the API's origin, it cannot run scripts, load resources or call the API with the viewer's session. To display such a file, fetch its content and render it in your app's own sandbox. An SVG used as an `<img src>` is not affected.
                      """
     ,
@@ -1688,6 +1690,8 @@ module.exports = exports =
                       - All the values in every data point must conform to the type specification.
 
                     If any part of the batch message is invalid, the entire batch is aborted and the returned result body identifies the error.
+
+                    As with [add HF series data points](##{_getDocId("hfs", "hfs.add")}), a series stores one set of values per deltaTime: when two entries of a batch for the same event hold a point at the same deltaTime, the last one is kept. From open-pryv.io 2.0.0-rc.103 this holds on the PostgreSQL series engine too, which refused such a batch with `500 unexpected-error` before.
                    """
       params:
         properties: [
@@ -2317,6 +2321,12 @@ module.exports = exports =
         http: "403"
         description: """
                      Caller is not allowed to update the target (personal access, self-update, app-trying-to-update-a-non-managed-access, or shared caller). From open-pryv.io 2.0.0-rc.102 also when `permissions` holds a `forcedStreams` entry the access does not hold as sent (see [access](##{dataStructure.getDocId("access")})): send it back as read, or leave it out.
+                     """
+      ,
+        key: "item-already-exists"
+        http: "409"
+        description: """
+                     From open-pryv.io 2.0.0-rc.103: the new `name` (or `deviceName`) is that of another live access of the same type and device name, the answer [create access](##{_getDocId("accesses", "accesses.create")}) gives for the same pair. Nothing is written. Before, the update answered `500 unexpected-error` on PostgreSQL and wrote a second access with the same name on SQLite. An update that leaves `name`, `type` and `deviceName` as they are is not refused, so an access that already shares them with another one (written by an earlier release) can still be updated.
                      """
       ,
         key: "unknown-resource"
@@ -5238,6 +5248,7 @@ module.exports = exports =
       description: """
                    Requests the resetting of the user's password. An e-mail containing an expiring reset token (e.g. in a link) will be sent to the user.
                    It goes to the account's (primary) email. From open-pryv.io 2.0.0-rc.99, an account that has none (it never had one, or its only address awaits verification) is answered as when the mail is sent, and no mail is attempted.
+                   Each request replaces the account's earlier reset token: only the newest one resets the password. From open-pryv.io 2.0.0-rc.103 this holds for requests sent at the same moment on PostgreSQL too, where two such requests could each leave a valid token.
                    This method requires that the `appId` and `Origin` (or `Referer`) header comply with the [trusted app verification](##{basics.getDocId("trusted-apps-verification")}).
                    """
       params:
