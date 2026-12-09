@@ -105,6 +105,8 @@ node bin/observability.js show
 
 `show` also prints the emitted surface, so an operator can answer "what does my backend see?" without reading source.
 
+A value set in a core's own configuration files keeps winning over the platform store on that core. From open-pryv.io 2.0.0-rc.103, `bin/observability.js` warns when this core's files set the value it writes, and takes `--config <file>` (on a multi-core joiner, the host configuration file) as the other tools do.
+
 > Keep the app name free of anything identifying. It is the one label you choose rather than the platform, it is validated only for shape, and it is attached to every batch.
 
 ## The reporting interval
@@ -143,6 +145,8 @@ node bin/observability.js clear-headers                   # remove all
 ```
 
 Then rolling-restart every core. Headers are stored AES-256-GCM encrypted at rest, with key material derived from the platform admin key.
+
+**Headers from a core's own files.** Up to open-pryv.io 2.0.0-rc.102, `set-header` started from the headers in force on the core it ran on: on a core whose configuration files set `observability.otlp.headers`, it copied them into the platform store, readable by every core. From 2.0.0-rc.103 it starts from the stored headers only, but headers copied by an earlier run stay in the store. On each core whose files set headers, run `node bin/observability.js show`: it flags a stored header whose value equals the core's local one (values are never printed). If that header is not meant to be shared, run `clear-headers`, then `set-header` again for the headers that are, and rotate that credential at the backend if the other cores should not have held it.
 
 ## Disabling
 

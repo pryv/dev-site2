@@ -144,7 +144,9 @@ Useful restore flags:
 
 - `--verify-integrity` — after restore, verify event/access integrity hashes and roll back any user whose hashes don't match.
 - `--user <userId>` — restore just one user.
-- `--delete-on-success` / `--move-on-success <path>` — housekeep the backup directory after a successful restore.
+- `--delete-on-success` / `--move-on-success <path>`: housekeep the backup directory after a successful restore. From open-pryv.io 2.0.0-rc.103 the backup is kept unless the restore fully succeeded: every account of the run restored with its unique values, aliases and external ids, the backup's DNS records and retained managed data restored, erasure records marked, and the verification green when `--verify-integrity` was asked. When it is kept, the output says why.
+
+From open-pryv.io 2.0.0-rc.103, `bin/backup.js` stops with exit code 1 and its usage on stderr, before doing anything, on an unknown option (it exited 0, so a mistyped option in a cron job read as a successful backup) and on a `--user` given without its value (last, or followed by another option), which used to back up or restore every account of the core.
 
 #### The audit trail of a restored account
 
@@ -175,6 +177,8 @@ A backup of the whole core (no `--user`) also exports, from the platform databas
 - the [external-id](/customer-resources/external-ids/) namespaces, with their salts;
 - the [erasure ledger](#proof-of-erasure-the-erasure-ledger) (since 2.0.0-rc.89);
 - the runtime [DNS records](#dns-records-in-the-backup) (since 2.0.0-rc.99).
+
+These keyed hashes depend on the platform pepper: a backup taken before a [pepper rotation](/customer-resources/auth-sso/#pepper-rotation) holds the platform rows (and, for a single account, its sign-in bindings) under the old pepper. Take a new backup after a rotation.
 
 A restore writes the rows of the accounts it restores and leaves those of the others as they are; it adds the missing external-id namespaces and keeps a live one whose salt differs (reported); the ledger is merged, nothing is removed from it. A backup of a single account (`--user`) carries no platform rows: its restore derives them from the account.
 

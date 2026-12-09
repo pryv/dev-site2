@@ -49,7 +49,7 @@ The existing core (call it `core-a`) keeps a self-signed **cluster CA** in `/etc
 2. Transfer the bundle file and the passphrase to `core-b` over **separate** secure channels.
 3. On `core-b`, run `bin/master.js --bootstrap <bundle> --bootstrap-passphrase-file <pass>`. This:
    - decrypts and validates the bundle,
-   - writes `override-config.yml` and the TLS files to disk,
+   - writes `bootstrap-config.yml` in its configuration directory and the TLS files to disk (your own `override-config.yml` is never written),
    - POSTs an ack to `core-a` (TLS pinned to the bundled CA),
    - on success, deletes the bundle file (the join token is one-shot),
    - chains into normal startup — joining the rqlite cluster over mTLS.
@@ -155,6 +155,8 @@ The CLI:
 
 For DNSless multi-core, add `--url https://api2.example.com` so the explicit URL is included in the bundle.
 
+From open-pryv.io 2.0.0-rc.103, `bin/bootstrap.js` refuses (exit code 1) a flag the command does not take, a value flag without its value, and a stray argument; before, a flag such as `--force` placed before the core id took it as its value.
+
 
 ## Step 4 — Transfer bundle + passphrase to the new core
 
@@ -186,7 +188,7 @@ If the existing core's API is fronted by a public (Let's Encrypt) certificate, t
 
 The master process:
 - decrypts and validates the bundle,
-- writes `override-config.yml` to its config directory and `/etc/pryv/tls/{ca,node}.{crt,key}` (mode 0600 for the key),
+- writes `bootstrap-config.yml` to its configuration directory and `/etc/pryv/tls/{ca,node}.{crt,key}` (mode 0600 for the key); the server reads that file just below your own `override-config.yml`, which it never writes and which keeps winning (the join is refused while `override-config.yml` sets a key the bundle provides, unless `--bootstrap-force`),
 - checks its clock against the existing core's and refuses the join on more than 30 s of skew,
 - POSTs an ack to the URL embedded in the bundle, with TLS pinned to the bundled CA (or, with `--bootstrap-ack-trust-system-ca`, verified against the system CA store),
 - on success, deletes the bundle file (the token is single-use; replay attempts get a 401 from the ack endpoint),
@@ -195,6 +197,10 @@ The master process:
 The ack response includes a snapshot of the cluster's cores so you can sanity-check what you've joined before the master proceeds with normal startup.
 
 **A voting core with an empty Raft data dir** (a core joined with `--bootstrap-as-voter`, a promoted core, a voter whose data dir was cleared) joins the running cluster from open-pryv.io 2.0.0-rc.103: rqlited gets `-join` with the other cores' Raft addresses that `lsc.<domain>` lists, and never bootstraps a cluster of its own. When none of them can be reached (or `lsc.<domain>` does not resolve), the core does not start and its message names the setting below; start it again once the cluster is reachable. Before, such a core bootstrapped a separate one-node cluster whenever the platform's cluster was unreachable at that moment. Non-voters (the default join) and cores that hold Raft state (every restart, and the first core moved from single-core here) are not affected. Only the first start of a **new** multi-core platform's first core, with an empty data dir, may bootstrap the cluster: set `storages.engines.rqlite.bootstrapCluster: true` on that core for that start, then remove it. See [SINGLE-TO-MULTIPLE.md, "Changing a core's role"](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#changing-a-cores-role-voter--non-voter).
+
+**Configuration directory.** `--bootstrap-config-dir` can only name the server's configuration directory (`config/`, `/app/config` in the Docker image): the server reads `bootstrap-config.yml` and `override-config.yml` there only. From open-pryv.io 2.0.0-rc.103 another directory is refused before the bundle is read, and the join token stays unused (up to 2.0.0-rc.102 such a join spent the token and started without the bundle's settings).
+
+**Docker.** In the image the server runs as the unprivileged user `node`, and `/app/config` belongs to root. The entrypoint prepares `/app/config/bootstrap-config.yml` for every `--bootstrap` start. From 2.0.0-rc.103 the bundle is staged in a private temporary directory and `bootstrap-config.yml` is written in place into that prepared file; a target the server user cannot write is refused before the ack, with the join token unused. Up to 2.0.0-rc.102 such a join failed on a permission error while staging the bundle. With `--bootstrap-tls-dir` pointing elsewhere, that directory must be writable by the server user (uid 1000).
 
 ### Common pitfalls when bringing up a fresh cluster on a freshly-delegated domain
 
@@ -235,7 +241,7 @@ A registration without `hosting` goes to the available core with the fewest acco
 
 ## Cluster security at a glance
 
-- **Raft channel uses mTLS.** Bootstrap-issued cores ship with TLS material wired into `override-config.yml`. Both ends of every Raft connection verify the peer's cert against the cluster CA — a stranger on the network cannot join or impersonate a peer.
+- **Raft channel uses mTLS.** Bootstrap-issued cores ship with TLS material wired into `bootstrap-config.yml`. Both ends of every Raft connection verify the peer's cert against the cluster CA: a stranger on the network cannot join or impersonate a peer.
 - **The cluster CA private key lives only on the issuing core**, in `/etc/pryv/ca/ca.key` (mode 0600). Only this host can issue new node certs. Back up this directory off-host.
 - **Join tokens are one-shot.** A token verifies exactly once at the ack endpoint and is then burned; replays return 401. Default TTL 24 h.
 - **Bundles are AES-256-GCM encrypted** with a scrypt-derived key. Tampering breaks GCM auth at decrypt time.

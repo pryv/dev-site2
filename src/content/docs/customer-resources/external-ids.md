@@ -179,7 +179,7 @@ It brings the core's local table and the replicated index back in line: stale in
 - before moving a core;
 - on every core after a switch between cleartext and hashed PII mode. For a switch from hashed to cleartext, add `--old-pepper` with the retired pepper.
 
-`bin/platform-pii-rotate.js` refreshes each core's ids itself when it rotates the pepper.
+`bin/platform-pii-rotate.js` refreshes each core's ids itself when it rotates the pepper (see [Pepper rotation](/customer-resources/auth-sso/#pepper-rotation), which also deletes the third-party sign-in bindings).
 
 In forced mode the core that holds the request asks the account's home core whether the account holds the id, with the admin key (`POST /system/ext-id/holds`, core to core, not audited). The cores must reach each other over https (unless `cluster.allowInsecurePeerUrl`).
 

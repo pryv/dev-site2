@@ -383,6 +383,8 @@ node bin/mail.js templates validate
 
 The rules of [templates that carry a one-time secret](#templates-that-carry-a-one-time-secret) apply to `set` and `seed` too.
 
+On a multi-core joiner that layers a host configuration file, pass it with `--config <file>`, as for `bin/master.js` (from open-pryv.io 2.0.0-rc.103; a missing file is refused, exit code 1).
+
 ### Managing templates — admin HTTP API <a name="admin-http-api"></a>
 
 All routes live under `/system/admin/mail/` on every core and take the platform admin key (`auth.adminAccessKey`) as the `Authorization` header, or an [administrator session](/customer-resources/administrators/#administrator-sessions) holding `mail:read` (reads) or `mail:write` (the rest); from open-pryv.io 2.0.0-rc.100 a template that carries a one-time secret also needs `config:security` and a recent second factor ([above](#who-may-change-them)). See the [admin API reference](/reference-admin/#mail-templates).
