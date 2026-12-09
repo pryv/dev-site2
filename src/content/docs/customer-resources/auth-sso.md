@@ -155,6 +155,43 @@ node bin/sso-link.js unlink <username> <provider> <subject> --yes
 show the cleartext subject; `unlink` still works when you supply the original
 cleartext subject from the provider or the support context.
 
+From open-pryv.io 2.0.0-rc.103, `show` names the core of an account another
+core hosts (it called such a binding stale), and says `STALE` only when no
+account holds the binding. A stale binding is removed with:
+
+```
+node bin/sso-link.js unlink-stale <provider> <subject> --yes
+```
+
+It refuses a binding a live account holds. `sso-link.js` takes `--config <file>`
+like the other tools (on a multi-core joiner, the host configuration file).
+
+### Pepper rotation
+
+Under `platform.piiMode: hashed`, a rotation of the platform pepper
+(`bin/platform-pii-rotate.js up --old-pepper <BASE64>`, on every core) cannot
+re-derive the sign-in bindings, because the provider's subject is not held in
+clear. From open-pryv.io 2.0.0-rc.103 the rotation **deletes them**:
+
+- A user links again at the next sign-in when the provider's address is a
+  proved address of the account (see [Account linking](#account-linking));
+  otherwise that sign-in is refused until the address is added to the account
+  and proved.
+- Rotating back to the old pepper does not bring deleted bindings back; only a
+  restore of the backup taken before the rotation does.
+- A backup taken before the rotation holds the platform rows (and a single
+  account's sign-in bindings) under the old pepper: take a new backup after it.
+
+`node bin/platform-pii-rotate.js status --old-pepper <BASE64>` (or `up` with
+`--dry-run`) counts each kind of row first, the bindings to delete included.
+The rotation re-keys every platform row each account owns: name to core rows of
+the username and aliases, unique rows (account fields, every address of the
+emails container, aliases), indexed rows, breach-scope index rows, invitation
+consumers and the core's external ids. A wrong `--old-pepper` (an account with
+no row under it nor under the new pepper) stops `status`, `up` and `--dry-run`
+alike with exit code 3, nothing written. On a multi-core joiner, pass the host
+configuration with `--config <file>`.
+
 ## Security notes
 
 - **No token in a URL.** The long-lived session token is delivered only through

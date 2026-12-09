@@ -322,6 +322,7 @@ node bin/dns-records.js load records.yaml --replace
 node bin/dns-records.js load records.yaml --replace --replace-apex
 node bin/dns-records.js load records.yaml --force
 node bin/dns-records.js delete <subdomain>
+node bin/dns-records.js delete <subdomain> --dry-run
 node bin/dns-records.js delete @
 node bin/dns-records.js export [file.yaml]
 ```
@@ -331,6 +332,8 @@ node bin/dns-records.js export [file.yaml]
 - `--replace` also deletes the store records the file does not hold, **except `@`**: a file exported before `@` existed must not remove it (the CLI says it kept it). Add `--replace-apex` to delete `@` too when the file has none.
 - `--force` writes `@`, MX or CAA records although a core-info row without a `release` is listed (see [`dns-cores-not-ready`](#dns-cores-not-ready)); it prints a warning.
 - `delete @` gives the bare domain back to the files.
+- `delete --dry-run` prints what would be removed and writes nothing (up to open-pryv.io 2.0.0-rc.102 it deleted the record).
+- From 2.0.0-rc.103, an option the command does not take stops the CLI with exit code 1 before it does anything.
 - Every write or removal of `@` prints its values before and after.
 
 The CLI applies the same record checks as the routes. It is also the way to write the records the session routes refuse (names the platform answers itself, ACME challenge records).
