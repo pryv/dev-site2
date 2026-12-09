@@ -4,6 +4,13 @@ description: Release notes for the Pryv.io API, tracking breaking changes, new w
 ---
 
 
+## 2.0.0-rc.104
+
+Not released yet: these items are on open-pryv.io for 2.0.0-rc.104; the release summary is completed at the release.
+
+- **Account delegation: an account created on another core is removed when it cannot be recorded.** When `delegations.createAccount` creates the account on another core and the delegate's record of it cannot be written, the account is now removed there too, while untouched (its name is free again, an invitation token it used is given back, and the answer says it was not kept); up to 2.0.0-rc.102 it stayed with its relationship. An account that could not be removed stays and keeps its count against `delegation.accountCreation.maxPerDay`. See [Create a controlled account](/guides/account-delegation/#create-a-controlled-account) and [Core-to-core methods](/guides/account-delegation/#core-to-core-methods).
+- **New core-to-core route `POST /<username>/delegations/controlled-side/undo-creation`** (`delegations.undoCreation`): control access only, within 10 minutes of the creation, only while the account is untouched; one `403 forbidden` for every refusal. Not called by applications.
+
 ## 2.0.0-rc.103
 
 Not released yet: these items are on open-pryv.io `master` for 2.0.0-rc.103; the release summary is completed at the release. One PostgreSQL migration (two unused stream path columns dropped). **Operators, before upgrading:** with `migrations.autoRunOnStart: false` on PostgreSQL, run `node bin/migrate.js up` first; on SQLite, a core whose users index lists one user id under two usernames refuses to start (see below); on a multi-core platform, a voting core with an empty Raft data dir no longer bootstraps a cluster of its own; storage engines maintained elsewhere: `baseStorage` interface 4, `seriesStorage` 2, `fileStorage` 2, `auditStorage` 2.
