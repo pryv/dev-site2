@@ -16,6 +16,7 @@ Not released yet: these items are on open-pryv.io for 2.0.0-rc.104; the release 
 
   See [Get events](/reference/#methods-events-events-get) and [Audit logs, paging](/guides/audit-logs/#paging).
 - **New operator command `node bin/admin.js accesses revoke <username> <accessId>`** deletes one access of an account of the core without the owner's token, as `accesses.delete` does, and records it in the account's audit trail and the platform trail. See [`bin/admin.js`](/customer-resources/administrators/#binadminjs).
+- **`bin/check-config.js`, operator notice:** `config/default-config.yml` given as an argument is left out with a note (it was read as a base layer, so its placeholders such as `customExtensions.defaultFolder` were reported although the core boots fine); pass only your own files. A placeholder problem now names the file that holds the value. See [Pryv.io setup](/customer-resources/pryv.io-setup/).
 
 ## 2.0.0-rc.103
 
