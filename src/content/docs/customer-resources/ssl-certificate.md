@@ -69,6 +69,8 @@ From open-pryv.io 2.0.0-rc.99 a production core with Let's Encrypt on refuses to
 
 Multi-core: every core must have the **same** `atRestKey` in its override YAML; `certRenewer: true` is set on exactly **one** core — typically the cluster CA holder (the node that ran `bin/bootstrap.js new-core` for the others). The renewer does the ACME work; every other core polls PlatformDB and materialises the rotated cert to disk on its next tick. See [single-node to cluster](/customer-resources/single-node-to-cluster/) for the multi-core walkthrough.
 
+**From the platform store** (from open-pryv.io 2.0.0-rc.103): `letsEncrypt.enabled`, `staging` (owner only), `email` and `renewBeforeDays` (7 to 60) can be held once for every core, through the portal, the API or `bin/platform-config.js`, and apply without a restart: the master starts, stops or rebuilds its orchestrator at its next check of the store. The files are a floor for `enabled`: a row `true` does not apply on a core without a usable `atRestKey`, and a row `false` does not apply on a core whose files say `true` (it keeps renewing). `atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript` and `directoryUrl` stay in each core's files. The CA account is kept per ACME directory (staging and production each have their own), and a change of `email` updates the account's contact at the CA. See [Platform configuration, Let's Encrypt](/customer-resources/platform-configuration/#lets-encrypt).
+
 Hostnames + challenge type are **derived from topology**:
 
 | Topology config       | Hostnames covered     | ACME challenge |

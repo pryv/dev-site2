@@ -54,7 +54,7 @@ services:
 
 ## Common config — SMTP, sender, language <a name="common-config"></a>
 
-These apply to both methods. SMTP credentials and the sender identity are always per-core, local to `override-config.yml` — they do not propagate through PlatformDB.
+These apply to both methods. SMTP credentials are always per-core, local to `override-config.yml`: they do not propagate through PlatformDB. Up to open-pryv.io 2.0.0-rc.102 the sender identity is per-core too. From 2.0.0-rc.103 the switches (`enabled`, `send...`), `maxPerHour`, the template names, `templateLinkHosts` and the sender (`from.name`, `from.address`) can also be held once for every core in the [platform store](/customer-resources/platform-configuration/#mail); the transport and its credentials (`method`, `smtp.*`, `url`, `key`), `defaultLang`, `mergeLanguage` and `templatesRootDir` stay in each core's files.
 
 ```yaml
 services:

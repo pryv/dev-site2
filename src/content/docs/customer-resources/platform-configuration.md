@@ -1,10 +1,10 @@
 ---
 title: 'Platform configuration'
-description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy included), what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
+description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy and the services settings included), what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
 ---
 
 
-A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
+A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101; the mail, certificate, OAuth, cross-account messaging, delegation, shared secrets and setup settings from 2.0.0-rc.103), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
 
 To see what a core actually runs with, and where each value comes from, read its [effective configuration](/reference-system/#get-the-effective-configuration).
 
@@ -14,7 +14,7 @@ To see what a core actually runs with, and where each value comes from, read its
 |---|---|---|
 | each core's files and environment | everything, as before; a key with no value in the platform store reads them exactly as before | editing the files, then a restart |
 | the platform store (replicated to every core) | the keys listed [below](#keys-the-platform-store-holds), once a value is written there | `/system/admin/platform-config`, `bin/platform-config.js` |
-| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`; `portal.site` and `portal.url` up to 2.0.0-rc.99), hosted sites, data stores; the record of the administrators' own acts and the proof of erasures (`audit.*`, `accountErasure.ledger.enabled`), `webhooks.allowedPrivateHosts`, and what the storages read when they start (`integrity.*`, `storages.contentIndexes`): see [What stays in the files](#what-stays-in-the-files-and-why) | editing the files, then a restart |
+| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`; `portal.site` and `portal.url` up to 2.0.0-rc.99), hosted sites, data stores; the record of the administrators' own acts and the proof of erasures (`audit.*`, `accountErasure.ledger.enabled`), `webhooks.allowedPrivateHosts`, and what the storages read when they start (`integrity.*`, `storages.contentIndexes`): see [What stays in the files](#what-stays-in-the-files-and-why); from 2.0.0-rc.103 also the mail transport, each core's certificate settings and the services keys listed in [Services settings that stay in the files](#services-settings-that-stay-in-the-files) | editing the files, then a restart |
 
 Which lines of a core's files still do something, and which can go: [Slimming a core's files](#slimming-a-cores-files).
 
@@ -61,7 +61,7 @@ From 2.0.0-rc.93, the OAuth registration policy and what the administration port
 
 From 2.0.0-rc.97, `managedStorage.userAccess.permissions` (applied at once; `config:write` and `managedStorage:write` from grants at scope `platform`, step-up for a session): see [Managed storage](/customer-resources/managed-storage/#the-user-policy).
 
-From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; from 2.0.0-rc.100 the keys that decide where users sign in and who may administer the platform are (below), and from 2.0.0-rc.101 the keys of the [data policy](#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy) that decide what is kept of the data, what is deleted and whether account use is recorded.
+From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; from 2.0.0-rc.100 the keys that decide where users sign in and who may administer the platform are (below), and from 2.0.0-rc.101 the keys of the [data policy](#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy) that decide what is kept of the data, what is deleted and whether account use is recorded, and from 2.0.0-rc.103 the [services settings](#services-mail-certificates-oauth-messaging-delegation-shared-secrets-setup) that decide where the one-time secrets of mails go, whether and how certificates are issued, how long tokens work, whose identity is trusted and who may claim the platform.
 
 ### Sign-in pages, allow-lists and the portal's address
 
@@ -95,7 +95,7 @@ An address no browser opens (a port out of range, a control character, credentia
 
 **Upgrading.** A core of an earlier release ignores these rows. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys (on a rollback, remove them, an earlier release does not know them).
 
-The registration policy keys are of capability `oauthClients`: a write needs `oauthClients:write` besides `config:write`, both from grants at scope `platform` (a grant at a region gives `oauthClients:write` for that region's clients only, which does not count here), and a recent second factor; without it, `403 forbidden` with `data.permission`. `oauth.clientRegistration.mode: delegated` held in the store does not apply on a core without an OAuth extension: that core stays `curated` and lists the value as not applied. From 2.0.0-rc.96 a stored `levels.<level>.scopeTemplate` that a core's OAuth extension refuses is not loaded on that core either, which keeps its files' template: the list shows the row with `source: local` and `notApplied` (the grammar's refusal), and the core logs `[platform-config-not-applicable]` once (before, every client of the level was then refused at `/oauth2/authorize` with `invalid_scope`); a core without an OAuth extension loads it as before. What a policy means: [OAuth control levels](/customer-resources/oauth-app-review/#per-level-policies). The registration limits, the developer terms and the audiences offered to developers (`oauth.clientRegistration.limits`, `oauth.developerTerms`, `oauth.clientRegistration.audiences`) stay in the configuration files.
+The registration policy keys are of capability `oauthClients`: a write needs `oauthClients:write` besides `config:write`, both from grants at scope `platform` (a grant at a region gives `oauthClients:write` for that region's clients only, which does not count here), and a recent second factor; without it, `403 forbidden` with `data.permission`. `oauth.clientRegistration.mode: delegated` held in the store does not apply on a core without an OAuth extension: that core stays `curated` and lists the value as not applied. From 2.0.0-rc.96 a stored `levels.<level>.scopeTemplate` that a core's OAuth extension refuses is not loaded on that core either, which keeps its files' template: the list shows the row with `source: local` and `notApplied` (the grammar's refusal), and the core logs `[platform-config-not-applicable]` once (before, every client of the level was then refused at `/oauth2/authorize` with `invalid_scope`); a core without an OAuth extension loads it as before. What a policy means: [OAuth control levels](/customer-resources/oauth-app-review/#per-level-policies). The registration limits, the developer terms and the audiences offered to developers (`oauth.clientRegistration.limits`, `oauth.developerTerms`, `oauth.clientRegistration.audiences`) stay in the configuration files up to 2.0.0-rc.102; from 2.0.0-rc.103 the store can hold them too ([OAuth](#oauth-lifetimes-developer-space-and-client-metadata-documents)).
 
 ### Data policy: what is kept, uploads, webhooks and the account policy
 
@@ -182,6 +182,119 @@ These keys are classified platform-wide but are never held in the store. A `PUT`
 Set them on every core, in its own files.
 
 **Upgrading to 2.0.0-rc.101.** A core of an earlier release ignores the rows of these keys. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys as read-only (on a rollback, remove them, an earlier release does not know them).
+
+### Services: mail, certificates, OAuth, messaging, delegation, shared secrets, setup
+
+From 2.0.0-rc.103 the settings of the services below can be held once for the whole platform, from the portal or `bin/platform-config.js`. **Nothing changes until a value is written**: each core reads its files as before. There is one key per setting (one leaf of the files), except `oauth.developerTerms`, whose `url` and `version` go together in one value.
+
+**Who may write them.** As for the [data policy](#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy): "owner" means `config:write` and `config:security` (role `owner`) with a recent second factor ([step-up](/customer-resources/administrators/#administrator-sessions)); "step-up" means `config:write` with a recent second factor. Every owner-only key also asks a recent second factor. The OAuth keys are of capability `oauthClients`: they also need `oauthClients:write` from a grant at scope `platform`. The second factor is asked of administrator sessions only: the admin key and the shell tool write without one. Every write and deletion is recorded in the [platform trail](/customer-resources/admin-audit/) with the values before and after.
+
+**When they apply.** Every key applies at once (`appliesAt: live`, within `platform.configPollSeconds` on the other cores), except `services.email.from.*` and the member access lifetimes of cross-account messaging (`appliesAt: restart`: [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending`). No key needs a restart of the service on the host: the Let's Encrypt keys are applied by the master process itself ([below](#lets-encrypt)).
+
+#### Mail
+
+| Key | Value | Applies | Write needs |
+|---|---|---|---|
+| `services.email.enabled` | `true` or `false` | at once | step-up |
+| `services.email.sendWelcome`, `sendResetPassword`, `sendVerifyEmail`, `sendMfaChange`, `sendExternalIdReleased`, `sendAccountDeletionScheduled`, `sendAccountDeletionReminder`, `sendAccountDeletionBlocked`, `sendOauthReviewDecision` | `true` or `false` | at once | step-up |
+| `services.email.maxPerHour` | 1 to 100 000 | at once | step-up |
+| `services.email.welcomeTemplate`, `resetPasswordTemplate`, `verifyEmailTemplate`, `emailChallengeTemplate`, `mfaChangeTemplate`, `externalIdReleasedTemplate`, `accountDeletionScheduledTemplate`, `accountDeletionReminderTemplate`, `accountDeletionBlockedTemplate`, `oauthReviewDecisionTemplate` | a template name: 1 to 100 letters, digits, `_` and `-`, starting with a letter or a digit | at once | owner |
+| `services.email.templateLinkHosts` | up to 100 host names (no scheme, `/`, `@` nor `:`) | at once | owner |
+| `services.email.from.name` | up to 200 characters, no control character, `<`, `>` nor `"` | `restart` | owner |
+| `services.email.from.address` | an address `local@domain`, up to 254 characters | `restart` | owner |
+
+- **A switch is checked like at boot.** A write that would turn on a mail whose page this core lacks (`auth.passwordResetPageURL` for the password reset, `auth.emailVerificationPageURL` for the address verification), or turn mail off while the [registration gate](/guides/email-verification/) or [account auto-deletion](/customer-resources/account-auto-deletion/) needs it, is refused: `400 platform-config-cross-check`. A row written through another core is not loaded on a core where it fails (`notApplied`).
+- **`maxPerHour` takes at least 1 in the store**: a row cannot turn the hourly breaker off. The files can still set 0.
+- **Template names, `templateLinkHosts` and the sender are owner only**: they decide where the one-time secrets the mails carry are sent. `templateLinkHosts` is checked with the rules of the boot ([other hosts](/customer-resources/emails-setup/#other-hosts-servicesemailtemplatelinkhosts)).
+- **`from.*`** is given to the mail component of each worker at its first send: restart the workers for a new sender to be used.
+- How each mail and its switch work: [Email configuration](/customer-resources/emails-setup/).
+
+#### Let's Encrypt
+
+| Key | Value | Applies | Write needs |
+|---|---|---|---|
+| `letsEncrypt.enabled` | `true` or `false`; the files are a floor (below) | at the master's next check of the store | owner |
+| `letsEncrypt.staging` | `true` or `false` | the same | owner |
+| `letsEncrypt.email` | the contact address of the ACME account, up to 254 characters | the same | step-up |
+| `letsEncrypt.renewBeforeDays` | 7 to 60 (the files may set less) | the same | step-up |
+
+- **No restart.** The master process of each core starts, stops or rebuilds its certificate orchestrator when one of these keys changes, at its next check of the store (at once on the core the write went through). A rebuild or a stop waits, up to 5 minutes, for an issuance in progress before it releases the http-01 listener on port 80. A start that fails is logged and tried again at the next change of these keys, or at a restart of the service.
+- **The files are a floor for `enabled`.** A row `true` does not apply on a core whose files hold no usable `letsEncrypt.atRestKey` (base64 of 32 bytes). A row `false` does not apply on a core whose files say `true`: that core keeps renewing its certificates, each of its processes logs `[platform-config-not-applicable]` once for the row, and its list shows the row as `notApplied`, with why, and the files' value as `effective` (`source: local`). The other cores load the row.
+- **`enabled: true` issues nothing unless one core's files set `letsEncrypt.certRenewer: true`**: only that core talks to the CA; the others write to disk the certificate it stores. See [built-in auto-renewal](/customer-resources/ssl-certificate/#strategy-a--built-in-auto-renewal-recommended).
+- **One CA account per ACME directory.** The account is kept per directory: the Let's Encrypt staging and production directories each have their own, both kept, so flipping `staging` back and forth needs no clean-up and never orders with the other directory's account. An account stored by an earlier release stays with the directory its URL belongs to (production when that cannot be told and staging is off). A change of `email` updates the contact of the account at the CA (an ACME account update, no new account) when the orchestrator restarts on the `certRenewer` core; before 2.0.0-rc.103 the contact given at creation stayed. A refused update is logged and the account is still used.
+- **`staging`:** `true` replaces trusted certificates with untrusted ones (browsers refuse them) at their next renewal; `false` keeps a staging certificate until its renewal window: force a renewal ([`POST /system/admin/certs/force-renew`](/reference-admin/#force-certificate-renewal)) to replace it at once.
+- **Before turning certificates on**, check that the CAA records of the domain allow `letsencrypt.org` ([the certificate guard](/customer-resources/dns-config/#the-certificate-guard)): turning `enabled` on under such a CAA is not refused, and the issuance then fails (logged).
+- **A core that must never issue certificates** (a PaaS or a proxy terminates TLS) pins the key: `platform.configStore.localOnly: [letsEncrypt.enabled]` ([pinning](#pinning-keys-to-a-cores-files-platformconfigstore)). A [lockdown](#lockdown) of `certs` does not lock these keys; `platformConfig.readonly` refuses their writes through that core only.
+- **Rolling back:** an earlier release ignores these rows and keeps reading the account it stored.
+
+#### OAuth: lifetimes, developer space and client metadata documents
+
+Each key needs `oauthClients:write` from a grant at scope `platform` and a recent second factor; "owner" adds `config:security`. All apply at once: a lifetime to the tokens issued after the change, a metadata client's template to the rows fetched after it.
+
+| Key | Value | Write needs |
+|---|---|---|
+| `oauth.accessTokenTTL` | 60 to 86 400 seconds | owner |
+| `oauth.refreshTokenTTL` | 3600 seconds to 365 days | owner |
+| `oauth.refreshReuseGraceSeconds` | 0 to 60 | step-up |
+| `oauth.refreshRetireGraceSeconds` | 0 to 3600 | step-up |
+| `oauth.idTokenTTL` | 60 to 3600 seconds | step-up |
+| `oauth.developerTerms` | `{ "url": <https URL>, "version": <1 to 100 characters> }`, both required; no terms: remove the row | step-up |
+| `oauth.clientRegistration.limits.appsPerAccount`, `oauth.clientRegistration.limits.creationsPerDay` | 1 to 1000 | step-up |
+| `oauth.clientRegistration.audiences` | up to 100 https URLs | owner |
+| `oauth.clientMetadataDocuments.mode` | `off`, `allowList` or `any` | owner |
+| `oauth.clientMetadataDocuments.allowedHosts`, `deniedHosts` | up to 100 hosts, lower case (`host`, `host:port`, `*.` for one more label) | owner |
+| `oauth.clientMetadataDocuments.cacheSeconds` (1 s to 30 days), `staleGraceSeconds` (0 to 30 days), `negativeCacheSeconds` (0 to 1 day), `fetchTimeoutMs` (1 to 60 000), `maxDocumentBytes` (256 to 1 MiB), `fetchesPerMinute`, `newClientsPerMinute` (1 to 100 000), `unconsentedRowSeconds` (600 s to 30 days) | as given | owner |
+| `oauth.clientMetadataDocuments.authMethods` | `none`, `private_key_jwt` | owner |
+| `oauth.clientMetadataDocuments.client.launchTypes` (up to 20 names), `client.subjectType` (`pairwise` or `public`), `client.maxEntries` (1 to 1000), `client.offlineAccessAllowed`, `client.accessTokenTTL` (60 to 86 400 s), `client.refreshTokenTTL`, `client.refreshTokenAbsoluteTTL` (3600 s to 365 days), `client.regions` (up to 100 names) | as given | owner |
+
+- The developer settings (terms, limits, audiences) and the metadata documents block, merged with this core's other values, are checked as at boot: a value the check refuses is refused at the write (`400 platform-config-cross-check`).
+- `oauth.clientMetadataDocuments.client.scope` and `client.allowedAudiences` stay in the files (below).
+- What they do: [Token lifetimes and refresh](/customer-resources/auth-oauth2/#token-lifetimes-and-refresh), [What developers may register](/customer-resources/oauth-review/#what-developers-may-register).
+
+#### Cross-account messaging, delegation, shared secrets, setup
+
+| Key | Value | Applies | Write needs |
+|---|---|---|---|
+| `cmc.trustedPeers` | up to 100 `{ "host", "api" }` ([pinned peers](/guides/cross-account-messaging/#for-platform-operators-cmctrustedpeers); `api` `http` only with this core's `cluster.allowInsecurePeerUrl`) | at once | owner |
+| `cmc.allowedPeerHosts` | up to 1000 `host` or `host:port`; no restriction: remove the row | at once | owner |
+| `cmc.memberAccess.ratePerMinute`, `mintBurst`, `askRatePerMinute`, `askBurst`, `chatRatePerMinute`, `chatBurst` | 1 to 100 000 | at once | `config:write` |
+| `cmc.memberAccess.defaultTtl` | 60 seconds to 30 days | `restart` | `config:write` |
+| `cmc.memberAccess.minTtl` | 1 second to 1 day, not above the `maxTtl` in force | `restart` | step-up |
+| `cmc.memberAccess.maxTtl` | 60 seconds to 30 days | `restart` | step-up |
+| `cmc.memberAccess.allowNameOnly` | `true` or `false` | `restart` | step-up |
+| `delegation.maxPendingInvitesReceived`, `delegation.maxPendingInvitesSent` | 1 to 500 | at once | `config:write` |
+| `delegation.accountCreation.maxPerDay` | 1 to 1000 | at once | step-up |
+| `delegation.accountCreation.followRegistrationPolicy` | `true` or `false` | at once | owner |
+| `sharedSecrets.enabled` | `true` or `false` | at once | owner |
+| `sharedSecrets.maxSizeBytes` | 256 to 65 536 | at once | `config:write` |
+| `sharedSecrets.maxTtl` | 60 seconds to 365 days | at once | step-up |
+| `setup.codeTtlHours` | 1 to 720 | at once | owner |
+| `setup.registrationWhilePending` | `closed` or `open` | at once | owner |
+
+- **Checks of the area**, at the write (`400 platform-config-cross-check`) and at each load (a row a core's check refuses is not loaded there, `notApplied`): the peers as at boot; a `minTtl` above the `maxTtl` in force; the delegation limits as the workers check them at start; `sharedSecrets.enabled: false` on a core whose files turn SSO on (`sso.enabled`), as the SSO callback hands the session token through a shared secret only; the administration settings for `setup.*`.
+- **What they do:** [Cross-account messaging](/guides/cross-account-messaging/), [delegation limits](/guides/account-delegation/#limits), [SSO](/customer-resources/auth-sso/) for shared secrets, [platform setup](/customer-resources/administrators/).
+
+#### Services settings that stay in the files
+
+A `PUT` of one of these keys answers `404 unknown-resource`, and a row put straight into the store is not loaded. Set them on every core, in its own files.
+
+| Keys | Why |
+|---|---|
+| `services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage` | the mail transport and its credentials differ per core: a row would switch every core to a transport its files may not configure |
+| `services.email.defaultLang`, `templatesRootDir` | the language is read at a worker's first send and by the master at start; the templates folder is local to each core |
+| `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl` | a secret, and each core's own certificate settings (one core renews) |
+| `oauth.issuer`, `perUserIssuer` | the discovery document keeps the value read when the routes mount, before the store, while grants read it at each request; a change ends refresh chains |
+| `oauth.refreshTokenAbsoluteTTL` | it also bounds how long revoked clients and keys are remembered: lowering it could make one work again |
+| `oauth.dpop.*`, `clientRevokeCheckSeconds` | read once by the HFS worker and the socket server: a row would apply to part of the requests only |
+| `oauth.extensionHookTimeoutMs`, `clientMetadataDocuments.client.scope` | read or checked when the routes mount, before the store |
+| `oauth.clientMetadataDocuments.client.allowedAudiences`, `audienceBoundSessions` | per core (the audiences may name each core's own address) |
+| `oauth.grantTypesSupported` | advertised only |
+| `oauth.stateKey`, `signingKeys`, `extensionOptions`; `setup.codeHash`, `setup.printCode` | secrets and per-core settings |
+| `cmc.allowedPrivateHosts` | it opens a core's private network to the calls the core makes, as `webhooks.allowedPrivateHosts` |
+| `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs` | each core's scheduling of its loops |
+| `delegation.active` | it wires the guards of the delegation namespace when the workers start: a row would leave a core half switched until a restart |
+
+**Upgrading to 2.0.0-rc.103.** A core of an earlier release ignores the rows of these keys. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys as read-only, and a core on that profile without the new copy lets the API write them. On a rollback, remove them from the profile: a core refuses a `readonly` key its release does not know.
 
 ## Pinning keys to a core's files: `platform.configStore`
 
@@ -308,10 +421,10 @@ Other administrators get an empty list: whoever reads a fingerprint can test gue
 | `appliesAt` | When | What to do |
 |---|---|---|
 | `live` | at once on the core that served the write, within `platform.configPollSeconds` on the others | nothing |
-| `restart` | when the workers of a core start (`service.eventTypes`; from 2.0.0-rc.101 `uploads.maxSizeMb`, `uploads.maxFiles`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`) | [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending` |
+| `restart` | when the workers of a core start (`service.eventTypes`; from 2.0.0-rc.101 `uploads.maxSizeMb`, `uploads.maxFiles`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`; from 2.0.0-rc.103 `services.email.from.name`, `services.email.from.address`, `cmc.memberAccess.defaultTtl`, `minTtl`, `maxTtl`, `allowNameOnly`) | [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending` |
 | `host-restart` (from 2.0.0-rc.99, no key yet) | when the master process of a core starts | restart the service (systemd, Docker, Dokku...) on the host of each core listed in `hostRestartPending` |
 
-From 2.0.0-rc.99 the master process of a core loads the store's values too, right after it reaches the store (before, only the workers did). What it reads before that, how to reach the store and the core's identity, stays in the files.
+From 2.0.0-rc.99 the master process of a core loads the store's values too, right after it reaches the store (before, only the workers did). What it reads before that, how to reach the store and the core's identity, stays in the files. From 2.0.0-rc.103 it also acts on each reload: a change of the [Let's Encrypt keys](#lets-encrypt) starts, stops or rebuilds its certificate orchestrator, without a restart.
 
 `restartPending` and `hostRestartPending`, in the answer of [`GET /system/admin/platform-config`](/reference-admin/#list-the-platform-configuration), name the cores that started before the last change of such a key. A core leaves the list once it has restarted. A core that started while the platform store did not answer ran on its files' values, so it is listed as soon as such a change exists; so is a core of an earlier release, which records nothing: upgrade it.
 
@@ -399,4 +512,4 @@ Ready to copy from `config/lockdown-profiles/` of the release into a core's `ove
 | `behind-cloudflare` | a front proxy or CDN terminates TLS with its own certificates and the DNS zone is at its provider | `certs`, `dns` hidden |
 | `air-gap` | no outbound connection, cores installed from the operator's own media | `observability`, `bootstrap` hidden |
 
-Lockdown hides and refuses through the API only: it does not switch a core's own DNS server or certificate renewal off. Set `dns.active` and `letsEncrypt.enabled` to `false` for that.
+Lockdown hides and refuses through the API only: it does not switch a core's own DNS server or certificate renewal off. Set `dns.active` and `letsEncrypt.enabled` to `false` for that; from 2.0.0-rc.103, also pin `letsEncrypt.enabled` (`platform.configStore.localOnly`) on such a core, so that a row of the store cannot turn its certificate renewal on ([Let's Encrypt](#lets-encrypt)).

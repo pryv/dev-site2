@@ -116,7 +116,7 @@ The policy lives in the configuration, platform-wide:
 | `oauth.developerTerms` | `{ url: null, version: null }` | terms a developer accepts (both or neither; `url` https); a new `version` is accepted again before the next create or submit; configuration files only |
 | `services.email.sendOauthReviewDecision` | `true` | the decision mail (2.0.0-rc.94); from 2.0.0-rc.100 not sent to an address another account holds now (`notified.mail: false`), as the other mails to an account's stored address |
 
-`mode`, `whoMayRegister` and `levels` can also be held in the [platform store](/customer-resources/platform-configuration/#keys-the-platform-store-holds) (from 2.0.0-rc.93). An audience removed from the list does not change apps already registered, but a submission naming it can no longer be approved (`audiencesOutsideBound`).
+`mode`, `whoMayRegister` and `levels` can also be held in the [platform store](/customer-resources/platform-configuration/#keys-the-platform-store-holds) (from 2.0.0-rc.93), and from 2.0.0-rc.103 `audiences`, `limits.appsPerAccount`, `limits.creationsPerDay` and `oauth.developerTerms` too ([OAuth keys](/customer-resources/platform-configuration/#oauth-lifetimes-developer-space-and-client-metadata-documents)); "configuration files only" above holds up to 2.0.0-rc.102. An audience removed from the list does not change apps already registered, but a submission naming it can no longer be approved (`audiencesOutsideBound`).
 
 ## Audit
 

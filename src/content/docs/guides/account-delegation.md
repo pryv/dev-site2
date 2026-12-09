@@ -140,6 +140,8 @@ From open-pryv.io 2.0.0-rc.99 (operator settings, defaults shown). Each limit ta
 | Pending invites one account has sent | 20 | `delegation.maxPendingInvitesSent` | `requestAttach` answers `429 delegation-too-many-pending-invites`, `data.side: "sent"` with `data.limit`: cancel some first |
 | Controlled accounts one account creates a day | 20 | `delegation.accountCreation.maxPerDay` | `createAccount` answers `429 delegation-too-many-accounts-created` with `Retry-After` and `data: { limit, retryAfterSeconds }` |
 
+From open-pryv.io 2.0.0-rc.103 these settings and `accountCreation.followRegistrationPolicy` can also be held once for every core in the [platform store](/customer-resources/platform-configuration/#cross-account-messaging-delegation-shared-secrets-setup) (a value there is checked like at start, and refused when the check fails); `delegation.active` stays in each core's files.
+
 The two invite limits are capped at 500. Invites sent for an [account transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) are outside both.
 
 - **Accounts already holding many invites.** An account that holds 1000 or more pending invites (written before 2.0.0-rc.99) is refused every new invite with `429 delegation-too-many-pending-invites`, whatever the configured limit, until enough of them have expired and been deleted (at most 200 per write, see the expiry above).

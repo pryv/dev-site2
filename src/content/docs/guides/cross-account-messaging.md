@@ -288,6 +288,7 @@ cmc:
 - A pin replaces the lookup for that host; the endpoint must still be the pin's.
 - It is the only way to admit a non-standard platform: there is no switch that turns the check off.
 - A peer on a private network also needs its host in `cmc.allowedPrivateHosts`, as for every call to a counterparty.
+- From open-pryv.io 2.0.0-rc.103, `cmc.trustedPeers` and `cmc.allowedPeerHosts` can also be held once for every core in the [platform store](/customer-resources/platform-configuration/#cross-account-messaging-delegation-shared-secrets-setup) (owner only, with a recent second factor), as can the member access budgets and lifetimes of group accounts; `cmc.allowedPrivateHosts` stays in each core's files.
 
 ## Sending chat messages
 
