@@ -4,6 +4,19 @@ description: Release notes for the Pryv.io API, tracking breaking changes, new w
 ---
 
 
+## 2.0.0-rc.104
+
+Not released yet: these items are on open-pryv.io for 2.0.0-rc.104; the release summary is completed at the release.
+
+- **Behaviour change: `events.get` over several stores returns one list sorted by time.** A call reading several stores (for example local streams and `:_audit:` streams, as `streams=[{"any":["A"]},{"any":[":_audit:action-events.get"]}]`, or the default query of an app access holding permissions in another store) now answers one list sorted by time (`sortAscending` applies to the whole list), with `skip` and `limit` applied to that list. Before, each store's events came as a separate block and each store applied `skip` and `limit` on its own, so `limit=20` over two stores could return 40 events. On equal times the local events come first, then the other stores in the order the query names them. Reads of one store are unchanged; `eventDeletions` still lists the local store's deletions only. What to check in a client reading several stores:
+  - `limit` is the size of the whole answer: a call that counted on up to `limit` events of each store now gets `limit` events in total, possibly all from one store. Use one call per store for that.
+  - Paging with `skip += limit` or `skip += events.length` is exact (before, adding `events.length` skipped too far in every store). A walk over several stores takes more pages for the same data; a page shorter than `limit` is still the last one.
+  - The audit record of such a call counts the events delivered (`content.recordCount`).
+  - The error for a streams query mixing stores in one item now reads "queries must be grouped by store" (it read "must me"); its id is unchanged.
+
+  See [Get events](/reference/#methods-events-events-get) and [Audit logs, paging](/guides/audit-logs/#paging).
+- **New operator command `node bin/admin.js accesses revoke <username> <accessId>`** deletes one access of an account of the core without the owner's token, as `accesses.delete` does, and records it in the account's audit trail and the platform trail. See [`bin/admin.js`](/customer-resources/administrators/#binadminjs).
+
 ## 2.0.0-rc.103
 
 Not released yet: these items are on open-pryv.io `master` for 2.0.0-rc.103; the release summary is completed at the release. One PostgreSQL migration (two unused stream path columns dropped). **Operators, before upgrading:** with `migrations.autoRunOnStart: false` on PostgreSQL, run `node bin/migrate.js up` first; on SQLite, a core whose users index lists one user id under two usernames refuses to start (see below); on a multi-core platform, a voting core with an empty Raft data dir no longer bootstraps a cluster of its own; storage engines maintained elsewhere: `baseStorage` interface 4, `seriesStorage` 2, `fileStorage` 2, `auditStorage` 2.
