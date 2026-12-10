@@ -727,7 +727,7 @@ module.exports = exports =
       httpOnly: true
       http: "POST /mfa/deactivate"
       description: """
-                   Deactivate MFA for a given Pryv.io user.
+                   Deactivate MFA for a given Pryv.io user. From open-pryv.io 2.0.0-rc.104, when an enrolment was active, the account's platform administrator sessions (if any) end on every core.
 
                    Requires a personal token as [authorization](#basics-authorization), obtained by the account's own [Login call](##{_getDocId("auth", "auth.login")}) (a delegated personal access is refused with `403 delegation-genuine-login-required`), and a step-up in the request body: `password` or `code` (see [Multi-factor authentication](#multi-factor-authentication)). The step-up is required whether or not the account has an active enrolment. No other parameter is accepted.
                    """
@@ -813,7 +813,7 @@ module.exports = exports =
       title: "Recover MFA"
       http: "POST /mfa/recover"
       description: """
-                   Deactivate MFA for a given Pryv.io user using a MFA recovery code.
+                   Deactivate MFA for a given Pryv.io user using a MFA recovery code. From open-pryv.io 2.0.0-rc.104, the account's platform administrator sessions (if any) end on every core.
 
                    This is useful when [Deactivate MFA](##{_getDocId("mfa", "mfa.deactivate")}) can not be used (in case of 2nd factor loss).
                    Instead, requires a MFA recovery code (obtained when [confirming the MFA activation](##{_getDocId("mfa", "mfa.confirm")})), as well as the account's username and password.

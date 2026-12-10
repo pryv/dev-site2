@@ -25,6 +25,7 @@ since99 = "From open-pryv.io 2.0.0-rc.99."
 since100 = "From open-pryv.io 2.0.0-rc.100."
 since101 = "From open-pryv.io 2.0.0-rc.101."
 since103 = "From open-pryv.io 2.0.0-rc.103."
+since104 = "From open-pryv.io 2.0.0-rc.104."
 
 # The templates that carry a one-time secret (2.0.0-rc.100).
 secretTemplates = "From open-pryv.io 2.0.0-rc.100, a template that carries a one-time secret (the password reset, address verification, welcome and registration code mails, under their configured and default names, and any type whose source or a stored row prints a secret variable: `*_TOKEN`, `*_CODE`, `*_LINK`, `*_SECRET`, `*_KEY`, `CODE`) also needs `config:security` from a grant at scope `platform` (role `owner`) and a recent second factor ([step-up](#step-up)). See [Templates that carry a one-time secret](/customer-resources/emails-setup/#templates-that-carry-a-one-time-secret)."
@@ -290,7 +291,7 @@ module.exports = exports =
       title: "Open an administrator session"
       http: "POST /system/admin/session"
       description: """
-                   Opens a session for an account that holds an active grant (any role, any scope, even one that gives nothing on this core). With `services.mfa` on and `admin.session.requireMfa: true` (the default), the sign-in behind the token must have passed its second factor.
+                   Opens a session for an account that holds an active grant (any role, any scope, even one that gives nothing on this core). With `services.mfa` on and `admin.session.requireMfa: true` (the default), the sign-in behind the token must have passed its second factor. #{since104} Only the sign-in that released the token counts: a sign-in with the password only that gets back the token of an earlier sign-in with the second factor has not passed it; and removing the account's second factor ends its administrator sessions on every core.
 
                    **Credential:** the account's personal token in the `Authorization` header (raw or `Bearer`). An app or shared access opens nothing. #{delegateRefused} #{homeCore}
                    """
@@ -353,6 +354,8 @@ module.exports = exports =
           type: "object"
           description: """
                        `userId`, `homeCore`, `mfaAt`, `createdAt`, `expiresAt`, `stepUpFresh`, `permissions` and `denied` (on this core), `grants` (each with `scopeState`: `ok`, or `orphan` when its scope names nothing the platform knows), and `localPolicy` when this core's policy is not the default (`acceptReplicatedGrants`, `requireLocalScope`, `localRoles`: the roles it grants this account locally).
+
+                       #{since104} `secondFactor` (boolean): whether the sign-in behind the session passed a second factor, whatever `admin.session.requireMfa` says (recorded when the session opens and at each step-up; `false` for a session opened before 2.0.0-rc.104). A session without it cannot write `admin.session.requireMfa` or `services.mfa.active` in the platform store (`409 would-lock-out`, see [Set a platform configuration key](#set-a-platform-configuration-key)).
                        """
         ]
     ,
@@ -945,11 +948,13 @@ module.exports = exports =
 
                  #{since103} The services settings, one key per setting: mail (`services.email.enabled`, the `services.email.send...` switches, `maxPerHour`, the `...Template` names, `templateLinkHosts`, `from.name`, `from.address`), Let's Encrypt (`letsEncrypt.enabled`, `staging`, `email`, `renewBeforeDays`), OAuth (capability `oauthClients`: `oauth.accessTokenTTL`, `refreshTokenTTL`, `refreshReuseGraceSeconds`, `refreshRetireGraceSeconds`, `idTokenTTL`, `developerTerms` as one value `{ url, version }`, `clientRegistration.limits.appsPerAccount`, `clientRegistration.limits.creationsPerDay`, `clientRegistration.audiences`, each `clientMetadataDocuments` setting but `client.scope` and `client.allowedAudiences`), cross-account messaging (`cmc.trustedPeers`, `cmc.allowedPeerHosts`, the `cmc.memberAccess` budgets and lifetimes, `allowNameOnly`), delegation (`delegation.maxPendingInvitesReceived`, `maxPendingInvitesSent`, `accountCreation.followRegistrationPolicy`, `accountCreation.maxPerDay`), shared secrets (`sharedSecrets.enabled`, `maxSizeBytes`, `maxTtl`) and setup (`setup.codeTtlHours`, `setup.registrationWhilePending`). `ownerOnly` with a recent second factor: the template names, `templateLinkHosts`, `from.*`, `letsEncrypt.enabled` and `staging`, `oauth.accessTokenTTL`, `refreshTokenTTL`, `clientRegistration.audiences`, every `clientMetadataDocuments` key, `cmc.trustedPeers`, `cmc.allowedPeerHosts`, `delegation.accountCreation.followRegistrationPolicy`, `sharedSecrets.enabled`, `setup.*`; a recent second factor only: the mail switches, `maxPerHour` (at least 1), `letsEncrypt.email`, `renewBeforeDays` (7 to 60), the other OAuth keys, `cmc.memberAccess.minTtl`, `maxTtl`, `allowNameOnly`, `delegation.accountCreation.maxPerDay`, `sharedSecrets.maxTtl`. `appliesAt: restart`: `services.email.from.*`, `cmc.memberAccess.defaultTtl`, `minTtl`, `maxTtl`, `allowNameOnly`; the others `live` (the master applies the Let's Encrypt keys at its next check of the store, without a restart). The files are a floor for `letsEncrypt.enabled`: a row `true` is not applied on a core without a usable `letsEncrypt.atRestKey`, a row `false` on a core whose files say `true` (`notApplied`). See [Services](/customer-resources/platform-configuration/#services-mail-certificates-oauth-messaging-delegation-shared-secrets-setup).
 
+                 #{since104} The sign-in policy, 25 keys, every one `ownerOnly` with a recent second factor, `appliesAt: live`, shown in clear: `auth.passwordComplexityMinLength` (0 to 64), `auth.passwordComplexityMinCharCategories` (0 to 4), `auth.passwordPreventReuseHistoryLength` (0 to 50), `auth.passwordAgeMinDays` (0 to 365), `auth.passwordAgeMaxDays` (0, or 30 to 3650); `auth.passwordAttempts.freeFailures` (0 to 5), `.baseSeconds` (2 to 300), `.maxSeconds` (300 to 86400), `.windowSeconds` (900 to 86400), `.perIp.maxFailures` (3 to 30), `.perIp.windowSeconds` (900 to 86400); `auth.sessionMaxAge` (5 minutes to 365 days, ms), `auth.passwordResetRequestMaxAge` (5 minutes to 7 days, ms); `auth.trustedApps`; `admin.session.ttlMinutes` (5 to 1440), `admin.session.stepUpMinutes` (1 to 60), `admin.session.requireMfa` (`true` only); `services.mfa.active`, `services.mfa.methods.totp.active` (`true` only), `services.mfa.allowLoginWhenMethodInactive` (`false` only), `services.mfa.attempts.perSession` (1 to 5), `.perAccountWindowSeconds` (900 to 86400), `.backoff.freeFailures` (0 to 3), `.backoff.baseSeconds` (2 to 300), `.backoff.maxSeconds` (300 to 86400). **A core's own minimum:** every key but `auth.trustedApps` has an order (`floor` in the entry); a row laxer than the value this core's operator set (any layer but the store and the shipped defaults) is not applied here (`notApplied`, `clampedBy`), and a write is never refused for it. A row cannot hold a limiter laxer than the shipped default, the second factor off, an expiry within 30 days, nor a trusted-apps entry trusting every origin or near any (`*.com`, `*.co.uk`, `*.github.io`, ...). `auth.trustedApps` replaces each core's list whole (a core that keeps its own pins it); its line stays in each core's files. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum).
+
                  **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys`, `extensionOptions`, `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).
 
                  **Only lengthens** (#{since101}): a write that lowers the row in force of `accountErasure.ledger.retentionDays` (0 is forever, so 0 to a number of days is a lowering), or deletes it, answers `409 platform-config-lengthen-only`; only `bin/platform-config.js --shorten-ledger-retention`, from a core's shell, lowers or removes it, recorded in that core's platform trail. See [The erasure ledger's retention only lengthens](/customer-resources/platform-configuration/#the-erasure-ledgers-retention-only-lengthens).
 
-                 **Lockout guard** (from open-pryv.io 2.0.0-rc.100): a write (also with `validateOnly`) or a deletion of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` after which the core that answers would no longer accept the request's own `Origin` is refused, `409 would-lock-out`. Not for the admin key, a request without `Origin`, nor a page of the core's own origin. It speaks for the core that answers: another core accepts by its own files and rows.
+                 **Lockout guard** (from open-pryv.io 2.0.0-rc.100): a write (also with `validateOnly`) or a deletion of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` after which the core that answers would no longer accept the request's own `Origin` is refused, `409 would-lock-out`. Not for the admin key, a request without `Origin`, nor a page of the core's own origin. It speaks for the core that answers: another core accepts by its own files and rows. #{since104} Two more cases, also at the seed: a value of `auth.trustedApps` that no longer trusts the portal (`pryv-platform-portal`) from the request's origin (an administrator or setup session; the removal is checked against this core's own files), and a write of `admin.session.requireMfa` or `services.mfa.active` by an administrator session whose sign-in did not pass a second factor (except `services.mfa.active: true` through the session's home core where the second factor is off). They keep administrators from locking themselves out; the owner permission, the second factor, the audit and the history are the controls.
 
                  **When a change applies** (`appliesAt`): `live`, at once; `restart`, read by the workers when they start ([Restart a core's workers](#restart-a-cores-workers) applies it, from 2.0.0-rc.99); `host-restart` (from 2.0.0-rc.99), read by the master process when it starts: restart the service on the host. No key of 2.0.0-rc.99 is `host-restart`. From 2.0.0-rc.99 the master process loads the platform store's values too, right after it reaches the store.
 
@@ -980,6 +985,8 @@ module.exports = exports =
           type: "array of objects"
           description: """
                        Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live`, `restart`, or from 2.0.0-rc.99 `host-restart`), `sensitive`, `stepUp`, `capability`, `ownerOnly` (from 2.0.0-rc.99: a write also needs `config:security`), `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; from 2.0.0-rc.100 also a `portal.site` this core does not list in `hostedSites`, `portal.site` and `portal.url` both set, `oauth.consentUrl` without this core's `oauth.stateKey`, and any value the startup checks of the key's area refuse; `source` is then `local`).
+
+                       #{since104} For a sign-in policy key: `floor` (`{ stricter: 'higher' | 'lower' | true | false, zeroIsOff? }`: which value is stricter; `zeroIsOff: true` where 0 is the laxest), `localFloor` (`{ value }`: the value this core's operator set, whether or not a row exists; absent when only the shipped default applies), and `clampedBy` (`{ local }`, beside `notApplied`) when the stored value is not applied here because this core's own value is stricter.
                        """
         ,
           key: "coresBehind"
@@ -1132,6 +1139,20 @@ module.exports = exports =
           description: """
                        With `validateOnly: true` only: `true`. The answer is `{ valid, key, appliesAt, stepUp }`, where `stepUp` says whether the write itself will need a recent second factor.
                        """
+        ,
+          key: "wouldApplyHere"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{since104} With `validateOnly: true` only: whether this core would apply the value. When `false`, the answer also carries `notApplied` (why) and, when this core's own value is stricter (a sign-in policy key), `clampedBy` (`{ local }`). A write is never refused because the core written through holds a stricter value: the value is for the other cores, and the written `entry` shows `clampedBy` for this core.
+                       """
+        ,
+          key: "warnings"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{since104} Non-blocking warnings, with or without `validateOnly`: for `auth.trustedApps`, the sign-in pages of this core (`service.account`, `access.defaultAuthUrl`, `auth.passwordResetPageURL`) whose origin no entry trusts, and one per wildcard entry accepted ("the entry of `<appId>` trusts every host under `<domain>`"); for `services.mfa.active: true` written by a session without a second factor (the exception of `would-lock-out` below), a reminder to enrol one before the next sign-in.
+                       """
         ]
       errors: [
         key: "invalid-parameters-format"
@@ -1180,6 +1201,8 @@ module.exports = exports =
         http: "409"
         description: """
                      #{since100} A write of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` (also with `validateOnly`) after which this core would no longer accept the request's own `Origin` (`data: { key, origin }`): first add the origin to `portal.cors.allowedOrigins`, or open the portal from an address that stays accepted, then repeat. Nothing is written.
+
+                     #{since104} Also (with `validateOnly` too): a value of `auth.trustedApps` that no longer trusts the portal from the request's origin, written by an administrator or setup session (`data: { key, origin, appId: 'pryv-platform-portal' }`): keep an entry for it; a write of `admin.session.requireMfa` or `services.mfa.active` by an administrator session whose sign-in did not pass a second factor (`data: { key, secondFactor: false }`), whatever this core requires: sign in again with the second factor, then repeat. Exception: `services.mfa.active: true` written through the session's home core while the second factor is off there is accepted, with a `warnings` entry. Not for the admin key.
                      """
       ,
         key: "platform-config-lengthen-only"
@@ -1243,6 +1266,13 @@ module.exports = exports =
           description: """
                        The revision.
                        """
+        ,
+          key: "warnings"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{since104} After the removal of `auth.trustedApps`: each core goes back to the trusted applications of its own files (check that the portal and the sign-in pages are listed there).
+                       """
         ]
       errors: [
         key: "forbidden"
@@ -1266,7 +1296,7 @@ module.exports = exports =
         key: "would-lock-out"
         http: "409"
         description: """
-                     #{since100} Removing `portal.site`, `portal.url` or `portal.cors.allowedOrigins` would make this core refuse the request's own `Origin` (`data: { key, origin }`). Nothing is removed.
+                     #{since100} Removing `portal.site`, `portal.url` or `portal.cors.allowedOrigins` would make this core refuse the request's own `Origin` (`data: { key, origin }`). Nothing is removed. #{since104} Also removing `auth.trustedApps` when this core's own files do not trust the portal from the request's origin (`data: { key, origin, appId }`). The removal of `admin.session.requireMfa` or `services.mfa.active` is never refused.
                      """
       ,
         key: "platform-config-lengthen-only"
@@ -1281,9 +1311,9 @@ module.exports = exports =
       title: "Seed the platform configuration from a core's files"
       http: "POST /system/admin/platform-config/seed"
       description: """
-                   #{since100} Copies the local values of the named keys on the core that answers (its files, environment and command line) into the platform store, for each key that has no row yet: the API form of `node bin/platform-config.js seed`, with the refusals of the API. Each key meets the refusals of a write of that key (lockdown, capability permission, `ownerOnly`, pin): when one key is refused, nothing is written. The checks across keys and the lockout guard are not run: what this core reads does not change, but what the other cores read can. Recorded in the platform trail as `system.platformConfig.seed`, with the values.
+                   #{since100} Copies the local values of the named keys on the core that answers (its files, environment and command line) into the platform store, for each key that has no row yet: the API form of `node bin/platform-config.js seed`, with the refusals of the API. Each key meets the refusals of a write of that key (lockdown, capability permission, `ownerOnly`, pin): when one key is refused, nothing is written. The checks across keys and the lockout guard of the portal's origins are not run: what this core reads does not change, but what the other cores read can. #{since104} The two guards that speak for the other cores are run on what the seed would write: the value of `auth.trustedApps` must trust the portal calling, and a session without a second factor may not seed `admin.session.requireMfa` or `services.mfa.active` (`409 would-lock-out`, nothing written). Recorded in the platform trail as `system.platformConfig.seed`, with the values.
 
-                   Skipped (listed in `skipped`, also by the command): a key that already has a row, a key whose local value is null or empty, or is the default the release ships (as a row it would replace what another core's files set), or does not match the key's schema.
+                   Skipped (listed in `skipped`, also by the command): a key that already has a row, a key whose local value is null or empty, or is the default the release ships (as a row it would replace what another core's files set), or does not match the key's schema (from 2.0.0-rc.104 also a sign-in policy value a row cannot hold: a limiter laxer than the shipped default, the second factor off, a trusted-apps entry trusting every origin or near any).
 
                    #{credential("config:write", false)} Always with a recent second factor for a session, whatever the keys ([step-up](#step-up)).
                    """
@@ -1321,6 +1351,13 @@ module.exports = exports =
           description: """
                        The revision after the seed.
                        """
+        ,
+          key: "warnings"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{since104} When `auth.trustedApps` was written: the warnings of [Set a platform configuration key](#set-a-platform-configuration-key) for that value.
+                       """
         ]
       errors: [
         key: "invalid-parameters-format"
@@ -1351,6 +1388,12 @@ module.exports = exports =
         http: "404"
         description: """
                      A key the platform store may not hold.
+                     """
+      ,
+        key: "would-lock-out"
+        http: "409"
+        description: """
+                     #{since104} The `auth.trustedApps` value the seed would write no longer trusts the portal from the request's origin (`data: { key, origin, appId }`), or an administrator session whose sign-in did not pass a second factor would seed `admin.session.requireMfa` or `services.mfa.active` (`data: { key, secondFactor: false }`). Nothing is written.
                      """
       ]
     ]
@@ -3071,7 +3114,7 @@ module.exports = exports =
       title: "Deactivate a user's MFA"
       http: "DELETE /system/users/{username}/mfa"
       description: """
-                   Clears the user's multi-factor authentication.
+                   Clears the user's multi-factor authentication. #{since104} When one was enrolled, it also ends the account's administrator sessions on every core, and the account's earlier sign-ins with the second factor no longer count as such.
 
                    #{credential("users:resetMfa", false)}
                    """

@@ -1,10 +1,10 @@
 ---
 title: 'Platform configuration'
-description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy and the services settings included), what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
+description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy, the services settings and the sign-in policy with each core's own minimum included), what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
 ---
 
 
-A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101; the mail, certificate, OAuth, cross-account messaging, delegation, shared secrets and setup settings from 2.0.0-rc.103), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
+A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101; the mail, certificate, OAuth, cross-account messaging, delegation, shared secrets and setup settings from 2.0.0-rc.103; the sign-in policy from 2.0.0-rc.104), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
 
 To see what a core actually runs with, and where each value comes from, read its [effective configuration](/reference-system/#get-the-effective-configuration).
 
@@ -22,7 +22,7 @@ Which lines of a core's files still do something, and which can go: [Slimming a 
 
 ## The override rule
 
-A key with a value in the platform store reads that value **on every core**: it replaces the value of the files and the environment of each core (including an environment variable). Deleting the value gives each core its local value back. A core whose local value is hidden by a store value logs `[platform-config-override]` at start, and the list route shows it as `localOverride`.
+A key with a value in the platform store reads that value **on every core**: it replaces the value of the files and the environment of each core (including an environment variable). From 2.0.0-rc.104 the [sign-in policy](#sign-in-policy-and-a-cores-own-minimum) keys are the exception: a core keeps its own value when the store value is laxer. Deleting the value gives each core its local value back. A core whose local value is hidden by a store value logs `[platform-config-override]` at start, and the list route shows it as `localOverride`.
 
 A store value is checked against the key's schema when it is written; a row that does not match the schema (written by hand, or by a newer release) is ignored, and that core keeps its local value.
 
@@ -61,7 +61,7 @@ From 2.0.0-rc.93, the OAuth registration policy and what the administration port
 
 From 2.0.0-rc.97, `managedStorage.userAccess.permissions` (applied at once; `config:write` and `managedStorage:write` from grants at scope `platform`, step-up for a session): see [Managed storage](/customer-resources/managed-storage/#the-user-policy).
 
-From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; from 2.0.0-rc.100 the keys that decide where users sign in and who may administer the platform are (below), and from 2.0.0-rc.101 the keys of the [data policy](#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy) that decide what is kept of the data, what is deleted and whether account use is recorded, and from 2.0.0-rc.103 the [services settings](#services-mail-certificates-oauth-messaging-delegation-shared-secrets-setup) that decide where the one-time secrets of mails go, whether and how certificates are issued, how long tokens work, whose identity is trusted and who may claim the platform.
+From 2.0.0-rc.99 the list marks some keys `ownerOnly`: writing or deleting one also needs the permission `config:security`, which only the role `owner` holds. No key of 2.0.0-rc.99 is marked; from 2.0.0-rc.100 the keys that decide where users sign in and who may administer the platform are (below), and from 2.0.0-rc.101 the keys of the [data policy](#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy) that decide what is kept of the data, what is deleted and whether account use is recorded, and from 2.0.0-rc.103 the [services settings](#services-mail-certificates-oauth-messaging-delegation-shared-secrets-setup) that decide where the one-time secrets of mails go, whether and how certificates are issued, how long tokens work, whose identity is trusted and who may claim the platform, and from 2.0.0-rc.104 every key of the [sign-in policy](#sign-in-policy-and-a-cores-own-minimum).
 
 ### Sign-in pages, allow-lists and the portal's address
 
@@ -296,6 +296,116 @@ A `PUT` of one of these keys answers `404 unknown-resource`, and a row put strai
 
 **Upgrading to 2.0.0-rc.103.** A core of an earlier release ignores the rows of these keys. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys as read-only, and a core on that profile without the new copy lets the API write them. On a rollback, remove them from the profile: a core refuses a `readonly` key its release does not know.
 
+### Sign-in policy and a core's own minimum
+
+From 2.0.0-rc.104 the sign-in policy can be held once for the whole platform, from the portal, the API or `bin/platform-config.js`: the password rules, the failed-password limits, the session lifetimes, the trusted applications, the administrator sessions and the second-factor policy. **Nothing changes until a value is written**: each core reads its files as before. Unlike the other keys, a store value of these keys **does not lower a core below the value its own operator set**: a regulated core keeps its stricter rule ([below](#a-cores-own-minimum)).
+
+**Who may write them.** Every key of this section is owner only: `config:write` and `config:security` (role `owner`), with a recent second factor ([step-up](/customer-resources/administrators/#administrator-sessions)) for an administrator session. The admin key and the shell tool write without one. The values are shown in clear, and every write and deletion is recorded in the [platform trail](/customer-resources/admin-audit/) with the values before and after, and in the [history](#history-and-reverting-a-change).
+
+**When they apply.** At once (`appliesAt: live`, within `platform.configPollSeconds` on the other cores), read at use:
+
+- the password rules at the next password check (a new minimum length applies to the next password change, not to the sign-in with the current password); a password older than `auth.passwordAgeMaxDays` is refused at the next sign-in, and the password-reset mail is the way back;
+- `auth.sessionMaxAge` by every worker that extends a session (API, HFS, previews): a session is shortened at its next use (its expiry is then the time of use plus the new lifetime); a session not used keeps the expiry it had;
+- `admin.session.ttlMinutes` for the administrator sessions opened or renewed after the change;
+- the limiters, the second-factor switches and the trusted applications at the next call.
+
+**Write these keys once every core runs 2.0.0-rc.104 or later**: a core of an earlier release ignores them and keeps its files, so during a rolling upgrade the policy differs between cores.
+
+| Key | Value in the store | Stricter is |
+|---|---|---|
+| `auth.passwordComplexityMinLength` | 0 to 64 | higher |
+| `auth.passwordComplexityMinCharCategories` | 0 to 4 | higher |
+| `auth.passwordPreventReuseHistoryLength` | 0 to 50 | higher |
+| `auth.passwordAgeMinDays` | 0 to 365, below `passwordAgeMaxDays` when that is not 0 | higher |
+| `auth.passwordAgeMaxDays` | 0 (no expiry), or 30 to 3650 days; above 0 only where the password-reset mail and its page are on | lower; 0 is the laxest |
+| `auth.passwordAttempts.freeFailures` | 0 to 5 | lower |
+| `auth.passwordAttempts.baseSeconds` | 2 to 300 | higher |
+| `auth.passwordAttempts.maxSeconds` | 300 to 86 400 | higher |
+| `auth.passwordAttempts.windowSeconds` | 900 to 86 400 | higher |
+| `auth.passwordAttempts.perIp.maxFailures` | 3 to 30 | lower; 0 (off, in the files) is the laxest |
+| `auth.passwordAttempts.perIp.windowSeconds` | 900 to 86 400 | higher |
+| `auth.sessionMaxAge` | 300 000 ms (5 minutes) to 365 days, in milliseconds | lower |
+| `auth.passwordResetRequestMaxAge` | 300 000 ms (5 minutes) to 7 days, in milliseconds | lower |
+| `auth.trustedApps` | one string of `<appId>@<origin>` entries, as in the files, up to 20 000 characters ([below](#trusted-applications-authtrustedapps)) | no order: it replaces |
+| `admin.session.ttlMinutes` | 5 to 1440 | lower |
+| `admin.session.stepUpMinutes` | 1 to 60 | lower |
+| `admin.session.requireMfa` | `true` only | `true` |
+| `services.mfa.active` | `true` only | `true` |
+| `services.mfa.methods.totp.active` | `true` only | `true` |
+| `services.mfa.allowLoginWhenMethodInactive` | `false` only | `false` |
+| `services.mfa.attempts.perSession` | 1 to 5 | lower |
+| `services.mfa.attempts.perAccountWindowSeconds` | 900 to 86 400 | higher |
+| `services.mfa.attempts.backoff.freeFailures` | 0 to 3 | lower |
+| `services.mfa.attempts.backoff.baseSeconds` | 2 to 300 | higher |
+| `services.mfa.attempts.backoff.maxSeconds` | 300 to 86 400 | higher |
+
+What each setting does: [MFA](/customer-resources/mfa/), [Rate limiting](/customer-resources/rate-limiting/), [Administrator sessions](/customer-resources/administrators/#administrator-sessions), and the comments of `config/default-config.yml`.
+
+#### A core's own minimum
+
+Every key of the table but `auth.trustedApps` has an order: which of two values is stricter.
+
+- **A store value laxer than the value a core's operator set is not applied on that core**, which keeps its own value; a store value at least as strict applies there. The operator's value is any layer but the platform store and the defaults the release ships: the core's files, its environment, its command line, and the values a bootstrap bundle wrote into a joining core's files. Example: a core whose file says `auth.passwordComplexityMinLength: 12` keeps 12 when the platform value is 8, and applies a platform value of 14. A core whose files say nothing applies 8.
+- **The defaults the release ships are no minimum**: a core that does not set a key in its files takes the store value, laxer than the default or not (within the bounds of the table).
+- **A core's value is compared as the core reads it**: a number written as text (`'12'`) is that number, `'true'` / `'false'` the boolean, a lifetime that is not a positive number (0 included) the default the core uses (14 days for `auth.sessionMaxAge`, 1 hour for `auth.passwordResetRequestMaxAge`). A value that still cannot be compared keeps every store value of the key out on that core (listed as not applied, "file value not comparable"). Write the values of your files as numbers.
+- **The minimum is per key.** A core that tunes a failed-attempt limiter (`auth.passwordAttempts`, `services.mfa.attempts`) writes every key of the block in its files: a store value of a key it left out applies there.
+- **To set a regulated core's minimum**, write the value in that core's own files (for example `override-config.yml`) and restart the core:
+
+  ```yaml
+  auth:
+    passwordComplexityMinLength: 12
+    passwordAgeMaxDays: 180
+  ```
+
+- **To loosen a core**, change or remove the line in its files. A store value cannot do it.
+
+**What the list answers.** For these keys each entry also carries `floor` (`{ stricter: 'higher' | 'lower' | true | false }`, with `zeroIsOff: true` where 0 is the laxest), `localFloor` (`{ value }`: this core's own value, whether or not the store holds one) and, when the store value is not applied here for this core's own value, `clampedBy` (`{ local }`) beside `notApplied` (why), with `source: local` and `effective` the core's own value. The core logs `[platform-config-floor]` once per store value it does not apply. A minimum is seen from its own core only: read the list on each core (the portal does).
+
+**A write is never refused because the core written through holds a stricter value**: the value is for the other cores, and the answer's `entry` shows `clampedBy` for this core. A dry run (`validateOnly: true`) answers `wouldApplyHere` and, when it is `false`, `notApplied` and `clampedBy`.
+
+**Slimming the files.** The [files report](#slimming-a-cores-files) reports a line of these keys (but `auth.trustedApps`) `floor`, never `removable`: it is the core's minimum, and removing it drops that minimum, even when it equals the default or the store value.
+
+#### What a store value cannot say
+
+So that no combination of store values weakens a platform below what it ships, the store refuses:
+
+- **a limiter laxer than the default the release ships** (the bounds of the table: `freeFailures` 5 at most, `baseSeconds` 2 and `maxSeconds` 300 at least, the windows 900 seconds at least, `perIp.maxFailures` 3 to 30; second factor: `perSession` 1 to 5, `backoff.freeFailures` 3 at most). A limiter cannot be switched off from the store;
+- **the second factor off**: `services.mfa.active`, `services.mfa.methods.totp.active` and `admin.session.requireMfa` accept `true` only, `services.mfa.allowLoginWhenMethodInactive` `false` only. A store value can turn the second factor on for every core, never off: turning it off is a line in each core's files, plus the removal of the row;
+- **passwords expiring within 30 days**, and an expiry (`auth.passwordAgeMaxDays` above 0) while the password-reset mail or its page is off on the core written through (`400 platform-config-cross-check`): an expired password could not be replaced;
+- **a trusted-apps entry that trusts every origin** (`<appId>@*`, `*@*`) or, for the obvious cases, every host under a top-level domain, a public second level or a well-known hosting domain (`*@https://*.com`, `a@https://*.co.uk`, `a@https://*.me.uk`, `a@https://*.github.io`, `*.vercel.app`, `*.pages.dev` and the like). It is a short list, not a public-suffix list: name a domain of your own.
+
+These values are refused at the write (`400 invalid-parameters-format`, or `400 platform-config-cross-check` for the checks across keys), skipped by a [seed](#sign-in-pages-allow-lists-and-the-portals-address) (a file value laxer than the default is not copied) and not loaded when such a row is put straight into the store. A core's files may still say so, for that core only. A core that throttles at the edge (a proxy that limits sign-ins) and sets a limiter to 0 in its files pins the key (`platform.configStore.localOnly`), since a store value is stricter than 0 and would apply there.
+
+#### Trusted applications: `auth.trustedApps`
+
+- **The store value replaces each core's list, whole.** It is one string of comma-separated `<appId>@<origin>` entries, the form of the files; every entry must parse, and it holds one entry at least. There is no merge with a core's own list.
+- **A core that keeps its own list pins the key**: `platform.configStore.localOnly: [auth.trustedApps]` in its files ([pinning](#pinning-keys-to-a-cores-files-platformconfigstore)). An origin the store value adds is then not trusted on that core: an administrator whose account lives on a pinned core signs in there, so a new portal address must also be added to that core's file.
+- **The line stays in each core's file**: the boot requires it before the store answers, and the core reads it again when the store value is removed.
+- **Warnings** (not refusals), in the answer of a write, a dry run or a seed: the sign-in pages of the core written through (`service.account`, `access.defaultAuthUrl`, `auth.passwordResetPageURL`) whose origin no entry trusts ("users of `<origin>` could no longer sign in"), and one for each wildcard entry accepted ("the entry of `<appId>` trusts every host under `<domain>`": check that each such host is yours). The removal of the value warns that each core goes back to the list of its own files.
+
+#### Lockout guards
+
+Two more cases answer `409 would-lock-out`, at the write, the dry run and the seed:
+
+- **The portal would lose its own trust.** A value of `auth.trustedApps` that no longer trusts the portal (app id `pryv-platform-portal`) from the origin of the request, written by an administrator or setup session, is refused (`data: { key, origin, appId }`): keep an entry for it (an entry `*@<origin>` counts), then repeat. It is checked on the value written, not on what this core reads, since the administrator's next sign-in may be on another core. The removal of the value is checked against this core's own files; a seed against the list it would copy.
+- **Administrators would need a second factor the session did not pass.** A write or seed of `admin.session.requireMfa` or `services.mfa.active` by an administrator session whose sign-in did not pass a second factor is refused (`data: { key, secondFactor: false }`), whatever the core written through requires: sign in again with your second factor (set one up in the account app first), then repeat. [`GET /system/admin/session`](/reference-admin/#read-the-administrator-session) answers `secondFactor`, so a client can tell before it writes. One exception: such a session may write `services.mfa.active: true` through its home core when the second factor is off there (no sign-in there could pass one, and the value is what lets the administrator enrol); the answer then carries a `warnings` entry (enrol a second factor in the account app before your next sign-in). The removal of these rows is not refused. A setup session is not concerned.
+
+Neither guard applies to the admin key or to `bin/platform-config.js`. They keep administrators from locking themselves out; they are no barrier against an owner session in other hands: the owner permission, the second factor, the audit and the history are the controls.
+
+**A policy valid but too strict for you** (a minimum length you cannot meet at your next password change, for example) is not guarded. The ways out, from a core's shell: `node bin/platform-config.js unset <key>` (each core reads its files again), `node bin/platform-config.js revert <rev>` ([history](#history-and-reverting-a-change)), or `platform.configStore.ignore: true` in that core's files.
+
+#### Sign-in settings that stay in the files
+
+| Keys | Why |
+|---|---|
+| `services.mfa.mode` | the legacy SMS-only selector; removing it is a per-core migration |
+| `services.mfa.methods.totp.digits`, `periodSeconds` | a change breaks every enrolled authenticator |
+| `services.mfa.methods.totp.issuer`, `driftSteps`, `services.mfa.sessions.*` | given once to the second-factor service of each worker |
+| `services.mfa.defaultMethod` and the SMS settings | with the SMS provider settings, which may carry credentials |
+| `auth.adminAccessKeyScope`, `admin.localPolicy`, `admin.lockdown` | they govern administration itself, per core |
+
+**Upgrading to 2.0.0-rc.104.** With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the 25 keys as read-only. On a rollback, remove them from the profile: a core refuses a `readonly` key its release does not know.
+
 ## Pinning keys to a core's files: `platform.configStore`
 
 From 2.0.0-rc.93 a core can refuse what the store holds, in its own configuration file (never in the store):
@@ -308,7 +418,7 @@ platform:
 ```
 
 - `ignore: true` is the escape hatch for a harmful stored value: the core reads its files only.
-- `localOnly` pins keys, for example `oauth.clientRegistration` on a core under a stricter regulation. A write of a pinned key through that core answers `403 platform-config-pinned`; write it through another core. Removing the row stays possible through any core, the pinning one included: it gives no added power, and the pin still protects what that core reads. A removal sends the other cores back to their own files, which may be laxer than the removed value.
+- `localOnly` pins keys, for example `oauth.clientRegistration` on a core under a stricter regulation, or `auth.trustedApps` on a core that keeps its own list of trusted applications (for the other sign-in policy keys a core keeps its own stricter value without a pin, see [A core's own minimum](#a-cores-own-minimum); it pins one to keep a laxer value than the store's, such as a limiter at 0 or the second factor off). A write of a pinned key through that core answers `403 platform-config-pinned`; write it through another core. Removing the row stays possible through any core, the pinning one included: it gives no added power, and the pin still protects what that core reads. A removal sends the other cores back to their own files, which may be laxer than the removed value.
 - The list route of a core answers its switch (`configStore`), and per key `pinnedLocal` and, for a stored value it does not apply, `notApplied` (why).
 
 ## Editing over HTTP
@@ -400,7 +510,7 @@ It prints one line per key set in this core's files, environment or command line
 |---|---|---|
 | `removable` | the line changes nothing: its value is the default, or the platform store value this core applies | remove the line |
 | `movable` | the platform store can hold the key, and this core's value is its own (or a store value already replaces it) | move it with `seed`, `set` or the portal, then remove the line (the report says when the line must stay anyway) |
-| `floor` | the line stays in this core's files; the report says why: how to reach the store, a secret, a per-core setting such as a port, a key the store does not hold in this release, a key this core pins (`platform.configStore`), or a value the core checks at startup before it reads the store | keep it |
+| `floor` | the line stays in this core's files; the report says why: how to reach the store, a secret, a per-core setting such as a port, a key the store does not hold in this release, a key this core pins (`platform.configStore`), a value the core checks at startup before it reads the store, or from 2.0.0-rc.104 a line of a [sign-in policy](#a-cores-own-minimum) key, which is this core's minimum (even when it equals the default or the store value) | keep it |
 
 Start with the `removable` lines, restart the core, and run the report again. Remove a line only on the core whose report says so: each core has its own files. The same report is in the [effective configuration](/reference-system/#get-the-effective-configuration) of a core, under `files`.
 

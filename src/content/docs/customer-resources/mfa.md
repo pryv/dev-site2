@@ -40,6 +40,8 @@ You then send the code with the [verify MFA challenge](/reference/#verify-mfa-ch
 
 You may deactivate MFA using a personal token of the account's own login on the [deactivate MFA](/reference/#deactivate-mfa) API method, with a [step-up](#step-up). If you have lost access to your 2nd factor such as phone or email, you can also use the [recover MFA](/reference/#recover-mfa) route to deactivate it using one of the recovery codes.
 
+From open-pryv.io 2.0.0-rc.104, removing an account's second factor (deactivation, recovery, or the operator's reset) also ends the account's [administrator sessions](/customer-resources/administrators/#administrator-sessions) on every core, and its earlier sign-ins with the second factor no longer count as such: an administrator signs in again with a new second factor where administrators need one.
+
 ### Step-up
 
 Turning MFA off, and replacing an active enrolment, weaken the account's second factor, so a personal token alone is not enough: the request body must also carry either `password` (the account password) or `code` (a current code of the account's authenticator app, accepted once). An SMS enrolment steps up with the password, since no code is sent for a step-up.
@@ -141,6 +143,8 @@ The two methods are built into the core; adding a third one (WebAuthn, for examp
 
 
 ## Configuration
+
+From open-pryv.io 2.0.0-rc.104, `services.mfa.active`, `services.mfa.methods.totp.active`, `services.mfa.allowLoginWhenMethodInactive` and the `services.mfa.attempts.*` limits can also be held once for the whole platform in the platform store, by an owner: a store value can only turn the second factor on (never off) and never makes a limiter laxer than its default, and a core keeps its own stricter value. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum). The other `services.mfa.*` settings stay in each core's files.
 
 ### Enabling MFA
 
