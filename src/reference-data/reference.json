@@ -198,7 +198,7 @@
                 "key": "features",
                 "type": "object",
                 "optional": true,
-                "description": "Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell \"check your mailbox\" from \"ask the platform operator\"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`; absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97). An absent key means an older server: treat the capability as unknown."
+                "description": "Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell \"check your mailbox\" from \"ask the platform operator\"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`, and from open-pryv.io 2.0.0-rc.105 `suspensionGraceDays` when the platform [suspends accounts before their erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (the days between the suspension and the erasure; absent when it erases at the deadline); absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97). An absent key means an older server: treat the capability as unknown."
               }
             ]
           },
@@ -866,6 +866,11 @@
                   "key": "quota-exceeded",
                   "http": "403",
                   "description": "From open-pryv.io 2.0.0-rc.100: the account reached one of the quotas its platform sets. `data.quota` is `events`, `attachmentBytes` or `accesses`, `data.limit` the value set. It is not a missing permission: retrying or asking for more permissions does not help; something must be deleted, or the operator asked. Only creations get it (an event, an attached file, an access, and an event turned into another one while the account is above its quota); reads, updates, deletions and sign-ins keep working. See [Stored sizes and account quotas](/customer-resources/rate-limiting/#stored-sizes-and-account-quotas)."
+                },
+                {
+                  "key": "account-suspended",
+                  "http": "403",
+                  "description": "From open-pryv.io 2.0.0-rc.105: the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) and refuses every call made with one of its accesses (personal, delegate, app, shared, OAuth session), over every transport. To a personal access, `data.eraseAt` gives when the account is erased unless reactivated. Its holder signs in and calls [reactivate](#methods-account-account-reactivate); retrying or asking for more permissions does not help. An unknown token or an expired session keeps its own error."
                 },
                 {
                   "key": "unknown-resource",
@@ -6260,7 +6265,7 @@
               "title": "Get auto-deletion",
               "v2Tag": true,
               "http": "GET /account/auto-deletion",
-              "description": "Returns the account's auto-deletion schedule: the policy in effect and where it comes from, the holder's own setting, the latest use of the account, the deletion date and the reminders. Requires a personal access token; a delegate's token may read it (but not [change it](#methods-account-account-setAutoDeletion)). Reading it is a use of the account, like any call.\n\nAn account can be deleted at a date its holder chose, or after a period without use, chosen by the holder or preset by the platform. By default a platform has no preset: accounts are never deleted unless their holder asks. A platform preset covers only plain accounts that have an email address (not group accounts, not accounts under a delegation), and its clock starts the first time it applies to the account. Reminder mails are sent before the deletion (by default 60, 30, 7 and 1 day before), and no account is deleted less than the platform's minimum notice (by default 7 days) after its first notice. See [Account auto-deletion](/customer-resources/account-auto-deletion/) for the platform settings.\n\nAvailable when [service info](#service-info) advertises `features.autoDeletion`; otherwise both methods answer `unavailable-method`.",
+              "description": "Returns the account's auto-deletion schedule: the policy in effect and where it comes from, the holder's own setting, the latest use of the account, the deletion date and the reminders. Requires a personal access token; a delegate's token may read it (but not [change it](#methods-account-account-setAutoDeletion)). Reading it is a use of the account, like any call, except while the account is suspended.\n\nAn account can be deleted at a date its holder chose, or after a period without use, chosen by the holder or preset by the platform. By default a platform has no preset: accounts are never deleted unless their holder asks. A platform preset covers only plain accounts that have an email address (not group accounts, not accounts under a delegation), and its clock starts the first time it applies to the account. Reminder mails are sent before the deletion (by default 60, 30, 7 and 1 day before), and no account is deleted less than the platform's minimum notice (by default 7 days) after its first notice. See [Account auto-deletion](/customer-resources/account-auto-deletion/) for the platform settings.\n\nFrom open-pryv.io 2.0.0-rc.105, a platform may set a grace period (`features.autoDeletion.suspensionGraceDays` in [service info](#service-info)): at the deadline the account is then suspended (`suspended`, `eraseAt`) instead of erased, and erased at the end of the grace unless [reactivated](#methods-account-account-reactivate). A suspended account still answers this method, on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).\n\nAvailable when [service info](#service-info) advertises `features.autoDeletion`; otherwise both methods answer `unavailable-method`.",
               "params": {
                 "properties": []
               },
@@ -6272,6 +6277,11 @@
                     "type": "object",
                     "description": "The account's auto-deletion schedule. Times are [timestamps](#data-structure-timestamp) (seconds).",
                     "properties": [
+                      {
+                        "key": "username",
+                        "type": "string",
+                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.105), answered to the account's own sessions."
+                      },
                       {
                         "key": "effective",
                         "type": "object",
@@ -6419,6 +6429,23 @@
                         "key": "claimWindowDays",
                         "type": "number",
                         "description": "How long a beneficiary has to claim the account once a transfer starts, in days."
+                      },
+                      {
+                        "key": "suspended",
+                        "type": "boolean",
+                        "description": "From open-pryv.io 2.0.0-rc.105: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
+                      },
+                      {
+                        "key": "suspendedAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "From open-pryv.io 2.0.0-rc.105: when the account was suspended, `null` when it is not."
+                      },
+                      {
+                        "key": "eraseAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "From open-pryv.io 2.0.0-rc.105: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
                       }
                     ]
                   }
@@ -6544,6 +6571,11 @@
                     "description": "The account's auto-deletion schedule. Times are [timestamps](#data-structure-timestamp) (seconds).",
                     "properties": [
                       {
+                        "key": "username",
+                        "type": "string",
+                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.105), answered to the account's own sessions."
+                      },
+                      {
                         "key": "effective",
                         "type": "object",
                         "description": "The policy in effect for the account.",
@@ -6690,6 +6722,23 @@
                         "key": "claimWindowDays",
                         "type": "number",
                         "description": "How long a beneficiary has to claim the account once a transfer starts, in days."
+                      },
+                      {
+                        "key": "suspended",
+                        "type": "boolean",
+                        "description": "From open-pryv.io 2.0.0-rc.105: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
+                      },
+                      {
+                        "key": "suspendedAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "From open-pryv.io 2.0.0-rc.105: when the account was suspended, `null` when it is not."
+                      },
+                      {
+                        "key": "eraseAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "From open-pryv.io 2.0.0-rc.105: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
                       }
                     ]
                   }
@@ -6725,6 +6774,11 @@
                   "key": "auto-deletion-delegate-refused",
                   "http": "403",
                   "description": "The request was made with a delegate's token: only the account's own sign-in changes the setting."
+                },
+                {
+                  "key": "account-suspended",
+                  "http": "403",
+                  "description": "From open-pryv.io 2.0.0-rc.105: the account is suspended before its erasure; [reactivate](#methods-account-account-reactivate) it first."
                 },
                 {
                   "key": "auto-deletion-password-required",
@@ -6853,6 +6907,279 @@
                       "actions": [
                         "delete"
                       ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "account.reactivate",
+              "type": "method",
+              "title": "Reactivate",
+              "v2Tag": true,
+              "http": "POST /account/auto-deletion/reactivate",
+              "description": "From open-pryv.io 2.0.0-rc.105. Lifts the suspension of an account [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (`suspended: true` in [get auto-deletion](#methods-account-account-getAutoDeletion)). Requires a personal access token; no password, since it only moves the erasure later. Signing in alone does not reactivate an account: call this method once signed in. A suspended account answers it on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).\n\nThe schedule restarts from now: an `inactivity` schedule with its full period and reminders; a date the holder chose has passed, so that setting is removed (`reactivated.dateCleared: true`) and the platform's policy applies afresh (its preset, or none). A delegate's token may reactivate an `inactivity` schedule, not a date the holder chose. The change is confirmed by a mail to the account's address. A successful reactivation counts as use of the account. The call answers after about half a second (more when an erasure record exists; it checks that the suspension was not written back meanwhile): show it as pending. Answers the schedule, as [get auto-deletion](#methods-account-account-getAutoDeletion) does, with `reactivated`.",
+              "params": {
+                "properties": []
+              },
+              "result": {
+                "http": "200 OK",
+                "properties": [
+                  {
+                    "key": "autoDeletion",
+                    "type": "object",
+                    "description": "The account's auto-deletion schedule. Times are [timestamps](#data-structure-timestamp) (seconds).",
+                    "properties": [
+                      {
+                        "key": "username",
+                        "type": "string",
+                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.105), answered to the account's own sessions."
+                      },
+                      {
+                        "key": "effective",
+                        "type": "object",
+                        "description": "The policy in effect for the account.",
+                        "properties": [
+                          {
+                            "key": "source",
+                            "type": "`user`|`operator`|`none`",
+                            "description": "`user`: the holder's own setting; `operator`: the platform's preset; `none`: neither, the account is not scheduled for deletion (`mode` is then `never`)."
+                          },
+                          {
+                            "key": "mode",
+                            "type": "`never`|`date`|`inactivity`",
+                            "description": "`date`: deletion at a fixed instant; `inactivity`: deletion after a period without use; `never`: no deletion."
+                          },
+                          {
+                            "key": "date",
+                            "type": "[timestamp](#data-structure-timestamp)",
+                            "optional": true,
+                            "description": "With `mode: \"date\"`: the instant of the deletion."
+                          },
+                          {
+                            "key": "inactivityDays",
+                            "type": "number",
+                            "optional": true,
+                            "description": "With `mode: \"inactivity\"`: the period without use, in days."
+                          },
+                          {
+                            "key": "action",
+                            "type": "`delete`|`transfer`",
+                            "description": "What happens at the deadline: `delete`, or `transfer` to a beneficiary (holder's setting only; a platform preset always deletes)."
+                          }
+                        ]
+                      },
+                      {
+                        "key": "setting",
+                        "type": "object",
+                        "nullable": true,
+                        "description": "The holder's own setting, `null` when the account follows the platform's policy: `mode`, `date` or `inactivityDays` as in `effective`, `action`, `transfer` (with `action: \"transfer\"`: `email`, `notifyBeneficiary`, `fallback`, and `identityGiven: true` when a name or a date of birth is stored; those are never answered), `acknowledgedNoReminders` (`true` when it was set on an account that cannot receive reminders) and `updatedAt` (when it was last changed)."
+                      },
+                      {
+                        "key": "lastActivity",
+                        "type": "object",
+                        "description": "The latest use of the account, the clock of the `inactivity` mode. A sign-in counts, and so does every call made with a personal access: the holder's own, or a delegate's. Calls made with app accesses count only where the platform says so (`account.autoDeletion.inactivity.countAppUse`, off by default): an app syncing in the background is not the holder using the account. Calls made with shared accesses never count.",
+                        "properties": [
+                          {
+                            "key": "personal",
+                            "type": "[timestamp](#data-structure-timestamp)",
+                            "nullable": true,
+                            "description": "Latest use of the account's personal accesses (its own sign-ins), `null` when none was used."
+                          },
+                          {
+                            "key": "app",
+                            "type": "[timestamp](#data-structure-timestamp)",
+                            "nullable": true,
+                            "description": "Latest use of the account's app accesses (an app a delegate granted included), reported even where it does not count as use."
+                          },
+                          {
+                            "key": "delegate",
+                            "type": "[timestamp](#data-structure-timestamp)",
+                            "nullable": true,
+                            "description": "Latest use of the own token of a [delegate](#methods-delegations) of the account: it counts as use of the account."
+                          },
+                          {
+                            "key": "max",
+                            "type": "[timestamp](#data-structure-timestamp)",
+                            "nullable": true,
+                            "description": "The latest use that counts. It never moves backwards: deleting an access does not make the account look unused for longer."
+                          },
+                          {
+                            "key": "by",
+                            "type": "`owner`|`delegate`",
+                            "nullable": true,
+                            "description": "Who used the account last, among the uses that count: the holder or a delegate."
+                          }
+                        ]
+                      },
+                      {
+                        "key": "deadline",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "The deletion date the policy sets, which the reminders count down to; `null` when nothing is scheduled. In `inactivity` mode it moves with every use of the account."
+                      },
+                      {
+                        "key": "deleteAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "When the account is actually due for deletion: the deadline, or later when the minimum notice holds the deletion back (no account is deleted less than the platform's minimum notice, by default 7 days, after its first notice)."
+                      },
+                      {
+                        "key": "deadlineReason",
+                        "type": "`date`|`inactivity`|`minimum-notice`",
+                        "nullable": true,
+                        "description": "What sets `deleteAt`: the chosen date, the period without use, or the minimum notice."
+                      },
+                      {
+                        "key": "nextReminderAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "When the next reminder mail is due, `null` when none is left."
+                      },
+                      {
+                        "key": "remindersSent",
+                        "type": "array of objects",
+                        "description": "The reminders sent for the current deadline, each `{ leadDays, at }` (how many days before the deadline it was due, and when it was sent). Empty when the deadline moved since."
+                      },
+                      {
+                        "key": "blocked",
+                        "type": "object",
+                        "nullable": true,
+                        "description": "`{ reason, at }` when the schedule is held: `reason` is `no-email` when the account lost its email address under a setting made without `acknowledgeNoReminders` (the schedule resumes once an address is set again), or names the check that refused the deletion (the same checks as a direct account deletion, for example an account controlling a delegated account that has no email address). `null` otherwise."
+                      },
+                      {
+                        "key": "mail",
+                        "type": "`available`|`no-email`|`not-configured`",
+                        "description": "Whether reminders can reach the account: `no-email` when it has no email address, `not-configured` when the platform sends no mail."
+                      },
+                      {
+                        "key": "bounds",
+                        "type": "object",
+                        "description": "What the holder may choose: `minDays` and `maxDays` (the range of `inactivityDays`), `minLeadDays` (how many days from now a `date` must be at least)."
+                      },
+                      {
+                        "key": "userOverride",
+                        "type": "boolean",
+                        "description": "Whether the holder may choose a date or a period."
+                      },
+                      {
+                        "key": "allowUserOptOut",
+                        "type": "boolean",
+                        "description": "Whether the holder may set `never` while a platform preset covers the account."
+                      },
+                      {
+                        "key": "actions",
+                        "type": "array of strings",
+                        "description": "The actions the holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where the platform can run a [transfer](/customer-resources/account-auto-deletion/#transfer-to-a-beneficiary) (account delegation on, mail, an account app); empty when none."
+                      },
+                      {
+                        "key": "transfer",
+                        "type": "object",
+                        "nullable": true,
+                        "description": "The current or last transfer of the account, `null` when there was none: `status` (`named`: the beneficiary was told at setup; `open`: the claim window is open; `claimed`: claimed by an account, its acceptance pending; `completed`, `declined`, `cancelled`, `lapsed`: the window ended without a claim and the account was kept; `fallback-delete`), `email` (the beneficiary's address), `beneficiaryNotifiedAt`, `openedAt` and `endsAt` (the claim window), `claimedBy` (`{ username, at }`), `failedClaims` (`{ count, lastAt }`: claims made with a wrong link; they refuse nothing), `ownerNotifiedAt`, `closedAt` and `closedReason` (`owner-activity`, `delegate-activity`, `owner-change`, `declined`). Never the beneficiary's name or date of birth."
+                      },
+                      {
+                        "key": "claimWindowDays",
+                        "type": "number",
+                        "description": "How long a beneficiary has to claim the account once a transfer starts, in days."
+                      },
+                      {
+                        "key": "suspended",
+                        "type": "boolean",
+                        "description": "From open-pryv.io 2.0.0-rc.105: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
+                      },
+                      {
+                        "key": "suspendedAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "From open-pryv.io 2.0.0-rc.105: when the account was suspended, `null` when it is not."
+                      },
+                      {
+                        "key": "eraseAt",
+                        "type": "[timestamp](#data-structure-timestamp)",
+                        "nullable": true,
+                        "description": "From open-pryv.io 2.0.0-rc.105: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
+                      }
+                    ]
+                  },
+                  {
+                    "key": "reactivated",
+                    "type": "object",
+                    "description": "`dateCleared`: `true` when the holder's own date was removed (it had passed), `false` otherwise."
+                  }
+                ]
+              },
+              "errors": [
+                {
+                  "key": "invalid-operation",
+                  "http": "400",
+                  "description": "`data.reason`: `not-suspended` (the account is not suspended), or `erasure-in-progress` (the erasure has started; it cannot be stopped)."
+                },
+                {
+                  "key": "forbidden",
+                  "http": "403",
+                  "description": "The request was not made with a personal access token."
+                },
+                {
+                  "key": "auto-deletion-delegate-refused",
+                  "http": "403",
+                  "description": "The request was made with a delegate's token and the account was suspended at a date its holder chose: only the account's own sign-in reactivates it."
+                },
+                {
+                  "key": "unavailable-method",
+                  "http": "451",
+                  "description": "The platform has turned account auto-deletion off."
+                }
+              ],
+              "examples": [
+                {
+                  "title": "Reactivating an account suspended after one year without use",
+                  "params": {},
+                  "result": {
+                    "autoDeletion": {
+                      "username": "chuangzi",
+                      "effective": {
+                        "source": "user",
+                        "mode": "inactivity",
+                        "inactivityDays": 365,
+                        "action": "delete"
+                      },
+                      "setting": {
+                        "mode": "inactivity",
+                        "inactivityDays": 365,
+                        "action": "delete",
+                        "updatedAt": 1701129600
+                      },
+                      "lastActivity": {
+                        "personal": 1703721600,
+                        "app": null,
+                        "delegate": null,
+                        "max": 1703721600,
+                        "by": "owner"
+                      },
+                      "deadline": 1767225600,
+                      "deleteAt": 1767225600,
+                      "deadlineReason": "inactivity",
+                      "nextReminderAt": 1762041600,
+                      "remindersSent": [],
+                      "blocked": null,
+                      "mail": "available",
+                      "bounds": {
+                        "minDays": 90,
+                        "maxDays": 3650,
+                        "minLeadDays": 14
+                      },
+                      "userOverride": true,
+                      "allowUserOptOut": true,
+                      "actions": [
+                        "delete"
+                      ],
+                      "suspended": false,
+                      "suspendedAt": null,
+                      "eraseAt": null
+                    },
+                    "reactivated": {
+                      "dateCleared": false
                     }
                   }
                 }
@@ -9581,7 +9908,7 @@
                         {
                           "key": "was",
                           "type": "object",
-                          "description": "The schedule before the call: `source`, `mode`, `action`, `deleteAt`."
+                          "description": "The schedule before the call: `source`, `mode`, `action`, `deleteAt`, and from open-pryv.io 2.0.0-rc.105 `suspended` (`true` when the account was [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure): the reset lifted the suspension)."
                         },
                         {
                           "key": "autoDeletion",

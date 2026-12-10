@@ -15,7 +15,7 @@ Open Pryv.io sends these kinds of transactional email:
 | **MFA change notice** | the account's MFA is enrolled, replaced, deactivated, removed with a recovery code or reset by the administrator | `mfa-change` | `services.email.sendMfaChange` (**on by default**) |
 | **external id released** | the administrator releases an external id the account held | `external-id-released` | `services.email.sendExternalIdReleased` (**on by default**) |
 | **auto-deletion confirmation** | the holder changes the account's auto-deletion setting, clearing included | `account-deletion-scheduled` | `services.email.sendAccountDeletionScheduled` (**on by default**) |
-| **auto-deletion reminders and transfer** | reminders before an auto-deletion, a deletion on hold, and the six mails of a transfer to a beneficiary | `account-deletion-reminder`, `account-deletion-blocked`, `account-transfer-named`, `-claim`, `-started`, `-cancelled`, `-lapsed`, `-completed` | `services.email.sendAccountDeletionReminder`, `sendAccountDeletionBlocked`, `sendAccountTransferNamed`, `sendAccountTransferClaim`, `sendAccountTransferStarted`, `sendAccountTransferCancelled`, `sendAccountTransferLapsed`, `sendAccountTransferCompleted` (**all on by default**); see [Account auto-deletion](/customer-resources/account-auto-deletion/#mails) |
+| **auto-deletion reminders, suspension and transfer** | reminders before an auto-deletion, a deletion on hold, from 2.0.0-rc.105 the suspension of an account before its erasure (and its last notice), and the six mails of a transfer to a beneficiary | `account-deletion-reminder`, `account-deletion-blocked`, `account-suspended`, `account-transfer-named`, `-claim`, `-started`, `-cancelled`, `-lapsed`, `-completed` | `services.email.sendAccountDeletionReminder`, `sendAccountDeletionBlocked`, `sendAccountSuspended`, `sendAccountTransferNamed`, `sendAccountTransferClaim`, `sendAccountTransferStarted`, `sendAccountTransferCancelled`, `sendAccountTransferLapsed`, `sendAccountTransferCompleted` (**all on by default**); see [Account auto-deletion](/customer-resources/account-auto-deletion/#mails) |
 | **OAuth review decision** | from open-pryv.io 2.0.0-rc.94, in registration mode `delegated`: a reviewer decides about a developer's app, or about the publisher status of an account that entered the developer space, on the account's home core | `oauth-review-decision` | `services.email.sendOauthReviewDecision` (**on by default**); see [Review apps and publishers](/customer-resources/oauth-review/#decision-notices) for its variables. A deployment seeded earlier adds the template with `bin/mail.js templates set` |
 
 Every `services.email.send...` switch is a boolean and defaults to `true`. `services.email.enabled` is the switch of the whole feature: `false` turns every mail off, whatever the `send...` switches say; `true` (the default) leaves each mail to its own switch.
@@ -305,7 +305,7 @@ In-process mode renders Pug templates inside the api-server workers that already
 
 ### Boot-time template seeding <a name="boot-time-template-seeding"></a>
 
-On the **first** boot with an empty PlatformDB, the master seeds the **template set bundled with the mail component** (`welcome-email`, `reset-password`, `verify-email`, `email-challenge`, `mfa-change`, `external-id-released`, `account-deletion-scheduled`, `account-deletion-reminder`, `account-deletion-blocked` and the six `account-transfer-*` templates, each in `en` and `fr`). A fresh install can therefore send every mail class without anyone authoring a template first. A deployment seeded before a template was added to the bundled set does not get it automatically: add it with `bin/mail.js templates set` (see below).
+On the **first** boot with an empty PlatformDB, the master seeds the **template set bundled with the mail component** (`welcome-email`, `reset-password`, `verify-email`, `email-challenge`, `mfa-change`, `external-id-released`, `account-deletion-scheduled`, `account-deletion-reminder`, `account-deletion-blocked`, from 2.0.0-rc.105 `account-suspended`, and the six `account-transfer-*` templates, each in `en` and `fr`). A fresh install can therefore send every mail class without anyone authoring a template first. A deployment seeded before a template was added to the bundled set does not get it automatically: add it with `bin/mail.js templates set` (see below).
 
 To seed your own set instead, point `templatesRootDir` at an on-disk Pug directory. When the key is set, the bundled set is not used:
 
@@ -523,8 +523,10 @@ The id itself is never passed to the template.
 | `ACTION` | `delete` |
 | `ACCOUNT_APP_URL` | `service.account` |
 | `EXPORT_URL` | the account app's data page |
+| `SUSPENSION`, `GRACE_DAYS`, `ERASE_DATE` | from 2.0.0-rc.105: `'true'`, the grace in days and the erasure date when the account is suspended at the deadline before its erasure, else `''` |
+| `REACTIVATED`, `DATE_CLEARED` | from 2.0.0-rc.105: `'true'` when the mail confirms a reactivation, and when it removed the holder's past date |
 
-See [Account auto-deletion](/customer-resources/account-auto-deletion/#mails).
+See [Account auto-deletion](/customer-resources/account-auto-deletion/#mails) for these variables and those of the other auto-deletion templates (`account-suspended` included).
 
 
 ## SPF record reminder <a name="spf-record-reminder"></a>

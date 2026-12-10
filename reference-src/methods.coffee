@@ -20,6 +20,12 @@ _autoDeletionResult =
                  The account's auto-deletion schedule. Times are [timestamps](##{dataStructure.getDocId("timestamp")}) (seconds).
                  """
     properties: [
+      key: "username"
+      type: "string"
+      description: """
+                   The account's own username (from open-pryv.io 2.0.0-rc.105), answered to the account's own sessions.
+                   """
+    ,
       key: "effective"
       type: "object"
       description: """
@@ -190,6 +196,26 @@ _autoDeletionResult =
       type: "number"
       description: """
                    How long a beneficiary has to claim the account once a transfer starts, in days.
+                   """
+    ,
+      key: "suspended"
+      type: "boolean"
+      description: """
+                   From open-pryv.io 2.0.0-rc.105: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](##{_getDocId("account", "account.reactivate")}), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it.
+                   """
+    ,
+      key: "suspendedAt"
+      type: "[timestamp](##{dataStructure.getDocId("timestamp")})"
+      nullable: true
+      description: """
+                   From open-pryv.io 2.0.0-rc.105: when the account was suspended, `null` when it is not.
+                   """
+    ,
+      key: "eraseAt"
+      type: "[timestamp](##{dataStructure.getDocId("timestamp")})"
+      nullable: true
+      description: """
+                   From open-pryv.io 2.0.0-rc.105: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended.
                    """
     ]
   ]
@@ -4725,9 +4751,11 @@ module.exports = exports =
       v2Tag: true
       http: "GET /account/auto-deletion"
       description: """
-                   Returns the account's auto-deletion schedule: the policy in effect and where it comes from, the holder's own setting, the latest use of the account, the deletion date and the reminders. Requires a personal access token; a delegate's token may read it (but not [change it](##{_getDocId("account", "account.setAutoDeletion")})). Reading it is a use of the account, like any call.
+                   Returns the account's auto-deletion schedule: the policy in effect and where it comes from, the holder's own setting, the latest use of the account, the deletion date and the reminders. Requires a personal access token; a delegate's token may read it (but not [change it](##{_getDocId("account", "account.setAutoDeletion")})). Reading it is a use of the account, like any call, except while the account is suspended.
 
                    An account can be deleted at a date its holder chose, or after a period without use, chosen by the holder or preset by the platform. By default a platform has no preset: accounts are never deleted unless their holder asks. A platform preset covers only plain accounts that have an email address (not group accounts, not accounts under a delegation), and its clock starts the first time it applies to the account. Reminder mails are sent before the deletion (by default 60, 30, 7 and 1 day before), and no account is deleted less than the platform's minimum notice (by default 7 days) after its first notice. See [Account auto-deletion](/customer-resources/account-auto-deletion/) for the platform settings.
+
+                   From open-pryv.io 2.0.0-rc.105, a platform may set a grace period (`features.autoDeletion.suspensionGraceDays` in [service info](#service-info)): at the deadline the account is then suspended (`suspended`, `eraseAt`) instead of erased, and erased at the end of the grace unless [reactivated](##{_getDocId("account", "account.reactivate")}). A suspended account still answers this method, on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).
 
                    Available when [service info](#service-info) advertises `features.autoDeletion`; otherwise both methods answer `unavailable-method`.
                    """
@@ -4888,6 +4916,12 @@ module.exports = exports =
                      The request was made with a delegate's token: only the account's own sign-in changes the setting.
                      """
       ,
+        key: "account-suspended"
+        http: "403"
+        description: """
+                     From open-pryv.io 2.0.0-rc.105: the account is suspended before its erasure; [reactivate](##{_getDocId("account", "account.reactivate")}) it first.
+                     """
+      ,
         key: "auto-deletion-password-required"
         http: "403"
         description: """
@@ -5005,6 +5039,98 @@ module.exports = exports =
             userOverride: true
             allowUserOptOut: true
             actions: ["delete"]
+      ]
+
+    ,
+      id: "account.reactivate"
+      type: "method"
+      title: "Reactivate"
+      v2Tag: true
+      http: "POST /account/auto-deletion/reactivate"
+      description: """
+                   From open-pryv.io 2.0.0-rc.105. Lifts the suspension of an account [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (`suspended: true` in [get auto-deletion](##{_getDocId("account", "account.getAutoDeletion")})). Requires a personal access token; no password, since it only moves the erasure later. Signing in alone does not reactivate an account: call this method once signed in. A suspended account answers it on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).
+
+                   The schedule restarts from now: an `inactivity` schedule with its full period and reminders; a date the holder chose has passed, so that setting is removed (`reactivated.dateCleared: true`) and the platform's policy applies afresh (its preset, or none). A delegate's token may reactivate an `inactivity` schedule, not a date the holder chose. The change is confirmed by a mail to the account's address. A successful reactivation counts as use of the account. The call answers after about half a second (more when an erasure record exists; it checks that the suspension was not written back meanwhile): show it as pending. Answers the schedule, as [get auto-deletion](##{_getDocId("account", "account.getAutoDeletion")}) does, with `reactivated`.
+                   """
+      params:
+        properties: []
+      result:
+        http: "200 OK"
+        properties: _autoDeletionResult.properties.concat([
+          {
+            key: "reactivated"
+            type: "object"
+            description: """
+                         `dateCleared`: `true` when the holder's own date was removed (it had passed), `false` otherwise.
+                         """
+          }
+        ])
+      errors: [
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     `data.reason`: `not-suspended` (the account is not suspended), or `erasure-in-progress` (the erasure has started; it cannot be stopped).
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     The request was not made with a personal access token.
+                     """
+      ,
+        key: "auto-deletion-delegate-refused"
+        http: "403"
+        description: """
+                     The request was made with a delegate's token and the account was suspended at a date its holder chose: only the account's own sign-in reactivates it.
+                     """
+      ,
+        key: "unavailable-method"
+        http: "451"
+        description: """
+                     The platform has turned account auto-deletion off.
+                     """
+      ]
+      examples: [
+        title: "Reactivating an account suspended after one year without use"
+        params: {}
+        result:
+          autoDeletion:
+            username: examples.users.one.username
+            effective:
+              source: "user"
+              mode: "inactivity"
+              inactivityDays: 365
+              action: "delete"
+            setting:
+              mode: "inactivity"
+              inactivityDays: 365
+              action: "delete"
+              updatedAt: timestamp.now("-400d")
+            lastActivity:
+              personal: timestamp.now("-370d")
+              app: null
+              delegate: null
+              max: timestamp.now("-370d")
+              by: "owner"
+            deadline: timestamp.now("+365d")
+            deleteAt: timestamp.now("+365d")
+            deadlineReason: "inactivity"
+            nextReminderAt: timestamp.now("+305d")
+            remindersSent: []
+            blocked: null
+            mail: "available"
+            bounds:
+              minDays: 90
+              maxDays: 3650
+              minLeadDays: 14
+            userOverride: true
+            allowUserOptOut: true
+            actions: ["delete"]
+            suspended: false
+            suspendedAt: null
+            eraseAt: null
+          reactivated:
+            dateCleared: false
       ]
 
     ,

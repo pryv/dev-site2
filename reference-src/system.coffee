@@ -628,7 +628,7 @@ module.exports = exports =
               key: "was"
               type: "object"
               description: """
-                          The schedule before the call: `source`, `mode`, `action`, `deleteAt`.
+                          The schedule before the call: `source`, `mode`, `action`, `deleteAt`, and from open-pryv.io 2.0.0-rc.105 `suspended` (`true` when the account was [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure): the reset lifted the suspension).
                           """
             ,
               key: "autoDeletion"
