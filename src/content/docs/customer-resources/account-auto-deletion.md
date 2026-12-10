@@ -47,7 +47,7 @@ A schedule the holder chose takes precedence over the preset; `mode: "default"` 
 
 ### Reminders and minimum notice
 
-Reminders are mailed to the account's primary email address `reminders.leadDays` before the deletion (by default 60, 30, 7 and 1 day before). A reminder whose lead is not shorter than the period is dropped (a 45-day period gets the 30, 7 and 1-day ones). They link to the account app, to change or cancel the schedule, and to its data page, to download the data before the deletion.
+Reminders are mailed to the account's primary email address `reminders.leadDays` before the deletion (by default 60, 30, 7 and 1 day before), and copied to each of its other addresses whose ownership was proved (a mailed link or code, or the operator); pending or only asserted addresses, an address another account holds and a transfer's beneficiary get no copy. The primary address carries the notice: a copy goes out only once the primary's reminder did, and a copy not sent is logged, not retried. A reminder whose lead is not shorter than the period is dropped (a 45-day period gets the 30, 7 and 1-day ones). They link to the account app, to change or cancel the schedule, and to its data page, to download the data before the deletion.
 
 - **In `inactivity` mode, signing in postpones the deletion.** Any use moves the deadline, and the reminder schedule starts again. There is no "keep my account" link in the mails: signing in does that.
 - **Each reminder is sent once per deadline.** A deadline that moves by less than a day (the normal jitter of an account in use) keeps the schedule.
@@ -188,7 +188,7 @@ Instead of a deletion, a holder may choose `action: transfer`: at the date, or a
 
 Keep the beneficiary named and claim link mails on wherever transfers are offered: without them a transfer cannot reach its beneficiary.
 
-All are on by default (up to 2.0.0-rc.90 the switches were sub-keys of `services.email.enabled`, e.g. `services.email.enabled.accountDeletionReminder`; see [Upgrading](/customer-resources/emails-setup/)), go to the account's primary address in its language (else `services.email.defaultLang`), and are skipped when the account has no address or the core sends no mail. A failed confirmation never fails the holder's change; with the confirmation switched off, the first reminder is the first notice. The template names can be changed with `services.email.accountDeletionScheduledTemplate`, `accountDeletionReminderTemplate` and `accountDeletionBlockedTemplate`.
+All are on by default (up to 2.0.0-rc.90 the switches were sub-keys of `services.email.enabled`, e.g. `services.email.enabled.accountDeletionReminder`; see [Upgrading](/customer-resources/emails-setup/)), go to the account's primary address (reminders are also copied to its other proved addresses, see above) in its language (else `services.email.defaultLang`), and are skipped when the account has no address or the core sends no mail. A failed confirmation never fails the holder's change; with the confirmation switched off, the first reminder is the first notice. The template names can be changed with `services.email.accountDeletionScheduledTemplate`, `accountDeletionReminderTemplate` and `accountDeletionBlockedTemplate`.
 
 The templates get these variables:
 
