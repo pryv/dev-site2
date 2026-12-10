@@ -220,12 +220,30 @@ monitor.on('event', (event) => {
 });
 ```
 
+A scoped subscription or a scoped webhook on `:_cmc:inbox` works as well (from open-pryv.io 2.0.0-rc.104), see [Scoped listeners on the inbox](#scoped-listeners-on-the-inbox).
+
 `content.from = { username, host }` is written by the sending core (never by its app) and the arrival is bound to the access it was written with, so it identifies the account that holds that access on yours: an app of the sender cannot forge it. From open-pryv.io 2.0.0-rc.99, the identity a relationship records is also checked against the named host when the relationship is made (see [Who the counterparty is](#who-the-counterparty-is-identity-bound-to-its-endpoint)). What a group's core asserts about one of its members (`member: { username, host }`) is that core's claim, checked by the member's own core when the membership was requested, not by yours.
 
 After the handshake, both sides have:
 - a chat stream `:_cmc:apps:my-study:cohort-2026:chats:<peer-slug>`,
 - a system channel `:_cmc:apps:my-study:cohort-2026:collectors:<peer-slug>`,
 - the access pair pre-wired for bi-directional delivery.
+
+### Scoped listeners on the inbox
+
+From open-pryv.io 2.0.0-rc.104, the inbox copy, written by Alice's core and not by an API call, notifies Alice's scoped listeners like an API write of the same event: a socket.io connection holding a [scoped subscription](/reference/#scoped-subscriptions-websockets) on `:_cmc:inbox` receives `notificationsChanged` with its key, once, and so does a [webhook with `scopes`](/guides/webhooks/#scoped-notifications) covering it; a scope that does not cover the inbox, or whose access has no permission on it, is not told. So a scoped subscription is an alternative to `monitor`:
+
+```js
+socket.emit('subscribe', { key: 'inbox', kind: 'events', query: { streams: [':_cmc:inbox'] } }, (ack) => {});
+socket.on('notificationsChanged', ({ keys }) => {
+  if (keys.includes('inbox')) { /* read the new :_cmc:inbox events (events.get, modifiedSince) */ }
+});
+```
+
+- **The other events the core writes or stamps itself** are notified the same way: the status of a trigger (`delivered`, then `completed` or `failed`), an invite marked accepted or revoked, a relationship record, a revoke arrival, the local record of a scope update, a group's member-sweep record.
+- **One notification per status stamp:** one request can yield two or three `notificationsChanged` (or webhook calls) for the same scope.
+- **A notification carries the matched scope keys only**, never the event: read the stream to get it. The scopes are checked against the listener's access as for an API write.
+- **Before that release** the inbox copy notified nothing: a scoped listener missed accepts, and an unscoped one saw only the `eventsChanged` of the status updates that followed. The other writes sent the coarse `eventsChanged` only, or nothing. Unscoped socket.io listeners and unscoped webhooks may now get more `eventsChanged` than before.
 
 ### When the accept reads `completed`
 
