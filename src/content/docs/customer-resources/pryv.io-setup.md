@@ -156,7 +156,7 @@ access:
 
 ### Check the endpoint an auth page posts (optional)
 
-When an auth page accepts a request, it posts the account's `apiEndpoint`, which the poll serves to the app; the app then talks to that address. From open-pryv.io 2.0.0-rc.106 the core compares it with the account's endpoint built from `service.api` for the posted `username` (protocol, host and path; the token part, a lone `auth=` query, a trailing slash and the host's case aside; any other query, a fragment, or a `username` that is not a plain account name is a mismatch):
+When an auth page accepts a request, it posts the account's `apiEndpoint`, which the poll serves to the app; the app then talks to that address. From open-pryv.io 2.0.0-rc.106 the core compares it with the account's endpoint built from `service.api` for the posted `username` (protocol, host and path; the token part, a lone `auth=` query holding a plain token, a trailing slash and the host's case aside; any other query, an `auth=` value carrying `@`, `/`, `?`, `#`, `:`, `\` or `%`, a fragment, or a `username` that is not a plain account name is a mismatch):
 
 ```yaml
 access:
