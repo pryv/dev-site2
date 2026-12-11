@@ -112,6 +112,8 @@ A reviewer approves or rejects a submission, validates or withdraws an app revie
 - **a notice event**: `oauth-app/decision` on the app's stream, `oauth-publisher/decision` on the developer space stream, `{ act, clientId?, status, level?, reason, applied?, at }`. The team may write events of those types too: **a genuine notice has `createdBy` and `modifiedBy` both `system`**, a value no access can write. Show only those, and take the state from the reads above;
 - **a mail** to your account, when the platform sends it.
 
+From open-pryv.io 2.0.0-rc.106 the notice events and the `oauth-publisher/agreement` record notify the account's listeners: `eventsChanged`, and the [scoped subscriptions](/reference/#scoped-subscriptions-websockets) and [scoped webhooks](/guides/webhooks/#scoped-notifications) covering the developer space stream or the app's stream (before, neither notified). A notification carries no event: read the stream again.
+
 A rejected submission leaves the live version serving; if its content was applied at submit (`applied: true`), it stays live until you submit another draft or the reviewer suspends the app.
 
 ## Secrets and deletion

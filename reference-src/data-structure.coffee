@@ -873,6 +873,8 @@ module.exports = exports =
 
                  The returned events will be those matching all of the provided criteria.
 
+                 `all` and `not` only narrow `any`. From open-pryv.io 2.0.0-rc.105, a query whose `any` part resolves to no stream (every id it names is also in `not`, or is trashed while the query does not ask for trashed streams) matches nothing, whatever its `all` part names (in an array of queries, such a group matches nothing and the other groups keep their matches). The same holds for the queries of socket.io and webhook scopes.
+
                  **Example:**
 
                  To select all the events that are in `activity` or `nutrition`, tagged in `health`, but not in `private`:

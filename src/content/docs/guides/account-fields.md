@@ -97,11 +97,15 @@ It returns an event of type `verification/email`, id `:system:emailVerification`
 - `verified` describes the address currently in the `email/string` event. It is `true` only when ownership of that address was **proved**: `method` is `email-link` (the holder clicked a link mailed to the address), `email-code` (pasted a code mailed at registration) or `operator` (confirmed by the platform operator).
 - `registration` (the founding address) and `legacy` (set without proof) read as `verified: false`. `verifiedAt` is the time of the proof, or `null`.
 - When the primary address changes, the event follows the new address: an unproved new primary reads `verified: false`. The event is never removed while an address exists.
-- It is derived by the server at read time: it cannot be written and has no history (socket.io clients get `eventsChanged` when the address or its proof changes).
+- It is derived by the server at read time: it cannot be written and has no history (socket.io clients get `eventsChanged` when the address or its proof changes; from open-pryv.io 2.0.0-rc.106 a scope on `:system:email` is told too, see [Being told of a change](#being-told-of-a-change)).
 
 To get both at once, ask for both types: `types[]=email/string&types[]=verification/email` (the address comes first). `verification/*` works too. Without `types`, the stream returns the address event only, as it always has.
 
 No extra permission is needed: an access that can read the email can ask for its verification state.
+
+## Being told of a change
+
+From open-pryv.io 2.0.0-rc.106, the account fields written by [update account information](/reference/#methods-account-account-update) notify the [scoped subscriptions](/reference/#scoped-subscriptions-websockets) and [scoped webhooks](/guides/webhooks/#scoped-notifications) that cover their stream, as an events write does (before, only the coarse `eventsChanged` was sent). An app reading `:system:email` with a scope on that stream is told when the address changes, and when its `verification/email` event changes (the primary address proved, or another address made primary). A notification carries no value: read the field again (`modifiedSince` works on account fields). The storage accounting fields under `:_system:storageUsed` (`:_system:dbDocuments`, `:_system:attachedFiles`), recomputed by the server in the background, still notify nothing.
 
 ## Why not a copy of your own
 

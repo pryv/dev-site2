@@ -241,6 +241,7 @@ socket.on('notificationsChanged', ({ keys }) => {
 ```
 
 - **The other events the core writes or stamps itself** are notified the same way: the status of a trigger (`delivered`, then `completed` or `failed`), an invite marked accepted or revoked, a relationship record, a revoke arrival, the local record of a scope update, a group's member-sweep record.
+- **More stamps from open-pryv.io 2.0.0-rc.106:** a scope request marked `accepted` or `refused` when it is answered, the outcome of a scope update recorded on its trigger before the delivery to the peer, an accept marked replaced when a retried delivery finds a newer one, and a group's stale relationship record marked `ended` when a member asks for an access to a patient the group no longer has a relationship with.
 - **One notification per status stamp:** one request can yield two or three `notificationsChanged` (or webhook calls) for the same scope.
 - **A notification carries the matched scope keys only**, never the event: read the stream to get it. The scopes are checked against the listener's access as for an API write.
 - **Before that release** the inbox copy notified nothing: a scoped listener missed accepts, and an unscoped one saw only the `eventsChanged` of the status updates that followed. The other writes sent the coarse `eventsChanged` only, or nothing. Unscoped socket.io listeners and unscoped webhooks may now get more `eventsChanged` than before.

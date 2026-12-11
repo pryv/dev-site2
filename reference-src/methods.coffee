@@ -1279,6 +1279,8 @@ module.exports = exports =
       http: "PUT /events/{id}"
       description: """
                    Modifies the event.
+
+                   From open-pryv.io 2.0.0-rc.106, a [scope](#scoped-subscriptions-websockets) the updated event leaves (other streams, type, content or `clientData`) is told of the update, as well as a scope it enters or still matches; before, only the scopes matching the event after the update were told.
                    """
       params:
         properties: [
@@ -1985,6 +1987,8 @@ module.exports = exports =
                    - If the stream is already in the trash, it will be irreversibly deleted with its descendants (if any). If events exist that refer to the deleted item(s), you must indicate how to handle them with the parameter `mergeEventsWithParent`.
 
                    Since the deletion removes the whole subtree, an access other than a personal one needs a `manage` permission on every stream of the subtree (the stream and all its descendants), not only on the stream itself; with `mergeEventsWithParent=true` it also needs the right to create events on the parent stream, which receives them (`create-only`, `contribute` or `manage`). Otherwise the call answers `403 forbidden` and nothing is deleted.
+
+                   From open-pryv.io 2.0.0-rc.106 the final deletion notifies the account's [scoped listeners](#scoped-subscriptions-websockets) of the events it moves to the parent stream, detaches from the deleted streams or deletes (before, it sent the coarse `eventsChanged` only); above 100 events, the rest are announced by one stream-level notification per covering scope. A deletion without merge also lowers the account's `storageUsed.attachedFiles` by the files of the deleted events, as [delete event](##{_getDocId("events", "events.delete")}) does.
                    """
       params:
         properties: [
@@ -3518,6 +3522,8 @@ module.exports = exports =
                    Stores a secret and returns a one-time key for it. The `key` is
                    returned **once** and is not recoverable afterwards. Requires an
                    access whose `secretSharing` feature permission is not `forbidden`.
+
+                   From open-pryv.io 2.0.0-rc.106 an item created, consumed or discarded by a [retrieval](##{_getDocId("shared-secrets", "sharedSecrets.retrieve")}), or scrubbed at its expiry, sends `eventsChanged` and notifies the [scopes](#scoped-subscriptions-websockets) that cover it (before, none of these notified). A notification never carries the item. Only the personal token and the creating access can scope on an access's items (`:_shared-secrets:<accessId>`, which exists once that access created its first item); a `*` scope never covers shared secrets, and a scope naming another access's items is refused (`forbidden`). The coarse `eventsChanged` reaches every unscoped listener of the account, including one whose access cannot read the item: it says only that some event changed.
                    """
       params:
         properties: [
@@ -4091,6 +4097,8 @@ module.exports = exports =
       http: "PUT /account"
       description: """
                    Modifies the user's account information, including the `emails` operations (see the errors below). Editable account fields can also be changed as events of the account streams.
+
+                   From open-pryv.io 2.0.0-rc.106 each account field it writes (e.g. `:_system:language`, `:system:email`) and each entry of the emails container (`:_emails:`) its `emails` operations write notify the [scopes](#scoped-subscriptions-websockets) covering them (before, only the coarse `eventsChanged` was sent); a removed address is told as a deletion. The coarse `eventsChanged` is sent once per call that wrote, after its last write (the `add`, `remove` and `resend` operations sent none before), and not when an `emails` operation is refused before any write.
                    """
       params:
         properties: [
@@ -5467,6 +5475,8 @@ module.exports = exports =
                    Marks an email address of the account as verified, with the token mailed to that address when it was added or resent through the `emails` operations of [update account information](##{_getDocId("account", "account.update")}). The mailed link opens the page set by the platform (`auth.emailVerificationPageURL`) with the `verifyToken` and `username` query parameters; that page calls this method. See the [email verification guide](/guides/email-verification/).
 
                    From open-pryv.io 2.0.0-rc.99 the mail also carries a short code, `XXXX-XXXX`, which this method accepts as `code` (see [the short code](/guides/email-verification/#the-short-code)). Exactly one of `token` and `code` is expected. A code works once and expires with the link; it dies after `account.emailVerification.codeMaxAttempts` (5) wrong tries, and after `codeFailuresPerDay` (10) wrong tries on one address of the account within a day, codes for that address are refused until the day has passed (the link still works). Verifying by link or by code ends both.
+
+                   From open-pryv.io 2.0.0-rc.106 the entry it marks verified notifies the [scopes](#scoped-subscriptions-websockets) covering the emails container (`:_emails:`, which only the personal token can name in a scope).
 
                    No access token: the mailed token or code is the credential. This method requires that the `appId` and `Origin` (or `Referer`) header comply with the [trusted app verification](##{basics.getDocId("trusted-apps-verification")}).
                    """
