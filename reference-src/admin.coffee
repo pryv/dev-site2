@@ -26,6 +26,7 @@ since100 = "From open-pryv.io 2.0.0-rc.100."
 since101 = "From open-pryv.io 2.0.0-rc.101."
 since103 = "From open-pryv.io 2.0.0-rc.103."
 since104 = "From open-pryv.io 2.0.0-rc.104."
+since106 = "From open-pryv.io 2.0.0-rc.106."
 
 # The templates that carry a one-time secret (2.0.0-rc.100).
 secretTemplates = "From open-pryv.io 2.0.0-rc.100, a template that carries a one-time secret (the password reset, address verification, welcome and registration code mails, under their configured and default names, and any type whose source or a stored row prints a secret variable: `*_TOKEN`, `*_CODE`, `*_LINK`, `*_SECRET`, `*_KEY`, `CODE`) also needs `config:security` from a grant at scope `platform` (role `owner`) and a recent second factor ([step-up](#step-up)). See [Templates that carry a one-time secret](/customer-resources/emails-setup/#templates-that-carry-a-one-time-secret)."
@@ -85,13 +86,13 @@ module.exports = exports =
 
                  **Origin rule.** A call that carries an `Origin` header and is not authenticated by the admin key is accepted only from the core's own origin, the portal's origin (`portal.site` with the topology, or `portal.url`) or an origin listed in `portal.cors.allowedOrigins`, and gets CORS headers for that origin only. Admin-key calls and calls without `Origin` keep the API-wide behaviour.
 
-                 **Lockdown.** A core's `admin.lockdown` may refuse the writes of a capability (`403 admin-lockdown-capability`) or of a platform configuration key (`403 admin-lockdown-key`), whatever the credential: see [Lockdown](/customer-resources/platform-configuration/#lockdown).
+                 **Lockdown.** A core's `admin.lockdown` may refuse the writes of a capability (`403 admin-lockdown-capability`), of a platform configuration key (`403 admin-lockdown-key`) or, from 2.0.0-rc.98, the acts of a permission (`403 admin-lockdown-permission`: `dns:zone`, and from 2.0.0-rc.106 `cores:availability`), whatever the credential: see [Lockdown](/customer-resources/platform-configuration/#lockdown).
                  """
     sections: [
       id: "step-up"
       title: "Step-up"
       description: """
-                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method), restarting a core's workers (from 2.0.0-rc.99) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
+                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method), restarting a core's workers (from 2.0.0-rc.99), opening or closing a core to new accounts (from 2.0.0-rc.106) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
                    """
     ]
   ,
@@ -950,6 +951,8 @@ module.exports = exports =
 
                  #{since104} The sign-in policy, 25 keys, every one `ownerOnly` with a recent second factor, `appliesAt: live`, shown in clear: `auth.passwordComplexityMinLength` (0 to 64), `auth.passwordComplexityMinCharCategories` (0 to 4), `auth.passwordPreventReuseHistoryLength` (0 to 50), `auth.passwordAgeMinDays` (0 to 365), `auth.passwordAgeMaxDays` (0, or 30 to 3650); `auth.passwordAttempts.freeFailures` (0 to 5), `.baseSeconds` (2 to 300), `.maxSeconds` (300 to 86400), `.windowSeconds` (900 to 86400), `.perIp.maxFailures` (3 to 30), `.perIp.windowSeconds` (900 to 86400); `auth.sessionMaxAge` (5 minutes to 365 days, ms), `auth.passwordResetRequestMaxAge` (5 minutes to 7 days, ms); `auth.trustedApps`; `admin.session.ttlMinutes` (5 to 1440), `admin.session.stepUpMinutes` (1 to 60), `admin.session.requireMfa` (`true` only); `services.mfa.active`, `services.mfa.methods.totp.active` (`true` only), `services.mfa.allowLoginWhenMethodInactive` (`false` only), `services.mfa.attempts.perSession` (1 to 5), `.perAccountWindowSeconds` (900 to 86400), `.backoff.freeFailures` (0 to 3), `.backoff.baseSeconds` (2 to 300), `.backoff.maxSeconds` (300 to 86400). **A core's own minimum:** every key but `auth.trustedApps` has an order (`floor` in the entry); a row laxer than the value this core's operator set (any layer but the store and the shipped defaults) is not applied here (`notApplied`, `clampedBy`), and a write is never refused for it. A row cannot hold a limiter laxer than the shipped default, the second factor off, an expiry within 30 days, nor a trusted-apps entry trusting every origin or near any (`*.com`, `*.co.uk`, `*.github.io`, ...). `auth.trustedApps` replaces each core's list whole (a core that keeps its own pins it); its line stays in each core's files. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum).
 
+                 #{since106} `hostings`, the regions > zones > hostings hierarchy that [Get hostings](/reference-system/#get-hostings) lists and that the `region:`, `zone:` and `hosting:` scopes of administrator grants and the regions of OAuth clients and publishers are matched against: one row, `ownerOnly` with a recent second factor, `appliesAt: live`. The stored value **replaces** the files' whole `hostings` value on every core, it is never merged with it (a region the row leaves out is gone); removing the row gives each core its files' value back. Value: `{ regions: { <region>: { name?, localizedName?, zones: { <zone>: { name?, localizedName?, hostings: { <hosting>: { name?, description?, localizedDescription?, url? } } } } } } }`, 1 to 32 regions, 0 to 32 zones and hostings per node, keys of 1 to 64 of `A-Z a-z 0-9 . _ -` starting with a letter or a digit, texts of 1 to 200 characters, localized texts by language code (at most 20); `available` and `availableCore` are accepted and ignored. A zone key listed in two regions, or a hosting key in two zones, is refused with the schema errors (`400 invalid-parameters-format`, `data.errors`). **In-use guard:** a write (also with `validateOnly`), the removal of the row or a seed that would leave a core's hosting (`core.hosting`, `default` when unset) or an active administrator grant's scope out of the hierarchy answers `409 platform-config-in-use`; OAuth clients and publishers restricted to a region the new hierarchy drops are not refused, the answer's `warnings` counts them. `core.hosting` stays in each core's files. See [The hostings hierarchy](/customer-resources/platform-configuration/#the-hostings-hierarchy).
+
                  **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys`, `extensionOptions`, `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).
 
                  **Only lengthens** (#{since101}): a write that lowers the row in force of `accountErasure.ledger.retentionDays` (0 is forever, so 0 to a number of days is a lowering), or deletes it, answers `409 platform-config-lengthen-only`; only `bin/platform-config.js --shorten-ledger-retention`, from a core's shell, lowers or removes it, recorded in that core's platform trail. See [The erasure ledger's retention only lengthens](/customer-resources/platform-configuration/#the-erasure-ledgers-retention-only-lengthens).
@@ -1151,14 +1154,14 @@ module.exports = exports =
           type: "array of strings"
           optional: true
           description: """
-                       #{since104} Non-blocking warnings, with or without `validateOnly`: for `auth.trustedApps`, the sign-in pages of this core (`service.account`, `access.defaultAuthUrl`, `auth.passwordResetPageURL`) whose origin no entry trusts, and one per wildcard entry accepted ("the entry of `<appId>` trusts every host under `<domain>`"); for `services.mfa.active: true` written by a session without a second factor (the exception of `would-lock-out` below), a reminder to enrol one before the next sign-in.
+                       #{since104} Non-blocking warnings, with or without `validateOnly`: for `auth.trustedApps`, the sign-in pages of this core (`service.account`, `access.defaultAuthUrl`, `auth.passwordResetPageURL`) whose origin no entry trusts, and one per wildcard entry accepted ("the entry of `<appId>` trusts every host under `<domain>`"); for `services.mfa.active: true` written by a session without a second factor (the exception of `would-lock-out` below), a reminder to enrol one before the next sign-in. #{since106} For `hostings`: how many OAuth clients and publishers are restricted to a region the new hierarchy drops (no core of that region serves such a client any more, and only a reviewer at scope `platform` reaches them: change their regions).
                        """
         ]
       errors: [
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     The body is not `{ "value": ... }` (with an optional `ifRev` and, from 2.0.0-rc.99, `validateOnly`), or the value does not match the key's schema (`data.errors`).
+                     The body is not `{ "value": ... }` (with an optional `ifRev` and, from 2.0.0-rc.99, `validateOnly`), or the value does not match the key's schema (`data.errors`; from 2.0.0-rc.106 also a `hostings` value listing a zone key in two regions or a hosting key in two zones).
                      """
       ,
         key: "platform-config-cross-check"
@@ -1209,6 +1212,12 @@ module.exports = exports =
         http: "409"
         description: """
                      #{since101} A write that would lower the row in force of `accountErasure.ledger.retentionDays` (also with `validateOnly`; from 0, forever, any number of days is a lowering), `data: { key, current }` with the row's value. Nothing is written, and no parameter of the API lifts it. To shorten the retention: from a core's shell, `node bin/platform-config.js set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` (recorded in that core's platform trail), or in each core's files with the key pinned there (`platform.configStore.localOnly`) while a longer row is in the store.
+                     """
+      ,
+        key: "platform-config-in-use"
+        http: "409"
+        description: """
+                     #{since106} A `hostings` value (also with `validateOnly`) that would leave a core's hosting (`core.hosting`, `default` when unset) or an active administrator grant's scope (`region:`, `zone:`, `hosting:`) out of the hierarchy: `data: { key, cores: [{ id, hosting }], coresTotal, grants: [{ userId, role, scope }], grantsTotal }` (20 cores and 20 grants at most, the totals apart). Nothing is written. The first row (none in the store yet) must list every core's hosting, `default` included, whatever the files of the core that serves the call say; a later write is judged on the hierarchy that core reads, so a core already outside it does not block other changes. Keep them in the hierarchy, or first change the cores' `core.hosting` (and restart them) and the grants. No parameter of the API lifts it; from a core's shell, `bin/platform-config.js --allow-orphans` does, recorded in that core's platform trail.
                      """
       ]
     ,
@@ -1271,7 +1280,7 @@ module.exports = exports =
           type: "array of strings"
           optional: true
           description: """
-                       #{since104} After the removal of `auth.trustedApps`: each core goes back to the trusted applications of its own files (check that the portal and the sign-in pages are listed there).
+                       #{since104} After the removal of `auth.trustedApps`: each core goes back to the trusted applications of its own files (check that the portal and the sign-in pages are listed there). #{since106} After the removal of `hostings`: the OAuth clients and publishers restricted to a region the files' hierarchy of this core does not list, as for a write.
                        """
         ]
       errors: [
@@ -1304,6 +1313,12 @@ module.exports = exports =
         description: """
                      #{since101} The row in force of `accountErasure.ledger.retentionDays` cannot be deleted through the API: it would shorten the retention of the proof of erasures (`data: { key, current }`). Nothing is removed. From a core's shell, `node bin/platform-config.js unset accountErasure.ledger.retentionDays --shorten-ledger-retention` removes it, recorded in that core's platform trail.
                      """
+      ,
+        key: "platform-config-in-use"
+        http: "409"
+        description: """
+                     #{since106} Removing the `hostings` row would leave a core's hosting or an active administrator grant's scope out of the hierarchy, judged on the files of the core that serves the call (the hierarchy it would read): the `data` of [Set a platform configuration key](#set-a-platform-configuration-key). Nothing is removed.
+                     """
       ]
     ,
       id: "platform-config-seed"
@@ -1311,7 +1326,7 @@ module.exports = exports =
       title: "Seed the platform configuration from a core's files"
       http: "POST /system/admin/platform-config/seed"
       description: """
-                   #{since100} Copies the local values of the named keys on the core that answers (its files, environment and command line) into the platform store, for each key that has no row yet: the API form of `node bin/platform-config.js seed`, with the refusals of the API. Each key meets the refusals of a write of that key (lockdown, capability permission, `ownerOnly`, pin): when one key is refused, nothing is written. The checks across keys and the lockout guard of the portal's origins are not run: what this core reads does not change, but what the other cores read can. #{since104} The two guards that speak for the other cores are run on what the seed would write: the value of `auth.trustedApps` must trust the portal calling, and a session without a second factor may not seed `admin.session.requireMfa` or `services.mfa.active` (`409 would-lock-out`, nothing written). Recorded in the platform trail as `system.platformConfig.seed`, with the values.
+                   #{since100} Copies the local values of the named keys on the core that answers (its files, environment and command line) into the platform store, for each key that has no row yet: the API form of `node bin/platform-config.js seed`, with the refusals of the API. Each key meets the refusals of a write of that key (lockdown, capability permission, `ownerOnly`, pin): when one key is refused, nothing is written. The checks across keys and the lockout guard of the portal's origins are not run: what this core reads does not change, but what the other cores read can. #{since104} The two guards that speak for the other cores are run on what the seed would write: the value of `auth.trustedApps` must trust the portal calling, and a session without a second factor may not seed `admin.session.requireMfa` or `services.mfa.active` (`409 would-lock-out`, nothing written). #{since106} So is the in-use guard of `hostings` (`409 platform-config-in-use`). Recorded in the platform trail as `system.platformConfig.seed`, with the values.
 
                    Skipped (listed in `skipped`, also by the command): a key that already has a row, a key whose local value is null or empty, or is the default the release ships (as a row it would replace what another core's files set), or does not match the key's schema (from 2.0.0-rc.104 also a sign-in policy value a row cannot hold: a limiter laxer than the shipped default, the second factor off, a trusted-apps entry trusting every origin or near any).
 
@@ -1356,7 +1371,7 @@ module.exports = exports =
           type: "array of strings"
           optional: true
           description: """
-                       #{since104} When `auth.trustedApps` was written: the warnings of [Set a platform configuration key](#set-a-platform-configuration-key) for that value.
+                       #{since104} When `auth.trustedApps` was written: the warnings of [Set a platform configuration key](#set-a-platform-configuration-key) for that value. #{since106} Likewise when `hostings` was written.
                        """
         ]
       errors: [
@@ -1394,6 +1409,12 @@ module.exports = exports =
         http: "409"
         description: """
                      #{since104} The `auth.trustedApps` value the seed would write no longer trusts the portal from the request's origin (`data: { key, origin, appId }`), or an administrator session whose sign-in did not pass a second factor would seed `admin.session.requireMfa` or `services.mfa.active` (`data: { key, secondFactor: false }`). Nothing is written.
+                     """
+      ,
+        key: "platform-config-in-use"
+        http: "409"
+        description: """
+                     #{since106} The `hostings` value the seed would write (the first row of the store) leaves a core's hosting or an active administrator grant's scope out of the hierarchy: every core's hosting must be listed, `default` included, whatever this core's files say. The `data` of [Set a platform configuration key](#set-a-platform-configuration-key). Nothing is written.
                      """
       ]
     ]
@@ -2270,7 +2291,9 @@ module.exports = exports =
           key: "cores"
           type: "array of objects"
           description: """
-                       One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean), `userCount`; from 2.0.0-rc.99 also `release` (the open-pryv.io version the core recorded at its last start, or `null`) and `secretFingerprints`.
+                       One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean: the core takes new accounts), `userCount`; from 2.0.0-rc.99 also `release` (the open-pryv.io version the core recorded at its last start, or `null`) and `secretFingerprints`.
+
+                       #{since106} Also why a core is closed to new accounts, and where it sits in the hierarchy: `closed` (an administrator closed it with [Open or close a core to new accounts](#open-or-close-a-core-to-new-accounts); then `closedAt`, milliseconds since the epoch, and `closedBy`, the administrator's account id, or `admin-key` or `setup`), `closedInFiles` (`core.available: false` in the core's own files), `joined` (the core started and joined the platform; a pre-registered core has not), `place` (`{ region, zone }` of the core's hosting in the `hostings` hierarchy the answering core reads, or `null`) and `hierarchy` (whether there is a hierarchy at all, so that a hosting the hierarchy does not list is told from no hierarchy).
 
                        `secretFingerprints` maps the platform-wide secrets of the core's own files to 8 hex characters computed from the secret: two cores that show the same fingerprint hold the same value, a core that differs holds another one. No value leaves a core. Keys: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey`, `storages.engines.rqlite.auth.password`. A key is absent when the secret is not set on that core, or is too weak to fingerprint (shorter than 16 characters, a placeholder, or a value published for development). Answered to the holders of `config:security` at scope `platform` (the admin key included); `{}` for anyone else, and for a core of an earlier release. See [Comparing the secrets of the cores](/customer-resources/platform-configuration/#comparing-the-secrets-of-the-cores).
                        """
@@ -2364,12 +2387,103 @@ module.exports = exports =
                        """
         ]
     ,
+      id: "core-set-availability"
+      type: "method"
+      title: "Open or close a core to new accounts"
+      http: "PUT /system/admin/cores/{coreId}/availability"
+      description: """
+                   #{since106} Closes a core to new accounts, or opens it again, from any core (a core that is down can be closed from another one). A closed core is no longer chosen for a registration and [Get hostings](/reference-system/#get-hostings) counts it as unavailable; its accounts keep working as before. The closure is recorded in the core's entry of the platform store (`closed`, with when and by whom) and kept over the restarts of a core of this release or later. See [Closing a core to new accounts](/customer-resources/platform-configuration/#closing-a-core-to-new-accounts).
+
+                   `core.available: false` in a core's own files still wins: such a core cannot be opened here. Closing a core already closed keeps its first `closedAt` and `closedBy`; opening a core that is open changes nothing.
+
+                   **What it does not change:** the registration itself. On a single-core platform registrations still create accounts on the core, and with every core closed a registration that asks no hosting still lands on the core that receives it: the answer's `warnings` says so in both cases. A core of an earlier release rewrites its entry without the closure at its next start, and `bin/bootstrap.js new-core --replace` writes a fresh entry (its join acknowledgement opens the replacement).
+
+                   Recorded in the platform trail (`system.cores.setAvailability`, target the core id, with `available` and `closed` before and after). Answered with `Cache-Control: no-store`.
+
+                   #{credential("cores:write", false)} The session also needs `cores:availability`; both come only from a grant at scope `platform` (roles `owner` and `operator`). #{stepUp} The lockdown of `cores` refuses it, and so does a lockdown that refuses the permission `cores:availability` (the `gitops` profile does).
+                   """
+      params:
+        properties: [
+          key: "coreId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The core's id, as [List cores](#list-cores) lists it.
+                       """
+        ,
+          key: "available"
+          type: "boolean"
+          description: """
+                       `false` closes the core to new accounts, `true` opens it.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "core"
+          type: "object"
+          description: """
+                       The core after the call, read back from the platform store: `id`, `available`, `closed`, `closedAt` and `closedBy` (when an administrator closed it), `closedInFiles`, `joined`, as in [List cores](#list-cores).
+                       """
+        ,
+          key: "warnings"
+          type: "array of strings"
+          optional: true
+          description: """
+                       When the closure does not keep new accounts out: the platform runs a single core, or every core is now closed.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     The body is not `{ "available": true | false }`.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without `cores:availability` from a grant at scope `platform` (`data.permission: "cores:availability"`), or without a recent second factor (`data.stepUp: true`).
+                     """
+      ,
+        key: "admin-lockdown-capability"
+        http: "403"
+        description: """
+                     This core's lockdown of `cores` refuses it.
+                     """
+      ,
+        key: "admin-lockdown-permission"
+        http: "403"
+        description: """
+                     This core's lockdown refuses the permission `cores:availability` (`data.permission`), as the `gitops` profile does: there, each core's `core.available` decides.
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No core of that id.
+                     """
+      ,
+        key: "core-not-joined"
+        http: "409"
+        description: """
+                     Opening a core that did not join the platform yet (`data.coreId`): its join acknowledgement opens it.
+                     """
+      ,
+        key: "core-closed-in-files"
+        http: "409"
+        description: """
+                     Opening a core whose own files say `core.available: false` (`data.coreId`): change them on that core and restart it.
+                     """
+      ]
+    ,
       id: "ack-core"
       type: "method"
       title: "Acknowledge a core (bootstrap)"
       http: "POST /system/admin/cores/ack"
       description: """
-                   Called by a freshly bootstrapped core to acknowledge joining the cluster. Flips the core to `available: true` and returns a cluster snapshot. **Authenticated by a one-time join token in the request body**, not the admin key. Operators normally trigger this indirectly via `bin/bootstrap.js`.
+                   Called by a freshly bootstrapped core to acknowledge joining the cluster. Flips the core to `available: true` and returns a cluster snapshot. #{since106} The core is opened unless its own files say `core.available: false` or an administrator closed it ([Open or close a core to new accounts](#open-or-close-a-core-to-new-accounts)). **Authenticated by a one-time join token in the request body**, not the admin key. Operators normally trigger this indirectly via `bin/bootstrap.js`.
                    """
       result:
         http: "200 OK"
@@ -3622,10 +3736,10 @@ module.exports = exports =
                  The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:
 
                  - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
-                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
+                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. From 2.0.0-rc.106, `set`, `unset`, `seed`, `import` and `revert` refuse a `hostings` hierarchy that leaves a core's hosting or an active administrator grant's scope out, as the API does, unless `--allow-orphans` (`--force` does not lift it): such a write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when that record cannot be written. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
                  - **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).
                  - **admin.js cmc audit-peers**, from 2.0.0-rc.100: the consent relationships whose counterparty does not verify against its host, or is outside `cmc.allowedPeerHosts` (read-only, run it on every core, recorded in the platform trail). See [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers).
-                 - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`. From 2.0.0-rc.101 `revoke-token <core> --ip <ip>` (and the rollback of a failed `new-core`) also removes the core's pre-registration, so `new-core` can issue again for that id without `--replace`; `new-core --replace` with another `--ip` removes the previous IP from `lsc.<domain>` unless another core has it. See [Single node to cluster](/customer-resources/single-node-to-cluster/).
+                 - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`. From 2.0.0-rc.101 `revoke-token <core> --ip <ip>` (and the rollback of a failed `new-core`) also removes the core's pre-registration, so `new-core` can issue again for that id without `--replace`; `new-core --replace` with another `--ip` removes the previous IP from `lsc.<domain>` unless another core has it. From 2.0.0-rc.106 `revoke-token` (and the rollback of `new-core`) undoes only a pre-registered core that never started: the entry and the DNS records of a core that joined are left alone, also when it is closed to new accounts. See [Single node to cluster](/customer-resources/single-node-to-cluster/).
                  - **cmc-scrub-credentials.js**: removes, in place, the access tokens older records kept: the CMC records, and with `--legacy-collector` (from 2.0.0-rc.100; every field of a record and the copies in accesses' `clientData` from 2.0.0-rc.101) the records of a legacy collector app. `--dry-run` first, `--report <file>`. After a rewrite: restart the workers of each core, run the dry run again until it finds nothing, start a new full backup. See [Tokens left in stored records](/guides/cross-account-messaging/#for-platform-operators-tokens-left-in-stored-records).
                  - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).
                  - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `set-interval`, `set-app-name`. `set-header` is the only way to the OTLP headers.

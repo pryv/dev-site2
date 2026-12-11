@@ -1,10 +1,10 @@
 ---
 title: 'Platform configuration'
-description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy, the services settings and the sign-in policy with each core's own minimum included), what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, the history and how to revert a change, and lockdown with its ready-made profiles."
+description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy, the services settings, the sign-in policy with each core's own minimum and the hostings hierarchy included), what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, closing a core to new accounts, the history and how to revert a change, and lockdown with its ready-made profiles."
 ---
 
 
-A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101; the mail, certificate, OAuth, cross-account messaging, delegation, shared secrets and setup settings from 2.0.0-rc.103; the sign-in policy from 2.0.0-rc.104), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
+A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101; the mail, certificate, OAuth, cross-account messaging, delegation, shared secrets and setup settings from 2.0.0-rc.103; the sign-in policy from 2.0.0-rc.104; the hostings hierarchy from 2.0.0-rc.106), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. Each core can **lock down** what the API may change on it.
 
 To see what a core actually runs with, and where each value comes from, read its [effective configuration](/reference-system/#get-the-effective-configuration).
 
@@ -407,6 +407,32 @@ Neither guard applies to the admin key or to `bin/platform-config.js`. They keep
 
 **Upgrading to 2.0.0-rc.104.** With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the 25 keys as read-only. On a rollback, remove them from the profile: a core refuses a `readonly` key its release does not know.
 
+### The hostings hierarchy
+
+From 2.0.0-rc.106 the `hostings` hierarchy (regions, then zones, then hostings) can be held once for the whole platform. It is what [`GET /reg/hostings`](/reference-system/#get-hostings) lists, what a registration's `hosting` names, and what the `region:`, `zone:` and `hosting:` [scopes of administrator grants](/customer-resources/admin-roles/#scopes) and the regions of OAuth clients and publishers are matched against.
+
+| Key | Value | Applies | Write needs |
+|---|---|---|---|
+| `hostings` | `{ regions: { <region>: { zones: { <zone>: { hostings: { <hosting>: {...} } } } } } }` | at once | `config:write`, `config:security`, step-up |
+
+- **One row for the whole hierarchy.** The stored value **replaces** the `hostings` value of every core's files whole; it is never merged with it: a region, zone or hosting the row leaves out is gone, even where a core's files list it. Deleting the row gives each core its files' value back.
+- **The value.** 1 to 32 regions, 0 to 32 zones per region and 0 to 32 hostings per zone; each key 1 to 64 characters of `A-Z a-z 0-9 . _ -`, starting with a letter or a digit. A region or a zone may carry `name` and `localizedName`, a hosting `name`, `description`, `localizedDescription` and `url`; texts of 1 to 200 characters, localized texts by language code (`en`, `fr-CH`, at most 20). `available` and `availableCore` are accepted and ignored: `/reg/hostings` computes them from the cores at each read. A zone key listed in two regions, or a hosting key in two zones, is refused (`400 invalid-parameters-format`), as boot refuses it in the files.
+- **`core.hosting` stays in each core's files.** Where a core sits is still its own setting; the row only says which hostings exist and how they group.
+- **Owner only.** Whoever writes the hierarchy decides what each scoped administrator grant covers, so a write or a deletion needs `config:security` (the `owner` role) and a recent second factor.
+
+**The in-use guard.** A write (also with `validateOnly`), the deletion of the row or a [seed](#sign-in-pages-allow-lists-and-the-portals-address) after which a core's hosting (`core.hosting`, `default` when unset) or the scope of an active administrator grant would no longer be in the hierarchy is refused: `409 platform-config-in-use`, with the cores (`{ id, hosting }`) and the grants (`{ userId, role, scope }`) it would leave out, 20 of each at most, and their totals. How it is judged:
+
+- **The first row** (the store holds none yet, whether by a write or a seed) must list every core's hosting, `default` included, whatever the files of the core that serves the call say: it becomes every core's hierarchy.
+- **A later write** is judged on the hierarchy the core that serves it reads: a core already outside it does not block other changes.
+- **The deletion of the row** is judged on the files of the core that serves it (the hierarchy it would read again).
+- **OAuth clients and publishers** restricted to a region the new hierarchy drops are not refused: the answer's `warnings` counts them. No core of that region serves such a client any more, and only a reviewer at scope `platform` reaches it: change its regions.
+
+To take a hosting out: move its cores first (change their `core.hosting` and restart them), revoke or change the grants scoped to it, then write the new hierarchy. From a core's shell, `bin/platform-config.js` refuses the same writes unless [`--allow-orphans`](#editing-from-a-cores-shell-binplatform-configjs), which records the cores and grants left out in that core's platform trail.
+
+The command-line tools that read the hierarchy (`bin/admin.js roles list` and `roles grant`, the regions of `bin/oauth-client.js`) read the row too. `bin/check-config.js` notes that a store row may replace the `hostings` of the files it checks.
+
+**Upgrading to 2.0.0-rc.106.** Write the row only once every core runs this release: a core of an earlier release ignores it and keeps its files' hierarchy, so its grants, OAuth regions and `/reg/hostings` would differ. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists `hostings` as read-only. On a rollback, remove it from the profile.
+
 ## Pinning keys to a core's files: `platform.configStore`
 
 From 2.0.0-rc.93 a core can refuse what the store holds, in its own configuration file (never in the store):
@@ -491,9 +517,10 @@ node bin/platform-config.js revert <rev>     # from 2.0.0-rc.99
 node bin/platform-config.js files-report     # from 2.0.0-rc.99
 node bin/platform-config.js set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention   # from 2.0.0-rc.101
 node bin/platform-config.js unset accountErasure.ledger.retentionDays --shorten-ledger-retention       # from 2.0.0-rc.101
+node bin/platform-config.js set hostings <value> --allow-orphans   # from 2.0.0-rc.106, also with unset, seed, import, revert
 ```
 
-`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses; from 2.0.0-rc.100 also a value that is the default the release ships; from 2.0.0-rc.101 a key outside the schema given with `--keys` refuses the whole seed before anything is written, where the keys listed before it were written without a revision bump nor a history entry); the API form is [`POST /system/admin/platform-config/seed`](#sign-in-pages-allow-lists-and-the-portals-address). `export` prints the rows as JSON (from 2.0.0-rc.101 the tool's console logs go to stderr, so the output can be piped even with console logs on); `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. From 2.0.0-rc.101 they and `unset` refuse to lower or delete the row in force of `accountErasure.ledger.retentionDays`, `--force` or not; `set` and `unset` of that key with `--shorten-ledger-retention` do it, recorded in the core's platform trail ([only lengthens](#the-erasure-ledgers-retention-only-lengthens)). From 2.0.0-rc.103 `import` and `revert` check that rule before their first write: a file or revision that would shorten the retention is refused whole ("nothing imported" / "nothing reverted"); up to 2.0.0-rc.102 they stopped part way, after earlier keys were written. After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail, except a shortening of the erasure ledger's retention (`admin.cli.platformConfig.ledgerRetentionShortened`). The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
+`set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses; from 2.0.0-rc.100 also a value that is the default the release ships; from 2.0.0-rc.101 a key outside the schema given with `--keys` refuses the whole seed before anything is written, where the keys listed before it were written without a revision bump nor a history entry); the API form is [`POST /system/admin/platform-config/seed`](#sign-in-pages-allow-lists-and-the-portals-address). `export` prints the rows as JSON (from 2.0.0-rc.101 the tool's console logs go to stderr, so the output can be piped even with console logs on); `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. From 2.0.0-rc.101 they and `unset` refuse to lower or delete the row in force of `accountErasure.ledger.retentionDays`, `--force` or not; `set` and `unset` of that key with `--shorten-ledger-retention` do it, recorded in the core's platform trail ([only lengthens](#the-erasure-ledgers-retention-only-lengthens)). From 2.0.0-rc.103 `import` and `revert` check that rule before their first write: a file or revision that would shorten the retention is refused whole ("nothing imported" / "nothing reverted"); up to 2.0.0-rc.102 they stopped part way, after earlier keys were written. From 2.0.0-rc.106 `set`, `unset`, `seed`, `import` and `revert` run the [in-use guard of the hostings hierarchy](#the-hostings-hierarchy) as the API does: a hierarchy that leaves a core's hosting or an active administrator grant's scope out is refused (`import` and `revert` refuse the whole file or revision), and they print the warnings about OAuth clients and publishers. `--force` does not lift it; `--allow-orphans` does, with these five commands only: the write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when the tool cannot write that record (run it as the operating-system user the server runs as). After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail, except a shortening of the erasure ledger's retention (`admin.cli.platformConfig.ledgerRetentionShortened`) and, from 2.0.0-rc.106, a hostings hierarchy written with `--allow-orphans` (`admin.cli.platformConfig.orphansAllowed`). The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
 
 Shell access to a core is the operator's proof: the tool does not ask for a second factor and is not bound by the core's lockdown.
 
@@ -581,6 +608,38 @@ curl -H 'Authorization: AdminSession <token>' \
 
 Each restart asked is recorded in the [platform trail](/customer-resources/admin-audit/) (`system.coreWorkers.restart`, with the core id).
 
+## Closing a core to new accounts
+
+From 2.0.0-rc.106, [`PUT /system/admin/cores/{coreId}/availability`](/reference-admin/#open-or-close-a-core-to-new-accounts) with `{ "available": false }` closes a core to new accounts, and `{ "available": true }` opens it again, without touching that core's files. Send it to any core: a core that is down can be closed from another one. A closed core is no longer chosen for a registration, and `/reg/hostings` counts it as unavailable (a hosting whose cores are all closed is listed with `available: false`); the accounts it holds keep working.
+
+```bash
+curl -X PUT -H 'Authorization: AdminSession <token>' -H 'Content-Type: application/json' \
+  "https://core-a.example.com/system/admin/cores/core-b/availability" \
+  -d '{ "available": false }'
+```
+
+It needs `cores:write` and the permission `cores:availability`, both from a grant at scope `platform` (roles `owner` and `operator`), with a recent second factor, or the admin key in scope `full`. The [lockdown](#lockdown) of `cores` refuses it, and so does a lockdown that refuses the permission `cores:availability` (the `gitops` profile does), while the restart of a core's workers stays allowed.
+
+**Two causes of a closure.** [`GET /system/admin/cores`](/reference-admin/#list-cores) tells them apart for each core:
+
+| Field | Means |
+|---|---|
+| `closed` (with `closedAt`, `closedBy`) | an administrator closed the core through this route |
+| `closedInFiles` | the core's own files say `core.available: false` |
+| `joined` | the core started and joined the platform (a pre-registered core has not) |
+| `place`, `hierarchy` | where the core's hosting sits in the [hostings hierarchy](#the-hostings-hierarchy) (`{ region, zone }`, or `null`), and whether there is a hierarchy at all |
+
+The files win: opening a core whose files say `core.available: false` answers `409 core-closed-in-files` (change its files and restart it), and opening a core that has not joined yet answers `409 core-not-joined` (its join acknowledgement opens it). From this release the join acknowledgement no longer opens a core an administrator closed.
+
+**What it does not do:**
+
+- It does not change the registration itself. On a single-core platform registrations still create accounts on the core, and with every core closed a registration that asks no hosting still lands on the core that receives it. The answer's `warnings` says so in both cases.
+- A closure is kept over the restarts of a core of 2.0.0-rc.106 or later. A core of an earlier release rewrites its entry without it at its next start, and `bin/bootstrap.js new-core --replace` writes a fresh entry (its acknowledgement opens the replacement): close it again afterwards.
+
+From the same release, `bin/bootstrap.js revoke-token <coreId> --ip <ip>` (and the rollback of a failed `new-core`) removes only a pre-registered core that never started: the entry and DNS records of a core that joined are left alone, also when it is closed.
+
+Each call is recorded in the [platform trail](/customer-resources/admin-audit/) (`system.cores.setAvailability`, with the core id, and `available` and `closed` before and after).
+
 ## How a change spreads
 
 The process that writes reloads at once and tells the other workers of its core. Every other process checks the store's revision every `platform.configPollSeconds` (default 15, from 1 to 3600) and reloads when it moved. A key that does not apply at once waits for a restart: see [When a change applies](#when-a-change-applies).
@@ -599,10 +658,13 @@ admin:
       certs: hidden
     platformConfig:
       readonly: [service.name]
+    permissions:
+      refused: [dns:zone, cores:availability]
 ```
 
 - **`capabilities.<capability>`**: `editable` (the default), `readonly` or `hidden`. The writes of a `readonly` or `hidden` capability answer `403 admin-lockdown-capability`; their reads still work. `hidden` also leaves the capability out of the portal context, so the portal does not show the module.
 - **`platformConfig.readonly`**: writing or deleting one of these platform configuration keys answers `403 admin-lockdown-key`. A key whose own capability is locked is refused too.
+- **`permissions.refused`** (from 2.0.0-rc.98): the acts only that permission allows are refused (`403 admin-lockdown-permission`, `data.permission`), the rest of its capability staying editable. Two names: `dns:zone` (the bare domain's row `@` written or deleted, a static entry of the files moved to the store: see [The bare domain in the platform store](/customer-resources/dns-config/#the-bare-domain-in-the-platform-store)) and, from 2.0.0-rc.106, `cores:availability` ([a core opened or closed to new accounts](#closing-a-core-to-new-accounts); the restart of a core's workers stays allowed, and each core's `core.available` decides). A release that does not know a name refuses to start with it: on a rollback, remove it.
 
 The capability names: `setup`, `roles`, `claimCodes`, `users`, `invitations`, `cores`, `config`, `configEffective`, `certs`, `dns`, `mail`, `observability`, `migrations`, `integrity`, `audit`, `erasures`, `extId`, `autoDeletion`, `delegation`, `oauthClients`, `publishers`, `bootstrap`, and from 2.0.0-rc.97 `managedStorage`. A capability is named like the first part of the [permissions](/customer-resources/admin-roles/#permissions) that act on it.
 
@@ -619,7 +681,7 @@ Ready to copy from `config/lockdown-profiles/` of the release into a core's `ove
 | Profile | Assumes | Locks |
 |---|---|---|
 | `dokku` | a PaaS terminates TLS and renews certificates, DNS is managed by the PaaS and the DNS provider, a single core deployed from an image | `certs`, `dns`, `bootstrap` hidden |
-| `gitops` | every core's files come from a repository and a pipeline, which also adds cores; platform-wide settings keep coming from the files | `bootstrap` hidden; every key the platform store can hold read-only |
+| `gitops` | every core's files come from a repository and a pipeline, which also adds cores; platform-wide settings keep coming from the files | `bootstrap` hidden; every key the platform store can hold read-only (from 2.0.0-rc.106 `hostings` included); the permissions `dns:zone` and, from 2.0.0-rc.106, `cores:availability` refused (each core's `core.available` decides; the restart of a core's workers stays allowed) |
 | `behind-cloudflare` | a front proxy or CDN terminates TLS with its own certificates and the DNS zone is at its provider | `certs`, `dns` hidden |
 | `air-gap` | no outbound connection, cores installed from the operator's own media | `observability`, `bootstrap` hidden |
 

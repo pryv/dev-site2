@@ -1566,6 +1566,8 @@ module.exports = exports =
                     Get the list of all available hostings for data storage locations.
 
                     The keys of the `hostings` objects are the values the `hosting` parameter of [Create user](#create-user) accepts. On a multi-core platform, a core configured without a hosting (`core:hosting`) belongs to the hosting `default`; without a `hostings` configuration the only key listed is `default`, and it stands for any core. Cores of different hostings may fall under different rules (a jurisdiction, a regulation): from open-pryv.io 2.0.0-rc.90 a registration for a hosting that no available core serves is refused rather than placed on another core.
+
+                    From open-pryv.io 2.0.0-rc.106 the hierarchy can be held once for the whole platform in the platform store (key `hostings`, which replaces the configuration files' value on every core: see [The hostings hierarchy](/customer-resources/platform-configuration/#the-hostings-hierarchy)), and an administrator can close a core to new accounts ([Open or close a core to new accounts](/reference-admin/#open-or-close-a-core-to-new-accounts)): a hosting whose cores are all closed is listed with `available: false`.
                     """
         params:
           properties: []
