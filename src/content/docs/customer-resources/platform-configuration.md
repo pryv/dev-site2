@@ -139,7 +139,7 @@ From 2.0.0-rc.101 these settings can be held once for the whole platform, from t
 | `account.autoDeletion.reminders.leadDays` | 1 to 20 numbers of days (1 to 36 500), in decreasing order | at once | owner |
 | `account.autoDeletion.maxDeletionsPerPass` | 0 to 100 000 | at once | owner |
 | `account.autoDeletion.sweepIntervalMs` | 60 000 ms to 7 days | `restart` | owner |
-| `account.autoDeletion.suspension.graceDays` (from 2.0.0-rc.105) | 0 to 365 days | at once | owner |
+| `account.autoDeletion.suspension.graceDays` (from 2.0.0-rc.106) | 0 to 365 days | at once | owner |
 | `managedStorage.onUserDelete` | `keep` or `erase` | at once | owner, `managedStorage:write` |
 | `managedStorage.retentionDays` | 1 to 36 500 days | at once | owner, `managedStorage:write` |
 | `accountErasure.ledger.retentionDays` | 0 (forever) to 36 500 days; [only lengthens](#the-erasure-ledgers-retention-only-lengthens) | at once, at the next pass of the sweep | owner |
@@ -197,9 +197,9 @@ From 2.0.0-rc.103 the settings of the services below can be held once for the wh
 | Key | Value | Applies | Write needs |
 |---|---|---|---|
 | `services.email.enabled` | `true` or `false` | at once | step-up |
-| `services.email.sendWelcome`, `sendResetPassword`, `sendVerifyEmail`, `sendMfaChange`, `sendExternalIdReleased`, `sendAccountDeletionScheduled`, `sendAccountDeletionReminder`, `sendAccountDeletionBlocked`, `sendAccountSuspended` (from 2.0.0-rc.105), `sendAccountTransferNamed`, `sendAccountTransferClaim`, `sendAccountTransferStarted`, `sendAccountTransferCancelled`, `sendAccountTransferLapsed`, `sendAccountTransferCompleted`, `sendOauthReviewDecision` | `true` or `false` | at once | step-up |
+| `services.email.sendWelcome`, `sendResetPassword`, `sendVerifyEmail`, `sendMfaChange`, `sendExternalIdReleased`, `sendAccountDeletionScheduled`, `sendAccountDeletionReminder`, `sendAccountDeletionBlocked`, `sendAccountSuspended` (from 2.0.0-rc.106), `sendAccountTransferNamed`, `sendAccountTransferClaim`, `sendAccountTransferStarted`, `sendAccountTransferCancelled`, `sendAccountTransferLapsed`, `sendAccountTransferCompleted`, `sendOauthReviewDecision` | `true` or `false` | at once | step-up |
 | `services.email.maxPerHour` | 1 to 100 000 | at once | step-up |
-| `services.email.welcomeTemplate`, `resetPasswordTemplate`, `verifyEmailTemplate`, `emailChallengeTemplate`, `mfaChangeTemplate`, `externalIdReleasedTemplate`, `accountDeletionScheduledTemplate`, `accountDeletionReminderTemplate`, `accountDeletionBlockedTemplate`, `accountSuspendedTemplate` (from 2.0.0-rc.105), `accountTransferNamedTemplate`, `accountTransferClaimTemplate`, `accountTransferStartedTemplate`, `accountTransferCancelledTemplate`, `accountTransferLapsedTemplate`, `accountTransferCompletedTemplate`, `oauthReviewDecisionTemplate` | a template name: 1 to 100 letters, digits, `_` and `-`, starting with a letter or a digit | at once | owner |
+| `services.email.welcomeTemplate`, `resetPasswordTemplate`, `verifyEmailTemplate`, `emailChallengeTemplate`, `mfaChangeTemplate`, `externalIdReleasedTemplate`, `accountDeletionScheduledTemplate`, `accountDeletionReminderTemplate`, `accountDeletionBlockedTemplate`, `accountSuspendedTemplate` (from 2.0.0-rc.106), `accountTransferNamedTemplate`, `accountTransferClaimTemplate`, `accountTransferStartedTemplate`, `accountTransferCancelledTemplate`, `accountTransferLapsedTemplate`, `accountTransferCompletedTemplate`, `oauthReviewDecisionTemplate` | a template name: 1 to 100 letters, digits, `_` and `-`, starting with a letter or a digit | at once | owner |
 | `services.email.templateLinkHosts` | up to 100 host names (no scheme, `/`, `@` nor `:`) | at once | owner |
 | `services.email.from.name` | up to 200 characters, no control character, `<`, `>` nor `"` | `restart` | owner |
 | `services.email.from.address` | an address `local@domain`, up to 254 characters | `restart` | owner |

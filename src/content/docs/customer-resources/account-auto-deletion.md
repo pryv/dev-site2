@@ -3,7 +3,7 @@ title: 'Account auto-deletion'
 description: How a Pryv.io platform deletes accounts, or hands them over to a beneficiary, at a date their holder chose or after a period without use, with reminder mails, a minimum notice, an optional suspension before the erasure and an optional operator preset. Settings, safeguards, mail templates and what the holder sees.
 ---
 
-An account can be deleted automatically, at a date its holder chose, or after a period without use. The period is either the holder's choice or a preset of the platform. Reminder mails go out before the deletion, and no account is deleted without notice. From open-pryv.io 2.0.0-rc.105 a platform may also suspend an account at its deadline and erase it only after a grace period (off by default, see [Suspension before erasure](#suspension-before-erasure)).
+An account can be deleted automatically, at a date its holder chose, or after a period without use. The period is either the holder's choice or a preset of the platform. Reminder mails go out before the deletion, and no account is deleted without notice. From open-pryv.io 2.0.0-rc.106 a platform may also suspend an account at its deadline and erase it only after a grace period (off by default, see [Suspension before erasure](#suspension-before-erasure)).
 
 **Default: nothing is deleted.** A platform has no preset out of the box, so an account is only ever scheduled for deletion because its holder asked for it, and only where the platform allows its holders to delete their own account (see [Self-deletion](#self-deletion-user-accountdelete)).
 
@@ -63,23 +63,23 @@ Each core runs one sweep, in one of its API workers, every `sweepIntervalMs` (de
 1. computes the latest use and the deadline, and sends the reminders that are due;
 2. when the account is due, reads its latest use again (a sign-in may have just happened);
 3. runs the same checks as a direct account deletion. When one refuses (for example, the account controls a delegated account that has no email address of its own; from open-pryv.io 2.0.0-rc.99, an address still awaiting verification counts as none), the schedule is held (`blocked`), the holder is mailed once, and the check is retried at each pass without further mail;
-4. deletes the account exactly as a direct deletion does: its data, attachments, high-frequency series and accesses, its delegations and cross-account relationships (the counterparties are notified), and its audit log according to `audit.onUserDelete`. What an erasure leaves on disk, and how late work for an erased account is refused, is described under [erased accounts](/customer-resources/backup/#erased-accounts-on-disk-and-in-the-database). With a [grace period](#suspension-before-erasure) (from 2.0.0-rc.105), a `delete` schedule suspends the account at this step instead, and the erasure comes at the end of the grace.
+4. deletes the account exactly as a direct deletion does: its data, attachments, high-frequency series and accesses, its delegations and cross-account relationships (the counterparties are notified), and its audit log according to `audit.onUserDelete`. What an erasure leaves on disk, and how late work for an erased account is refused, is described under [erased accounts](/customer-resources/backup/#erased-accounts-on-disk-and-in-the-database). With a [grace period](#suspension-before-erasure) (from 2.0.0-rc.106), a `delete` schedule suspends the account at this step instead, and the erasure comes at the end of the grace.
 
 Safeguards:
 
-- **`dryRun: true`** makes the sweep log the reminders it would send and the accounts it would delete, and do neither. Run it first when you set a preset on a platform with dormant accounts, to see the numbers. From 2.0.0-rc.105 it also logs the accounts it would suspend, and erases no suspended account.
-- **`maxDeletionsPerPass`** (default 20) caps the deletions of one pass; the rest wait for the next. It limits the damage of a configuration mistake. From 2.0.0-rc.105 it also caps the suspensions a pass starts (the same number, counted apart).
+- **`dryRun: true`** makes the sweep log the reminders it would send and the accounts it would delete, and do neither. Run it first when you set a preset on a platform with dormant accounts, to see the numbers. From 2.0.0-rc.106 it also logs the accounts it would suspend, and erases no suspended account.
+- **`maxDeletionsPerPass`** (default 20) caps the deletions of one pass; the rest wait for the next. It limits the damage of a configuration mistake. From 2.0.0-rc.106 it also caps the suspensions a pass starts (the same number, counted apart).
 - A pass still running when the next is due is not doubled.
 - An erasure interrupted halfway (a crash, a failed step) is completed at the next pass.
 - Each deletion is logged at warning level before it starts and once it is done (username, trigger, whether the policy was the holder's or the platform's, deadline, when the notices were sent; never an email address). With `audit.onUserDelete: keep`, an audit record of the deletion is kept as well (`account.autoDeletion.erase`; from 2.0.0-rc.91 it no longer holds the username, and is followed by the [`account.deleted` record](/guides/audit-logs/#the-deletion-of-the-account) every erasure writes under `keep`). Since 2.0.0-rc.89, every deletion also leaves a durable record without personal content (the trigger `date` or `inactivity` included, and `transfer-fallback` from the release after 2.0.0-rc.89), kept after the account is gone: see [the erasure ledger](/customer-resources/backup/#proof-of-erasure-the-erasure-ledger).
 
-By default there is no grace period after the deadline: the 1-day last notice, the minimum notice, the per-pass cap and the dry run are the safeguards. A holder who comes back before the deadline only needs to sign in. From 2.0.0-rc.105 you can set a grace period: see [Suspension before erasure](#suspension-before-erasure).
+By default there is no grace period after the deadline: the 1-day last notice, the minimum notice, the per-pass cap and the dry run are the safeguards. A holder who comes back before the deadline only needs to sign in. From 2.0.0-rc.106 you can set a grace period: see [Suspension before erasure](#suspension-before-erasure).
 
 From 2.0.0-rc.90, a pass never acts on a schedule changed while it checks the account: it reads the holder's setting, the schedule and the transfer again right before it erases, opens or ends a claim window, and a last time once the erasure is recorded as in progress. A change made meanwhile (the holder moving their date, a support reset, a claim) leaves the account to the next pass.
 
 ### Suspension before erasure
 
-From open-pryv.io 2.0.0-rc.105, a core can suspend an account at its deadline and erase it only after a grace period, so a holder who missed the reminders can still get the account back. It is opt-in: `account.autoDeletion.suspension.graceDays` is `0` by default, and accounts are then erased at their deadline as described above. Set it per core (0 to 365 days) in the files, or for the whole platform in the [platform store](/customer-resources/platform-configuration/#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy) (owner only; the `gitops` lockdown profile lists it as read-only). 30 days is a sensible value. **State it in your privacy notice:** the data of a suspended account is kept that many days longer than the deadline its holder was told.
+From open-pryv.io 2.0.0-rc.106, a core can suspend an account at its deadline and erase it only after a grace period, so a holder who missed the reminders can still get the account back. It is opt-in: `account.autoDeletion.suspension.graceDays` is `0` by default, and accounts are then erased at their deadline as described above. Set it per core (0 to 365 days) in the files, or for the whole platform in the [platform store](/customer-resources/platform-configuration/#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy) (owner only; the `gitops` lockdown profile lists it as read-only). 30 days is a sensible value. **State it in your privacy notice:** the data of a suspended account is kept that many days longer than the deadline its holder was told.
 
 **When an account is suspended.** With a grace above 0, a due `delete` schedule (a date the holder chose, a period without use, your preset) goes through the same checks as an erasure (the latest use read again, the deletion guards, the last look at the schedule) and the sweep then suspends the account instead of erasing it. The erasure date (`eraseAt`) is fixed at that moment, `graceDays` later: changing the setting afterwards does not move it for accounts already suspended. A deletion guard objecting at the deadline holds the schedule as before (`blocked`, the account is not suspended). `maxDeletionsPerPass` caps the suspensions of a pass as well (counted apart from the erasures), and `dryRun: true` only logs the accounts it would suspend. Each suspension is logged at warning level and recorded in the account's own audit trail (`account.autoDeletion.suspend`). Transfers are never suspended: their claim window and fallback are unchanged, and a `delete` fallback erases the account without a suspension. [Service info](/reference/#service-info) advertises the grace as `features.autoDeletion.suspensionGraceDays` when it is above 0.
 
@@ -124,7 +124,7 @@ For a holder who cannot sign in in time (in hospital, travelling), call [Stop a 
 - **By default the schedule restarts**: its clock starts again from now, as a sign-in would, with its full period and reminders. Your preset or the holder's own period still applies. A holder's own **date** has no clock: it is refused.
 - **`removeSetting: true` removes the holder's own schedule** (a date or a period); your preset, if any, then applies from now. The holder's schedule is their own erasure request: remove it only on their verified request. A `never` setting is never removed.
 - A transfer claim window nobody has claimed yet is cancelled, as a use of the account would; once the claimant controls the account the transfer is completed and the call answers `409`. An erasure already started cannot be stopped.
-- A [suspended](#suspension-before-erasure) account (from 2.0.0-rc.105) is unlocked by the reset, under the same rules (a holder's own date needs `removeSetting: true`); the answer says `was.suspended: true`.
+- A [suspended](#suspension-before-erasure) account (from 2.0.0-rc.106) is unlocked by the reset, under the same rules (a holder's own date needs `removeSetting: true`); the answer says `was.suspended: true`.
 
 The holder is mailed the change with your `reason` as written (keep it factual, plain text, without anyone else's data), and the account's own audit trail records it. **Set the `account-deletion-scheduled` template again first** on a platform seeded before that release: the earlier template does not show the reason and ends with the advice to change the password.
 
@@ -168,8 +168,8 @@ account:
 | `reminders.leadDays` | `[60, 30, 7, 1]` | Days before the deletion the reminders are sent; positive whole numbers, strictly decreasing. |
 | `reminders.minNoticeDays` | `7` | Minimum days between the first notice and the deletion; at least 1, and not more than `date.minLeadDays`. |
 | `sweepIntervalMs` | `21600000` (6 h) | How often the sweep runs; at least `60000` (1 min). |
-| `maxDeletionsPerPass` | `20` | Deletions per pass at most, and from 2.0.0-rc.105 suspensions per pass at most (counted apart); `0` = no limit. |
-| `suspension.graceDays` | `0` | From 2.0.0-rc.105: days a `delete` schedule keeps the account suspended between its deadline and its erasure, 0 to 365. `0`: erased at the deadline. See [Suspension before erasure](#suspension-before-erasure). |
+| `maxDeletionsPerPass` | `20` | Deletions per pass at most, and from 2.0.0-rc.106 suspensions per pass at most (counted apart); `0` = no limit. |
+| `suspension.graceDays` | `0` | From 2.0.0-rc.106: days a `delete` schedule keeps the account suspended between its deadline and its erasure, 0 to 365. `0`: erased at the deadline. See [Suspension before erasure](#suspension-before-erasure). |
 | `transfer.claimWindowDays` | `90` | How long a beneficiary has to claim an account once its transfer starts (see [Transfer to a beneficiary](#transfer-to-a-beneficiary)). |
 | `transfer.identitySecretsKey` | `null` | Key (base64, 32 bytes; YAML only, like other secrets) encrypting the beneficiaries' names and dates of birth and deriving the claim and decline links. `null`: derived from `auth.adminAccessKey`. |
 
@@ -222,7 +222,7 @@ Instead of a deletion, a holder may choose `action: transfer`: at the date, or a
 | **Confirmation** | the holder changes the setting, clearing included, or the support resets it; it names the deadline, or says nothing is scheduled | `account-deletion-scheduled` | `services.email.sendAccountDeletionScheduled` |
 | **Reminder** | at each `reminders.leadDays` before the deletion | `account-deletion-reminder` | `services.email.sendAccountDeletionReminder` |
 | **Deletion held** | a check refused the deletion (sent once) | `account-deletion-blocked` | `services.email.sendAccountDeletionBlocked` |
-| **Suspension** | from 2.0.0-rc.105, with a [grace period](#suspension-before-erasure): the account is suspended, and (grace of 2 days or more) the day before its erasure | `account-suspended` | `services.email.sendAccountSuspended` |
+| **Suspension** | from 2.0.0-rc.106, with a [grace period](#suspension-before-erasure): the account is suspended, and (grace of 2 days or more) the day before its erasure | `account-suspended` | `services.email.sendAccountSuspended` |
 | **Beneficiary named** | to the beneficiary, when named with `atSetup` (with a decline link) | `account-transfer-named` | `services.email.sendAccountTransferNamed` |
 | **Claim link** | to the beneficiary, when the claim window opens, and again 30 and 60 days later | `account-transfer-claim` | `services.email.sendAccountTransferClaim` |
 | **Transfer started** | to the holder, when the claim window opens | `account-transfer-started` | `services.email.sendAccountTransferStarted` |
@@ -232,7 +232,7 @@ Instead of a deletion, a holder may choose `action: transfer`: at the date, or a
 
 Keep the beneficiary named and claim link mails on wherever transfers are offered: without them a transfer cannot reach its beneficiary.
 
-All are on by default (up to 2.0.0-rc.90 the switches were sub-keys of `services.email.enabled`, e.g. `services.email.enabled.accountDeletionReminder`; see [Upgrading](/customer-resources/emails-setup/)), go to the account's primary address (reminders and suspension mails are also copied to its other proved addresses, see above) in its language (else `services.email.defaultLang`), and are skipped when the account has no address or the core sends no mail. A failed confirmation never fails the holder's change; with the confirmation switched off, the first reminder is the first notice. The template names can be changed with `services.email.accountDeletionScheduledTemplate`, `accountDeletionReminderTemplate`, `accountDeletionBlockedTemplate` and (from 2.0.0-rc.105) `accountSuspendedTemplate`.
+All are on by default (up to 2.0.0-rc.90 the switches were sub-keys of `services.email.enabled`, e.g. `services.email.enabled.accountDeletionReminder`; see [Upgrading](/customer-resources/emails-setup/)), go to the account's primary address (reminders and suspension mails are also copied to its other proved addresses, see above) in its language (else `services.email.defaultLang`), and are skipped when the account has no address or the core sends no mail. A failed confirmation never fails the holder's change; with the confirmation switched off, the first reminder is the first notice. The template names can be changed with `services.email.accountDeletionScheduledTemplate`, `accountDeletionReminderTemplate`, `accountDeletionBlockedTemplate` and (from 2.0.0-rc.106) `accountSuspendedTemplate`.
 
 The templates get these variables:
 
@@ -252,11 +252,11 @@ The templates get these variables:
 | `BENEFICIARY_EMAIL`, `BENEFICIARY_NAME` | the two separately (`BENEFICIARY_NAME` is never sent to the beneficiary) |
 | `FALLBACK_DELETE`, `FALLBACK_KEEP`, `IDENTITY_GIVEN`, `NOTIFY_AT_SETUP` | `'true'` or `''` |
 | `BY_OPERATOR`, `OPERATOR_REASON` | in the confirmation: `'true'` and the support's reason when the support reset the schedule, else `''` |
-| `SUSPENSION`, `GRACE_DAYS`, `ERASE_DATE` | from 2.0.0-rc.105, in the confirmation and the reminders: `'true'`, the grace in days and the date and time of the erasure (UTC) when a `delete` schedule suspends the account at the deadline (a grace above 0), else `''` |
-| `REACTIVATED`, `DATE_CLEARED` | from 2.0.0-rc.105, in the confirmation: `'true'` when it confirms a reactivation, and when that reactivation removed the holder's past date; else `''` |
-| `SUSPENDED` | from 2.0.0-rc.105, in the deletion-held mail: `'true'` when the account is suspended (the erasure at the end of the grace is held), else `''` |
+| `SUSPENSION`, `GRACE_DAYS`, `ERASE_DATE` | from 2.0.0-rc.106, in the confirmation and the reminders: `'true'`, the grace in days and the date and time of the erasure (UTC) when a `delete` schedule suspends the account at the deadline (a grace above 0), else `''` |
+| `REACTIVATED`, `DATE_CLEARED` | from 2.0.0-rc.106, in the confirmation: `'true'` when it confirms a reactivation, and when that reactivation removed the holder's past date; else `''` |
+| `SUSPENDED` | from 2.0.0-rc.106, in the deletion-held mail: `'true'` when the account is suspended (the erasure at the end of the grace is held), else `''` |
 
-The suspension mail (`account-suspended`, from 2.0.0-rc.105) gets the variables of the reminders (`USERNAME`, `DEADLINE`, `TRIGGER` and its flags, `INACTIVITY_DAYS`, `POLICY_OPERATOR`: `'true'` when your preset set the schedule, `ACCOUNT_APP_URL`, ...), with `SUSPENSION` always `'true'`, `ERASE_DATE` (date and time of the erasure, UTC), `DAYS_LEFT` (days left before the erasure), `GRACE_DAYS` and `FINAL_NOTICE` (`'true'` in the notice sent the day before the erasure). The bundled one tells the holder to sign in to the account app and reactivate the account, and to reactivate it first to download its data.
+The suspension mail (`account-suspended`, from 2.0.0-rc.106) gets the variables of the reminders (`USERNAME`, `DEADLINE`, `TRIGGER` and its flags, `INACTIVITY_DAYS`, `POLICY_OPERATOR`: `'true'` when your preset set the schedule, `ACCOUNT_APP_URL`, ...), with `SUSPENSION` always `'true'`, `ERASE_DATE` (date and time of the erasure, UTC), `DAYS_LEFT` (days left before the erasure), `GRACE_DAYS` and `FINAL_NOTICE` (`'true'` in the notice sent the day before the erasure). The bundled one tells the holder to sign in to the account app and reactivate the account, and to reactivate it first to download its data.
 
 The transfer mails also get `OPERATOR_NAME` (`service.name`), `TO_BENEFICIARY` (`'true'` in the beneficiary's copy), `CLAIM_LINK` and `DECLINE_LINK` (pages of the account app, `''` when not usable), `WINDOW_END` and `WINDOW_DAYS`, `CLAIMANT` (the account that claimed it), and `REASON` (`declined`, `owner-activity`, `delegate-activity`, `owner-change`, and `operator` for a support reset, from the release after 2.0.0-rc.89) with one flag each (`REASON_DECLINED`, ...; `operator` has none: the bundled template uses its generic "cancelled" line).
 
@@ -268,7 +268,7 @@ node bin/mail.js templates set account-deletion-scheduled en html --file compone
 # same for fr, and for account-deletion-reminder and account-deletion-blocked;
 # with transfers: the six account-transfer-* templates, and again
 # account-deletion-scheduled and account-deletion-reminder (they now say "transferred to");
-# from 2.0.0-rc.105: account-suspended, and again account-deletion-scheduled,
+# from 2.0.0-rc.106: account-suspended, and again account-deletion-scheduled,
 # account-deletion-reminder and account-deletion-blocked (suspension and reactivation)
 ```
 

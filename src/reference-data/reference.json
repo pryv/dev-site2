@@ -198,7 +198,7 @@
                 "key": "features",
                 "type": "object",
                 "optional": true,
-                "description": "Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell \"check your mailbox\" from \"ask the platform operator\"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`, and from open-pryv.io 2.0.0-rc.105 `suspensionGraceDays` when the platform [suspends accounts before their erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (the days between the suspension and the erasure; absent when it erases at the deadline); absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97). An absent key means an older server: treat the capability as unknown."
+                "description": "Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell \"check your mailbox\" from \"ask the platform operator\"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`, and from open-pryv.io 2.0.0-rc.106 `suspensionGraceDays` when the platform [suspends accounts before their erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (the days between the suspension and the erasure; absent when it erases at the deadline); absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97). An absent key means an older server: treat the capability as unknown."
               }
             ]
           },
@@ -870,7 +870,7 @@
                 {
                   "key": "account-suspended",
                   "http": "403",
-                  "description": "From open-pryv.io 2.0.0-rc.105: the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) and refuses every call made with one of its accesses (personal, delegate, app, shared, OAuth session), over every transport. To a personal access, `data.eraseAt` gives when the account is erased unless reactivated. Its holder signs in and calls [reactivate](#methods-account-account-reactivate); retrying or asking for more permissions does not help. An unknown token or an expired session keeps its own error."
+                  "description": "From open-pryv.io 2.0.0-rc.106: the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) and refuses every call made with one of its accesses (personal, delegate, app, shared, OAuth session), over every transport. To a personal access, `data.eraseAt` gives when the account is erased unless reactivated. Its holder signs in and calls [reactivate](#methods-account-account-reactivate); retrying or asking for more permissions does not help. An unknown token or an expired session keeps its own error."
                 },
                 {
                   "key": "unknown-resource",
@@ -6265,7 +6265,7 @@
               "title": "Get auto-deletion",
               "v2Tag": true,
               "http": "GET /account/auto-deletion",
-              "description": "Returns the account's auto-deletion schedule: the policy in effect and where it comes from, the holder's own setting, the latest use of the account, the deletion date and the reminders. Requires a personal access token; a delegate's token may read it (but not [change it](#methods-account-account-setAutoDeletion)). Reading it is a use of the account, like any call, except while the account is suspended.\n\nAn account can be deleted at a date its holder chose, or after a period without use, chosen by the holder or preset by the platform. By default a platform has no preset: accounts are never deleted unless their holder asks. A platform preset covers only plain accounts that have an email address (not group accounts, not accounts under a delegation), and its clock starts the first time it applies to the account. Reminder mails are sent before the deletion (by default 60, 30, 7 and 1 day before), and no account is deleted less than the platform's minimum notice (by default 7 days) after its first notice. See [Account auto-deletion](/customer-resources/account-auto-deletion/) for the platform settings.\n\nFrom open-pryv.io 2.0.0-rc.105, a platform may set a grace period (`features.autoDeletion.suspensionGraceDays` in [service info](#service-info)): at the deadline the account is then suspended (`suspended`, `eraseAt`) instead of erased, and erased at the end of the grace unless [reactivated](#methods-account-account-reactivate). A suspended account still answers this method, on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).\n\nAvailable when [service info](#service-info) advertises `features.autoDeletion`; otherwise both methods answer `unavailable-method`.",
+              "description": "Returns the account's auto-deletion schedule: the policy in effect and where it comes from, the holder's own setting, the latest use of the account, the deletion date and the reminders. Requires a personal access token; a delegate's token may read it (but not [change it](#methods-account-account-setAutoDeletion)). Reading it is a use of the account, like any call, except while the account is suspended.\n\nAn account can be deleted at a date its holder chose, or after a period without use, chosen by the holder or preset by the platform. By default a platform has no preset: accounts are never deleted unless their holder asks. A platform preset covers only plain accounts that have an email address (not group accounts, not accounts under a delegation), and its clock starts the first time it applies to the account. Reminder mails are sent before the deletion (by default 60, 30, 7 and 1 day before), and no account is deleted less than the platform's minimum notice (by default 7 days) after its first notice. See [Account auto-deletion](/customer-resources/account-auto-deletion/) for the platform settings.\n\nFrom open-pryv.io 2.0.0-rc.106, a platform may set a grace period (`features.autoDeletion.suspensionGraceDays` in [service info](#service-info)): at the deadline the account is then suspended (`suspended`, `eraseAt`) instead of erased, and erased at the end of the grace unless [reactivated](#methods-account-account-reactivate). A suspended account still answers this method, on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).\n\nAvailable when [service info](#service-info) advertises `features.autoDeletion`; otherwise both methods answer `unavailable-method`.",
               "params": {
                 "properties": []
               },
@@ -6280,7 +6280,7 @@
                       {
                         "key": "username",
                         "type": "string",
-                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.105), answered to the account's own sessions."
+                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.106), answered to the account's own sessions."
                       },
                       {
                         "key": "effective",
@@ -6433,19 +6433,19 @@
                       {
                         "key": "suspended",
                         "type": "boolean",
-                        "description": "From open-pryv.io 2.0.0-rc.105: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
+                        "description": "From open-pryv.io 2.0.0-rc.106: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
                       },
                       {
                         "key": "suspendedAt",
                         "type": "[timestamp](#data-structure-timestamp)",
                         "nullable": true,
-                        "description": "From open-pryv.io 2.0.0-rc.105: when the account was suspended, `null` when it is not."
+                        "description": "From open-pryv.io 2.0.0-rc.106: when the account was suspended, `null` when it is not."
                       },
                       {
                         "key": "eraseAt",
                         "type": "[timestamp](#data-structure-timestamp)",
                         "nullable": true,
-                        "description": "From open-pryv.io 2.0.0-rc.105: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
+                        "description": "From open-pryv.io 2.0.0-rc.106: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
                       }
                     ]
                   }
@@ -6573,7 +6573,7 @@
                       {
                         "key": "username",
                         "type": "string",
-                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.105), answered to the account's own sessions."
+                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.106), answered to the account's own sessions."
                       },
                       {
                         "key": "effective",
@@ -6726,19 +6726,19 @@
                       {
                         "key": "suspended",
                         "type": "boolean",
-                        "description": "From open-pryv.io 2.0.0-rc.105: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
+                        "description": "From open-pryv.io 2.0.0-rc.106: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
                       },
                       {
                         "key": "suspendedAt",
                         "type": "[timestamp](#data-structure-timestamp)",
                         "nullable": true,
-                        "description": "From open-pryv.io 2.0.0-rc.105: when the account was suspended, `null` when it is not."
+                        "description": "From open-pryv.io 2.0.0-rc.106: when the account was suspended, `null` when it is not."
                       },
                       {
                         "key": "eraseAt",
                         "type": "[timestamp](#data-structure-timestamp)",
                         "nullable": true,
-                        "description": "From open-pryv.io 2.0.0-rc.105: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
+                        "description": "From open-pryv.io 2.0.0-rc.106: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
                       }
                     ]
                   }
@@ -6778,7 +6778,7 @@
                 {
                   "key": "account-suspended",
                   "http": "403",
-                  "description": "From open-pryv.io 2.0.0-rc.105: the account is suspended before its erasure; [reactivate](#methods-account-account-reactivate) it first."
+                  "description": "From open-pryv.io 2.0.0-rc.106: the account is suspended before its erasure; [reactivate](#methods-account-account-reactivate) it first."
                 },
                 {
                   "key": "auto-deletion-password-required",
@@ -6918,7 +6918,7 @@
               "title": "Reactivate",
               "v2Tag": true,
               "http": "POST /account/auto-deletion/reactivate",
-              "description": "From open-pryv.io 2.0.0-rc.105. Lifts the suspension of an account [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (`suspended: true` in [get auto-deletion](#methods-account-account-getAutoDeletion)). Requires a personal access token; no password, since it only moves the erasure later. Signing in alone does not reactivate an account: call this method once signed in. A suspended account answers it on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).\n\nThe schedule restarts from now: an `inactivity` schedule with its full period and reminders; a date the holder chose has passed, so that setting is removed (`reactivated.dateCleared: true`) and the platform's policy applies afresh (its preset, or none). A delegate's token may reactivate an `inactivity` schedule, not a date the holder chose. The change is confirmed by a mail to the account's address. A successful reactivation counts as use of the account. The call answers after about half a second (more when an erasure record exists; it checks that the suspension was not written back meanwhile): show it as pending. Answers the schedule, as [get auto-deletion](#methods-account-account-getAutoDeletion) does, with `reactivated`.",
+              "description": "From open-pryv.io 2.0.0-rc.106. Lifts the suspension of an account [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (`suspended: true` in [get auto-deletion](#methods-account-account-getAutoDeletion)). Requires a personal access token; no password, since it only moves the erasure later. Signing in alone does not reactivate an account: call this method once signed in. A suspended account answers it on its HTTP route only (not in a [batch call](#methods-callBatch) nor over socket.io).\n\nThe schedule restarts from now: an `inactivity` schedule with its full period and reminders; a date the holder chose has passed, so that setting is removed (`reactivated.dateCleared: true`) and the platform's policy applies afresh (its preset, or none). A delegate's token may reactivate an `inactivity` schedule, not a date the holder chose. The change is confirmed by a mail to the account's address. A successful reactivation counts as use of the account. The call answers after about half a second (more when an erasure record exists; it checks that the suspension was not written back meanwhile): show it as pending. Answers the schedule, as [get auto-deletion](#methods-account-account-getAutoDeletion) does, with `reactivated`.",
               "params": {
                 "properties": []
               },
@@ -6933,7 +6933,7 @@
                       {
                         "key": "username",
                         "type": "string",
-                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.105), answered to the account's own sessions."
+                        "description": "The account's own username (from open-pryv.io 2.0.0-rc.106), answered to the account's own sessions."
                       },
                       {
                         "key": "effective",
@@ -7086,19 +7086,19 @@
                       {
                         "key": "suspended",
                         "type": "boolean",
-                        "description": "From open-pryv.io 2.0.0-rc.105: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
+                        "description": "From open-pryv.io 2.0.0-rc.106: `true` when the account is [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure). It then answers every call with `account-suspended`, except this method, [reactivate](#methods-account-account-reactivate), signing in and out, until it is reactivated or erased at `eraseAt`. While suspended, the schedule shown (`deadline`, `deleteAt`) is the one that suspended it."
                       },
                       {
                         "key": "suspendedAt",
                         "type": "[timestamp](#data-structure-timestamp)",
                         "nullable": true,
-                        "description": "From open-pryv.io 2.0.0-rc.105: when the account was suspended, `null` when it is not."
+                        "description": "From open-pryv.io 2.0.0-rc.106: when the account was suspended, `null` when it is not."
                       },
                       {
                         "key": "eraseAt",
                         "type": "[timestamp](#data-structure-timestamp)",
                         "nullable": true,
-                        "description": "From open-pryv.io 2.0.0-rc.105: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
+                        "description": "From open-pryv.io 2.0.0-rc.106: when a suspended account is erased unless reactivated, fixed at the suspension; `null` when it is not suspended."
                       }
                     ]
                   },
@@ -9908,7 +9908,7 @@
                         {
                           "key": "was",
                           "type": "object",
-                          "description": "The schedule before the call: `source`, `mode`, `action`, `deleteAt`, and from open-pryv.io 2.0.0-rc.105 `suspended` (`true` when the account was [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure): the reset lifted the suspension)."
+                          "description": "The schedule before the call: `source`, `mode`, `action`, `deleteAt`, and from open-pryv.io 2.0.0-rc.106 `suspended` (`true` when the account was [suspended before its erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure): the reset lifted the suspension)."
                         },
                         {
                           "key": "autoDeletion",
