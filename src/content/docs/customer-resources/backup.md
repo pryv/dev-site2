@@ -140,6 +140,8 @@ Restoring a chain applies the full backup, then every incremental run in order: 
 
 Since 2.0.0-rc.89, a restore does not bring back an account that was erased after the backup was taken: it checks the [erasure ledger](#proof-of-erasure-the-erasure-ledger) and lists such accounts under "Erased after this backup". `--restore-erased` restores them anyway. Two new exit codes: `3` (nothing restored, every account was erased after the backup) and `4` (restored with `--restore-erased`, but an erasure record could not be marked restored).
 
+**A core restored on a multi-core platform** from a backup older than its accounts' delegation relationships (or that lost its token protection key) refuses the credentials of those relationships. From open-pryv.io 2.0.0-rc.107 the other cores read that refusal as "the delegate no longer holds the relationship" and retire the relationships whose delegate lives on the restored core, at the next token request or list check, which cannot be undone. Before the other cores' accounts reach the restored core again, run `node bin/admin.js delegation audit-delegates` (report only) on the other cores: see [Delegation relationships](/customer-resources/administrators/#delegation-relationships-delegation-audit-delegates).
+
 Useful restore flags:
 
 - `--verify-integrity` — after restore, verify event/access integrity hashes and roll back any user whose hashes don't match.

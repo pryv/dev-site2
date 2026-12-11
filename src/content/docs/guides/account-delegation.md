@@ -30,6 +30,8 @@ A relationship has one of two states:
 
 There is no resting "detached" state: removing a delegate deletes the relationship. The full history lives in the audit trail.
 
+The lists may also show a relationship as **`stale`**: one side no longer holds it (it was detached, or an account of it was deleted). From open-pryv.io 2.0.0-rc.107 a relationship is bound to the delegate **account**, not to its name: see [When the delegate account is gone](#when-the-delegate-account-is-gone).
+
 An account can have **several delegates at once** (for example both parents of a child). Each relationship is fully independent: removing one delegate leaves the others untouched.
 
 ## The trust model — what a delegate can do
@@ -433,7 +435,7 @@ const res = await parentConn.api([{ method: 'delegations.createAccount', params:
 - **A pending address reserves nothing** on the platform, so its owner can still register with it. A verification mail is sent to it when the platform sends them (`onAccount`). When the holder proves it, with the link or the code of that mail, it becomes the account's email ([the first proved address](/guides/email-verification/#the-first-proved-address-of-an-account-without-email)). Until then the account has no email, and no password reset mail can be sent for it.
 - **`emailVerificationSent: false`**: no mail went out. The verification mail is off or not configured on that core, a mail budget is used, a creation mailed the same address less than `account.emailVerification.resendCooldownMs` (5 minutes) ago, or the delivery failed. Send it later with a token of the account, a delegate token for instance: `account.update` with `{ "emails": { "resend": ["kim@example.com"] } }`.
 - **An address another account holds** is refused with `409 item-already-exists`, pending or not.
-- **Deleting a delegate.** An account cannot be deleted while it controls an account that has no email: a pending address counts as none.
+- **Deleting a delegate.** An account cannot be deleted while it controls an account that has no email: a pending address counts as none. When it is deleted, what it held on the accounts it controlled is removed (see [When the delegate account is gone](#when-the-delegate-account-is-gone)).
 
 On a multi-core platform, a core that still runs an earlier release stores the address without proof and answers no `emailStatus`: do not read its absence as proved. Operators: `delegation.accountCreation.followRegistrationPolicy: false` does not lift this rule, which protects the address; `system.createUser` stays ungated.
 
@@ -442,6 +444,24 @@ On a multi-core platform, a core that still runs an earlier release stores the a
 On a multi-core Pryv.io platform, the delegate and the controlled account can live on **different cores of the same platform**. The delegation methods handle the core-to-core delivery for you: creating an account on another core, delivering an attach invite to the delegate's core, minting a delegate token across cores, and propagating a detach. The account tokens themselves never move between cores; each core issues and holds its own.
 
 Cross-*platform* delegation (accounts on two different Pryv.io platforms) is not supported. That is CMC's territory.
+
+## When the delegate account is gone
+
+From open-pryv.io 2.0.0-rc.107 (**behaviour change**, no change for clients), a relationship is bound to the delegate **account** it was opened with, not to its username. A relationship turns `stale` when its delegate account no longer holds it: the account was deleted, or its name now belongs to another account, on the same core or on another one. From that moment the delegate's token (and its session), its control credential and the accesses it granted are removed from the controlled account; the [consent grants it gave](#consent-given-by-a-delegate) stay until the owner [removes the delegate](#remove-a-delegate), when the owner chooses which to keep (`keepAccessIds`), as before. Before 2.0.0-rc.107 a `stale` relationship kept all of them until the owner's detach, and a delegate on another core was checked by its name only, so a name registered again there passed the check.
+
+**How the delegate is checked.** The controlled account's core asks the delegate's core, with the relationship's own notify credential, whether it still holds the relationship (see [Core-to-core methods](#core-to-core-methods)). Only the account the relationship was opened with holds that credential, and it is erased with that account. On the same core, the delegate's record is read directly. The check runs:
+
+- at every [token request](#get-a-delegate-token);
+- after answering [List my delegates](#list-my-delegates) and [List accounts I manage](#list-accounts-i-manage): those lists check the active relationships not checked in the last day, at most 10 a call, so a relationship may show `stale` from the next call on without any token request;
+- when the platform operator runs `bin/admin.js delegation audit-delegates` (see [First boot and administrators](/customer-resources/administrators/#delegation-relationships-delegation-audit-delegates)).
+
+An answer that settles nothing (the delegate's core unreachable, an earlier release, an unexpected answer) changes nothing: the token is issued as before, and the lists try that relationship again at most once an hour.
+
+**Both sides agree.** A relationship the delegate's own record shows `stale`, or no longer holds (outside the first 10 minutes after it became active), is ended on the controlled account too. In turn, the delegate's record turns `stale` only on an answer that the relationship ended on the controlled account's core: its control credential refused, or `410 delegation-not-active`. Any other refusal of a token request (the controlled account suspended, a mismatch, a forbidden call) answers `503 delegation-delivery-failed` and changes nothing. Until 2.0.0-rc.106 any 401 or 403 marked the delegate's record `stale`.
+
+**A delegate that changes its username** keeps its relationships on the same core: the relationship is matched by the delegate's account id once it is recorded, and a token is issued under the new name and the former one. Until 2.0.0-rc.106 such a delegate got `410 delegation-not-active` and its record turned `stale`. A relationship made before the account id was recorded (before 2.0.0-rc.47) gets it from its first passing check (the owner's list, a token issue through the control channel, the operator's tool); until then a renamed delegate of such a relationship gets `503 delegation-delivery-failed`, and nothing turns `stale`.
+
+**When an account of the relationship is deleted** on another core, the end of its relationships that this deletion sends there (the release of a deleted delegate, the refusal of its pending invites, the detach notice of a deleted controlled account) is retried for up to 30 hours when that core cannot be reached, like the consent revocations of a deleted account (it needs the core's retry loop, `cmc.retryLoop.enabled`, on by default). If that end never gets through, a delegate token saved by a client and used without a new token request stays valid until the next check finds the delegate gone.
 
 ## Recognising a delegated token
 
@@ -617,6 +637,8 @@ Lists the accounts that control this account. Token values, control endpoints, a
 
 `origin` is `created` (the delegate created this account) or `attached` (this account invited the delegate), from open-pryv.io 2.0.0-rc.93. From 2.0.0-rc.99 expired invites are left out (an account-transfer invite stays listed), and `truncated: true` is added when the account holds more than 20 000 relationships of one status (absent otherwise).
 
+From 2.0.0-rc.107, after answering, the call checks up to 10 active relationships not checked in the last day: a delegate found gone shows `stale` from the next call on, with its token, control credential and non-consent grants removed (see [When the delegate account is gone](#when-the-delegate-account-is-gone)).
+
 ### List accounts I manage
 
 | | |
@@ -636,6 +658,8 @@ Lists the accounts this account controls. A row's `status` may be `invite`, `act
 ```
 
 `origin` is `created` (this account created the controlled account) or `attached` (the controlled account invited this account), from open-pryv.io 2.0.0-rc.93. From 2.0.0-rc.99 expired invites are left out, and `truncated: true` is added when the account holds more than 20 000 relationships of one status (absent otherwise).
+
+From 2.0.0-rc.107, after answering, the call checks up to 10 active relationships not checked in the last day: one the controlled account no longer holds shows `stale` from the next call on.
 
 ### Get a delegate token
 
@@ -659,8 +683,8 @@ Mints a fresh delegate token for an active controlled account and returns it wit
 | Status | Error id | |
 | --- | --- | --- |
 | 404 | `delegation-not-found` | No relationship with this account. |
-| 410 | `delegation-not-active` | The relationship is no longer active on the controlled account (the local row is marked `stale`; from 2.0.0-rc.102 also when the controlled account answers that the relationship ended, not only when it refuses the control credential), or it ended while the token was issued (no token is kept). |
-| 503 | `delegation-delivery-failed` | The controlled account's core could not be reached. |
+| 410 | `delegation-not-active` | The relationship is no longer active on the controlled account (the local row is marked `stale`; from 2.0.0-rc.102 also when the controlled account answers that the relationship ended, not only when it refuses the control credential), or it ended while the token was issued (no token is kept). From 2.0.0-rc.107 also when the check made at the request finds that this account no longer holds the relationship (see [When the delegate account is gone](#when-the-delegate-account-is-gone)). |
+| 503 | `delegation-delivery-failed` | The controlled account's core could not be reached. From 2.0.0-rc.107 also for any other refusal by the controlled account's core than an ended relationship (the controlled account suspended, a mismatch, a forbidden call), with `data.peerStatus`: the local row stays `active` (until 2.0.0-rc.106 any 401 or 403 marked it `stale`). |
 | 403 | `delegation-chain-not-allowed` | From 2.0.0-rc.98: called with a delegate token; a sign-in of the account itself is required (see [No delegation chains](#no-delegation-chains)). |
 
 ### Create a controlled account
@@ -779,9 +803,11 @@ Per-delegate attribution is automatic because each delegate holds its own distin
 
 ### Core-to-core methods
 
-The remaining `delegations.*` methods (`issueToken`, `acceptResponse`, `refuseResponse`, `acceptComplete`, `notifyDetach`, `releaseControl`, `controlledStatus`, `undoCreation`, under `/delegations/controlled-side/*`) are used **between cores** to carry out the handshake, token minting, and detach propagation. They authorize on internal, forge-protected delegation credentials rather than on a client token, and are not part of the client-facing surface. Applications never call them directly; the methods above orchestrate them for you.
+The remaining `delegations.*` methods (`issueToken`, `acceptResponse`, `refuseResponse`, `acceptComplete`, `notifyDetach`, `releaseControl`, `controlledStatus`, `undoCreation`, under `/delegations/controlled-side/*`, and from 2.0.0-rc.107 `getRelationshipStatus`, under `/delegations/delegate-side/status`) are used **between cores** to carry out the handshake, token minting, and detach propagation. They authorize on internal, forge-protected delegation credentials rather than on a client token, and are not part of the client-facing surface. Applications never call them directly; the methods above orchestrate them for you.
 
-- `releaseControl` (`POST /<username>/delegations/controlled-side/release`): sent when the delegate account is deleted; ends that one relationship on the controlled account.
+- `releaseControl` (`POST /<username>/delegations/controlled-side/release`): sent when the delegate account is deleted; ends that one relationship on the controlled account. From open-pryv.io 2.0.0-rc.107, a release (like the refusal of a deleted delegate's pending invites and the detach notice of a deleted controlled account) that does not get through (unreachable, timeout, 5xx, 408 or 429) is queued in the sending core's deletion outbox and retried for 30 hours.
+- `getRelationshipStatus` (`POST /<username>/delegations/delegate-side/status`): from open-pryv.io 2.0.0-rc.107, asked by the controlled account's core of the **delegate's** core (`<username>` is the delegate). Authenticated by the relationship's notify credential only (any other token: `403`); answers `{ status, userId }`, `status` being the delegate's record of the relationship (`active`, `invite`, `stale` or `none`) and `userId` the delegate's account id. Refused on a suspended account. See [When the delegate account is gone](#when-the-delegate-account-is-gone).
+- From open-pryv.io 2.0.0-rc.107 (**behaviour change**), the control credential of a relationship whose delegate was found gone is deleted: a `controlled-side/*` call with it answers `403 invalid-access-token`, where the credential of a `stale` relationship answers `410 delegation-not-active`.
 - `controlledStatus` (`POST /<username>/delegations/controlled-side/status`): tells the delegate's core whether the controlled account has a primary email; answered only while the relationship is active, else `410 delegation-not-active`.
 - `undoCreation` (`POST /<username>/delegations/controlled-side/undo-creation`): from open-pryv.io 2.0.0-rc.103, removes an account a delegate created on this core when the delegate's core could not record it. Authenticated by the relationship's control access only, accepted within 10 minutes of the creation and only while the account is untouched; every refusal answers one `403 forbidden`. Answers `{ undone: true }`, and an invitation token the creation used is given back.
 

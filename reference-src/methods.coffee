@@ -5564,7 +5564,7 @@ module.exports = exports =
 
                  A controlled account invites a delegate with [invite a delegate](##{_getDocId("delegations", "delegations.requestAttach")}); the delegate accepts with [accept a delegation](##{_getDocId("delegations", "delegations.acceptAttach")}). A delegate may also create a controlled account outright with [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")}), and obtain a delegate access token for an active relationship with [get a delegate token](##{_getDocId("delegations", "delegations.getToken")}). A delegate token is a personal-class token that can do everything on the controlled account **except** remove a delegation: removing a delegation (detach, cancel invite) requires a *genuine* direct login on the controlled account, never a delegated session. From open-pryv.io 2.0.0-rc.98 a delegate token does not act as a delegate either: [get a delegate token](##{_getDocId("delegations", "delegations.getToken")}), [accept a delegation](##{_getDocId("delegations", "delegations.acceptAttach")}) and [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")}) refuse it with `403 delegation-chain-not-allowed` (no delegation chains); inviting another delegate stays allowed. See the [Account delegation guide](/guides/account-delegation/#no-delegation-chains).
 
-                 Requires the `delegation:active` platform setting (default on). All methods below require a personal access token; the genuine-login-only methods additionally reject delegate tokens, and from 2.0.0-rc.98 so do the three methods above. A set of internal core-to-core endpoints under `/delegations/controlled-side/*` handles cross-core handshake delivery and token issuance; they are authorized by plugin-minted marker credentials and are not called directly by clients.
+                 Requires the `delegation:active` platform setting (default on). All methods below require a personal access token; the genuine-login-only methods additionally reject delegate tokens, and from 2.0.0-rc.98 so do the three methods above. A set of internal core-to-core endpoints under `/delegations/controlled-side/*` handles cross-core handshake delivery and token issuance; they are authorized by plugin-minted marker credentials and are not called directly by clients. From open-pryv.io 2.0.0-rc.107 the internal `/delegations/delegate-side/status` (`delegations.getRelationshipStatus`) lets the controlled account's core ask the delegate's core, with the relationship's notify credential, whether the delegate account still holds the relationship: a relationship is bound to the delegate account, not its name, and one whose delegate account is gone (deleted, or its name registered again by another account) turns `stale` with its delegate token, control credential and non-consent grants removed. See [When the delegate account is gone](/guides/account-delegation/#when-the-delegate-account-is-gone).
                  """
     sections: [
       id: "delegations.requestAttach"
@@ -5806,6 +5806,7 @@ module.exports = exports =
                        One entry per delegate: `relId`, `delegate` (`{ username, hostSlug }`), `status` (`"invite"` | `"active"` | `"stale"`), `requestedAt`, `activatedAt`, `lastTokenIssuedAt` and `origin`.
                        `origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `"created"` (the delegate created this account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (this account invited an existing delegate, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
                        From 2.0.0-rc.99 an invite not answered within its 30 days is left out, except an invite sent for an account transfer.
+                       From 2.0.0-rc.107, after answering, the call checks up to 10 active relationships not checked in the last day (an undecided one at most once an hour): a delegate account found gone shows `stale` from the next call on, its token, control credential and non-consent grants removed (see [When the delegate account is gone](/guides/account-delegation/#when-the-delegate-account-is-gone)).
                        """
         ,
           key: "truncated"
@@ -5850,6 +5851,7 @@ module.exports = exports =
                        One entry per controlled account: `relId`, `controlled` (`{ username, hostSlug }`), `status` (`"invite"` | `"active"` | `"stale"`), `requestedAt`, `activatedAt` and `origin`.
                        `origin` (from open-pryv.io 2.0.0-rc.93) tells how the relationship was made: `"created"` (this account created the controlled account, see [create a controlled account](##{_getDocId("delegations", "delegations.createAccount")})) or `"attached"` (the controlled account invited this account, whatever the relationship's `status`). It is read-only, set by the platform when the relationship is made; relationships made by an earlier release get the value from their history.
                        From 2.0.0-rc.99 an invite not answered within its 30 days is left out. Relationships are read by status, so an active one is always listed whatever the number of pending invites the account received (until 2.0.0-rc.98, more than 1000 invites hid the older relationships).
+                       From 2.0.0-rc.107, after answering, the call checks up to 10 active relationships not checked in the last day (an undecided one at most once an hour): one the controlled account no longer holds shows `stale` from the next call on.
                        """
         ,
           key: "truncated"
@@ -6057,6 +6059,8 @@ module.exports = exports =
                    Called by a delegate to obtain a delegate access token for an active controlled account `{username}`. The returned token is a personal-class token over the controlled account, and its `apiEndpoint` points at the controlled account's core so the delegate's client talks to that core directly. Re-issuing while the session is alive returns the same token. Requires a personal access token; from open-pryv.io 2.0.0-rc.98 a delegate token is refused (`403 delegation-chain-not-allowed`): a delegate token does not reach the accounts the controlled account itself manages.
 
                    The token is the delegate's session on the account, shared by every client of the same delegate: a client must not call `auth/logout` with it (that ends it for the delegate's other clients too) and asks for a token again when a call answers `invalid-access-token`. From open-pryv.io 2.0.0-rc.95 a token asked for after that session ended (a logout, the idle expiry) works, on the same delegate access, and `apiEndpoint` always carries the answered token; two clients asking at once get the same live token. On 2.0.0-rc.93 and rc.94 such a token was refused by every route until the delegate was detached and attached again.
+
+                   From open-pryv.io 2.0.0-rc.107 each request checks that this account still holds the relationship (the controlled account's core asks this account's core through the relationship's own credential): a relationship is bound to the delegate account, not its name. A delegate that changed its username gets its token under the new name and the former one (until 2.0.0-rc.106: `410 delegation-not-active`, and its entry turned `stale`). See [When the delegate account is gone](/guides/account-delegation/#when-the-delegate-account-is-gone).
                    """
       params:
         properties: [
@@ -6093,13 +6097,13 @@ module.exports = exports =
         key: "delegation-not-active"
         http: "410"
         description: """
-                     The relationship is not active (for example it was detached on the controlled account); this account's entry is marked `stale`. From 2.0.0-rc.102 this is also answered when the relationship ended while the token was issued (no token is kept), and the entry is marked `stale` when the controlled account answers that the relationship ended, not only when it refuses the control credential.
+                     The relationship is not active (for example it was detached on the controlled account); this account's entry is marked `stale`. From 2.0.0-rc.102 this is also answered when the relationship ended while the token was issued (no token is kept), and the entry is marked `stale` when the controlled account answers that the relationship ended, not only when it refuses the control credential. From 2.0.0-rc.107 the entry is marked `stale` only on such an answer (the control credential refused, or `410 delegation-not-active`), and this is also answered when the check made at the request finds this account no longer holds the relationship.
                      """
       ,
         key: "delegation-delivery-failed"
         http: "503"
         description: """
-                     The controlled account's core could not be reached to issue a token. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status.
+                     The controlled account's core could not be reached to issue a token. From 2.0.0-rc.96 the answer carries no `data.cause` (the detail is in the core's log); `data.peerStatus` when the peer answered with an error status. From 2.0.0-rc.107 also answered for any other refusal by the controlled account's core than an ended relationship (the controlled account suspended, a mismatch, a forbidden call): the entry stays `active` (until 2.0.0-rc.106 any 401 or 403 marked it `stale`).
                      """
       ,
         key: "delegation-chain-not-allowed"
