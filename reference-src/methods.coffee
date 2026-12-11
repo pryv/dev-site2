@@ -5476,7 +5476,7 @@ module.exports = exports =
 
                    From open-pryv.io 2.0.0-rc.99 the mail also carries a short code, `XXXX-XXXX`, which this method accepts as `code` (see [the short code](/guides/email-verification/#the-short-code)). Exactly one of `token` and `code` is expected. A code works once and expires with the link; it dies after `account.emailVerification.codeMaxAttempts` (5) wrong tries, and after `codeFailuresPerDay` (10) wrong tries on one address of the account within a day, codes for that address are refused until the day has passed (the link still works). Verifying by link or by code ends both.
 
-                   From open-pryv.io 2.0.0-rc.106 the entry it marks verified notifies the [scopes](#scoped-subscriptions-websockets) covering the emails container (`:_emails:`, which only the personal token can name in a scope).
+                   From open-pryv.io 2.0.0-rc.106 the entry it marks verified notifies the [scopes](#scoped-subscriptions-websockets) covering the emails container (`:_emails:`, which only the personal token can name in a scope); when that entry is the primary address, its `verification/email` event also notifies the scopes covering `:system:email`.
 
                    No access token: the mailed token or code is the credential. This method requires that the `appId` and `Origin` (or `Referer`) header comply with the [trusted app verification](##{basics.getDocId("trusted-apps-verification")}).
                    """
