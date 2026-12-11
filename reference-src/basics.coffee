@@ -244,7 +244,7 @@ module.exports = exports =
                   - [Shared secrets](#methods-shared-secrets): an item created, consumed or discarded by a retrieval, or scrubbed at its expiry (a `*` scope never covers them).
                   - The deletion of an event's attachment; the developer terms record and the reviewers' decision notices of the [developer space](/guides/publish-an-app/#decisions); and more cross-account messaging stamps (a scope request answered, a scope update's outcome before its delivery, an accept marked replaced, a group's stale relationship record marked ended).
 
-                  A key means "re-read this scope", never one event: a notification carries no event, so read the scope again ([events.get](#get-events) with `modifiedSince` and `includeDeletions`). From the same release, scopes written as stream query objects (`{ any, all, not }`) are no longer dropped at the account's first stream or access change. The writes above that notified nothing before (shared secrets, the developer space records, the `add`, `remove` and `resend` email operations) now also send `eventsChanged` to unscoped connections, including those whose access cannot read the item (it says only that some event changed); [update account information](#methods-account-account-update) sends one per call that wrote, and none when an `emails` operation is refused before any write.
+                  A key means "re-read this scope", never one event: a notification carries no event, so read the scope again ([events.get](#get-events) with `modifiedSince` and `includeDeletions`). From open-pryv.io 2.0.0-rc.105, scopes written as stream query objects (`{ any, all, not }`) are no longer dropped at the account's first stream or access change. The writes above that notified nothing before (shared secrets, the developer space records, the `add`, `remove` and `resend` email operations) now also send `eventsChanged` to unscoped connections, including those whose access cannot read the item (it says only that some event changed); [update account information](#methods-account-account-update) sends one per call that wrote, and none when an `emails` operation is refused before any write.
 
                   A refused `subscribe` adds none of its scopes (all or nothing) and is acknowledged with `{ error: { id, message } }` in the callback's first argument. From open-pryv.io 2.0.0-rc.100 a scope naming an internal stream of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`, with or without the `!` marker, in `streams`, `any` or `all`) is refused with `invalid-parameters-format`, as for a [webhook](#webhook) scope.
 
@@ -418,7 +418,7 @@ module.exports = exports =
         type: "object"
         optional: true
         description: """
-                    Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell "check your mailbox" from "ask the platform operator"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`, and from open-pryv.io 2.0.0-rc.106 `suspensionGraceDays` when the platform [suspends accounts before their erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (the days between the suspension and the erasure; absent when it erases at the deadline); absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97). An absent key means an older server: treat the capability as unknown.
+                    Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell "check your mailbox" from "ask the platform operator"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`, and from open-pryv.io 2.0.0-rc.106 `suspensionGraceDays` when the platform [suspends accounts before their erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (the days between the suspension and the erasure; absent when it erases at the deadline); absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97), and `accessRequestPollChallenge` (`{ methods: ['S256'], required }`: the core takes a [poll proof](#auth-request) (`pollChallenge`) on auth requests, and `required` is `true` when it refuses a request without one; the echo of each auth request stays the signal to rely on, as the cores of a platform may differ during an upgrade; from open-pryv.io 2.0.0-rc.106), and `accessRequestDecideProof` (`{ methods: ['S256'], required }`, for auth pages: the core takes a [decide proof](/reference-system/#poll-access-request) (`Pryv-Decide-Challenge` on the auth page's first read, `Pryv-Decide-Verifier` on the decision), and `required` is `true` when it refuses a decision on a request no auth page claimed; the `decideChallengeMethod` echo of the claiming read stays the signal to rely on; from open-pryv.io 2.0.0-rc.106). An absent key means an older server: treat the capability as unknown.
                     """
       ]
     examples: [
@@ -560,6 +560,10 @@ module.exports = exports =
 
                     - by [polling the URL](#poll-request) obtained in the `poll` field of the HTTP response to the auth request (preferred method)
                     - by being redirected to the `returnURL` provided in the auth request with the result in query parameters
+
+                 The key of the auth request travels in URLs (the `authUrl`, the `returnURL` and the logs and browser history that keep them). Send a **poll proof** with the request (`pollChallenge`, as in OAuth PKCE): the granted token is then delivered only to a poll that shows the matching verifier, which your app keeps and never puts in a URL, rather than to whoever holds the key. It is recommended for every app; [lib-js](/libraries/lib-js/) sends it by default from its sign-in button, and a platform may require it. From open-pryv.io 2.0.0-rc.106; see `pollChallenge` in the [auth request](#auth-request) and the [poll request](#poll-request).
+
+                 The same key also lets whoever holds it accept or refuse the request in the user's place. The auth page closes that with a **decide proof**: on its first read it claims the request with a challenge (`Pryv-Decide-Challenge`, the SHA-256 of a verifier it keeps), and from then on only a decision that shows the verifier (`Pryv-Decide-Verifier`) is taken. Nothing changes for your app: it does not send or see these headers. The reference auth page of app-web-user-account claims every request it opens from its next release, and a platform may require the claim. One visible effect: an `authUrl` opened first in another browser or device (or by a link preview that runs the page's script) is spent, and the user is asked to start again from the app. From open-pryv.io 2.0.0-rc.106; see [Poll access request](/reference-system/#poll-access-request) and [Accept/Refuse access request](/reference-system/#acceptrefuse-access-request).
 
                  #### Generate token app
 
@@ -758,6 +762,25 @@ module.exports = exports =
           description: """
                        A fixed token for the access, applied as is by the authentication page. See [access data structure](##{dataStructure.getDocId("access")}).
                        When the user grants the access for an account they control (see `actAs`), the same token value is used on that account: an app that sets a fixed token and lets the user choose between accounts holds the same token value on each of them. Set `actAs` to `deny` if that does not suit your app.
+                       A fixed token is part of the pending request, which the `NEED_SIGNIN` poll serves to whoever holds the key, even with a `pollChallenge`: prefer a generated token.
+                       """
+        ,
+          key: "pollChallenge"
+          type: "string"
+          optional: true
+          description: """
+                       A **poll proof**, as in OAuth PKCE (RFC 7636, method `S256`): the base64url (no padding) SHA-256 of a random verifier your app keeps secret, 43 characters. Create the verifier as 32 random bytes in base64url (43 to 128 characters of `A-Z a-z 0-9 - . _ ~` are accepted), send only its hash here, and keep the verifier in the page or process that will poll. When the core stores it, the result below echoes `pollChallengeMethod: 'S256'`, and the access is then delivered only to a [poll](#poll-request) that shows the verifier in the `Pryv-Poll-Verifier` request header: the key, which travels in the `authUrl`, the `returnURL` and their logs, no longer collects the token on its own. Never put the verifier in a URL.
+
+                       A core that does not support it drops the field and echoes nothing: the request then works as without it, and you send no header. A malformed value fails the request with `invalid-parameters` (HTTP 400, `data.param: "pollChallenge"`). A platform may require it (`features.accessRequestPollChallenge.required` in the [service information](#service-info)): a request without it then fails with `poll-challenge-required` (HTTP 400).
+
+                       What it does not cover: code running in your app page (it can read the verifier), a compromised authentication page, a request someone else started and lured the user into approving, a fixed `token` or an `externalId` blinded value (both readable in the pending poll with the key alone), and the decision itself (whoever holds the key can still post the authentication page's answer, unless the page claimed the request: see the decide proof in [Authenticate your app](#authenticate-your-app)). With `credentialHandoff`, the one-time hand-off key is delivered only to a verified poll, and is then redeemed with that key alone, as before. Requires open-pryv.io 2.0.0-rc.106 or later.
+                       """
+        ,
+          key: "pollChallengeMethod"
+          type: "string"
+          optional: true
+          description: """
+                       The method of `pollChallenge`: `S256`, the default and only one. Another value, or the method without `pollChallenge`, fails the request with `invalid-parameters` (HTTP 400, `data.param: "pollChallengeMethod"`).
                        """
         ,
           key: "actAs"
@@ -898,6 +921,13 @@ module.exports = exports =
           type: "number"
           description: """
                        The rate at which the poll URL can be polled, in milliseconds.
+                       """
+        ,
+          key: "pollChallengeMethod"
+          type: "string"
+          optional: true
+          description: """
+                       Present in the creation answer ONLY when the request carried a `pollChallenge` and this core stored it: show the verifier in the `Pryv-Poll-Verifier` header of every poll of this request. Absent means the request works as without a challenge (an older core). Never in the `NEED_SIGNIN` poll.
                        """
         ,
           key: "requestingAppId"
@@ -1056,8 +1086,20 @@ module.exports = exports =
       httpOnly: true
       description: """
                    The polling URL is given by the `poll` parameter in the result the [Auth Request](#auth-request) or a Poll request.
+
+                   When the auth request carried a `pollChallenge` and the result echoed `pollChallengeMethod: 'S256'`, send the verifier in the `Pryv-Poll-Verifier` header of each poll. Without it, an accepted request answers `{ "status": "ACCEPTED", "pollChallengeMethod": "S256" }` and nothing else (the token is withheld, and the request is kept for a poll that shows the verifier); a wrong or malformed verifier answers `invalid-poll-verifier` (HTTP 401) and changes nothing. The pending and refused answers are the same with or without the verifier. From open-pryv.io 2.0.0-rc.106; see [Poll access request](/reference-system/#poll-access-request).
                    """
-      ,
+      params:
+        properties: [
+          key: "Pryv-Poll-Verifier"
+          type: "string"
+          optional: true
+          http:
+            text: "request header"
+          description: """
+                       The verifier of the auth request's `pollChallenge`, as a request header (never in the URL). Only when the auth request's result echoed `pollChallengeMethod`.
+                       """
+        ]
       result: [
         title: "Result: need sign-in"
         http: "200"
@@ -1119,6 +1161,13 @@ module.exports = exports =
           optional: true
           description: """
                        Present when the request carried an `externalId` and the user chose not to link it. Absent otherwise, whether the id was linked or not (to know, [look it up](/reference-system/#get-core-holding-an-external-id) or list the account's ids with a personal token). Never on a `forced` request. A **hint** posted by the authentication page.
+                       """
+        ,
+          key: "pollChallengeMethod"
+          type: "string"
+          optional: true
+          description: """
+                       Present ONLY on a request with a `pollChallenge` polled without the `Pryv-Poll-Verifier` header: the body is then `{ "status": "ACCEPTED", "pollChallengeMethod": "S256" }` and nothing else. Poll again with the verifier to get the fields above.
                        """
         ,
           key: "serviceInfo"

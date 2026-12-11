@@ -84,3 +84,11 @@ authProcess(top)->condApiEndPoint
 var diagram = flowchart.parse(document.getElementById('flowChartCode').textContent);
 diagram.drawSVG('diagram');
 </script>
+
+**Poll proof**
+
+The key of an [auth request](/reference/#auth-request) travels in URLs (the auth page address, the return URL, their logs and browser history). Send a poll proof with every auth request: a `pollChallenge` (the SHA-256 of a random verifier your app keeps), then the verifier in the `Pryv-Poll-Verifier` header of your polls once the core echoes `pollChallengeMethod`. The token is then delivered only to your app's polls, not to whoever holds the key. With [lib-js](/libraries/lib-js/#poll-proof-of-the-sign-in) the sign-in button does it by default: keep that default (`authRequest.pollProof: 'none'` turns it off). Never put the verifier in a URL, and prefer a generated token over a fixed `token`, which the pending request still shows to a key holder. A platform may require the proof (`features.accessRequestPollChallenge.required` in the service information); a core older than open-pryv.io 2.0.0-rc.106 ignores it and the flow works as before.
+
+**The auth URL is single-use**
+
+From open-pryv.io 2.0.0-rc.106 the auth page may claim the request on its first opening (the [decide proof](/reference-system/#poll-access-request)), so that only that page can accept or refuse it; the reference auth page does from its next release. Your app sends and sees nothing new, but the `authUrl` is then spent by whoever opens it first: open it in the user's own browser (popup, redirect or system browser sheet) and do not hand it to a link preview or a scanner that runs pages. A user who opens it in a second browser or device is told the link was already opened and must start again from your app: when your poll keeps answering `NEED_SIGNIN` until the request expires, offer a fresh sign-in.
