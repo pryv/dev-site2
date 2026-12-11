@@ -300,6 +300,13 @@ function buildParameters (m: Section, route: Route, baseCtx: Ctx): { parameters:
 			parameters.push(queryParam(prop, ctx));
 			continue;
 		}
+		if (hint.includes('request header')) {
+			const schema = propertySchema(prop, ctx);
+			const description = schema.description;
+			delete schema.description;
+			parameters.push({ in: 'header', name: keysOf(prop)[0], required: !prop.optional, schema, ...(description ? { description } : {}) });
+			continue;
+		}
 		rest.push(prop);
 	}
 

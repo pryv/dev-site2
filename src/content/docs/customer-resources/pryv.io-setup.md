@@ -117,7 +117,25 @@ access:
 - A mobile app may register a custom scheme as `<scheme>://<host>` (e.g. `mobile-app@myapp://callback`); write the host exactly as the app sends it (its case counts).
 - Migration: list each app with the origins it is served from (apps built on `lib-js` return to their own page, so the app's origin is the value), including development origins such as `http://localhost:*`; add a `*@...` entry only once every app id in use is covered.
 
-This is redirect hygiene, not client authentication: whoever creates a request can still read its outcome by polling, whatever the `returnURL`. `access.returnOrigins` restricts where a request may send the user back; it does not prove who created it, and it plays no part in the name the auth page shows (the account app's catalog `origins` do, see below). Apps that need their redirect bound to the client should use the [OAuth2 flow](/customer-resources/auth-oauth2/).
+This is redirect hygiene, not client authentication: whoever creates a request can still read its outcome by polling, whatever the `returnURL` (and with the request's key alone, unless the request carries a poll challenge: see [Require a poll proof on access requests](#require-a-poll-proof-on-access-requests-optional)). `access.returnOrigins` restricts where a request may send the user back; it does not prove who created it, and it plays no part in the name the auth page shows (the account app's catalog `origins` do, see below). Apps that need their redirect bound to the client should use the [OAuth2 flow](/customer-resources/auth-oauth2/).
+
+### Require a poll proof on access requests (optional)
+
+The key of an access request travels in URLs: the auth page address (often served from static hosting, with its own access logs), the app's return URL, browser history, and the logs of a proxy or CDN in front of the core. From open-pryv.io 2.0.0-rc.106 an app can send a poll proof with its request (`pollChallenge`, the SHA-256 of a verifier it keeps, as in OAuth PKCE): the granted token is then delivered only to a poll that shows the verifier in the `Pryv-Poll-Verifier` header, never to the key alone (see [Poll access request](/reference-system/#poll-access-request)). [lib-js](/libraries/lib-js/) sends one by default from its sign-in button only (see below for the other cases). Requests without a challenge work as before, so the proof is opt-in per request until you require it:
+
+```yaml
+access:
+  requirePollChallenge: true
+```
+
+- `access.requirePollChallenge` (default `false`): when `true`, `POST /reg/access` refuses a request without `pollChallenge` with `400 poll-challenge-required` (`data.param: "pollChallenge"`), before anything is created. Turn it on only once every app of the platform sends a challenge; an app that does not gets the error and can no longer sign users in. Which apps send one:
+  - lib-js's sign-in button and `AuthController` (popup and redirect) send one by default, from the lib-js release that ships the poll proof, except on a page served over plain `http` (other than `localhost`), which has no Web Crypto and sends none, and except where the app set `authRequest.pollProof: 'none'`;
+  - apps calling lib-js's `Service.startAccessRequest` send one only when they opt in (`{ pollProof: true }`);
+  - apps posting `/reg/access` themselves (any other language or library) must add `pollChallenge` to their request and the verifier header to their polls;
+  - apps on an older lib-js send none.
+- Service info advertises it: `features.accessRequestPollChallenge` is `{ "methods": ["S256"], "required": <the setting> }`.
+- Set the same value on every core: access requests are created on the core that answers.
+- What it does not cover: deciding a request still takes only its key (that is the auth page's role, so a key holder can refuse a request, or accept it with an account of their own); a `token` an app chooses and an `externalId` blinded value stay readable in the pending poll with the key; the one-time hand-off secret is redeemed with its own key, which leaves the core only in a verified poll; and code running in the app's page or the auth page, or a request an attacker started and lured a user into approving.
 
 ### Names and logos that apps declare (optional)
 

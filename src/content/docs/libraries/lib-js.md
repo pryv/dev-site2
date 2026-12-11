@@ -86,6 +86,54 @@ a popup sign-in keeps `cmcInvites` (the outcome of each
 [consent invite](/guides/cross-account-messaging/#outcomes-in-the-accepted-body)) and
 `delegation`, as the redirect path already did.
 
+### Poll proof of the sign-in
+
+The key of an auth request travels in URLs (the auth page address, the return URL, and the
+logs and browser history that keep them), and used to be enough to collect the access the
+request grants. From the `pryv` release that follows 3.24.0, the library adds a **poll proof**
+(as in OAuth PKCE, RFC 7636 `S256`): it keeps a random verifier, sends only its SHA-256
+(`pollChallenge`) with the request, and when the core answers `pollChallengeMethod: 'S256'`
+(open-pryv.io 2.0.0-rc.106 or later), shows the verifier in the `Pryv-Poll-Verifier` header of
+every poll. The core then delivers the token (or the one-time hand-off key) only to such a poll.
+The verifier is never put in a URL, never reaches the auth page, and is never part of a state
+handed to `onStateChange` nor of the stored sign-in. A core without the feature drops the
+challenge and answers without the echo: the library sends no header and the flow is as before.
+
+- **Sign-in button and `AuthController` (popup and redirect): on by default.** The verifier
+  stays in the page: in memory for the popup, and in `sessionStorage` with the pending request
+  across a redirect (same tab and origin, cleared on return). Opt out with
+  `authRequest.pollProof: 'none'` (a setting of the library, never sent). Web Crypto is needed,
+  so a page served over plain `http` (other than `localhost`) sends no challenge.
+- **`service.startAccessRequest(authRequest, { pollProof: true })`: opt in.** When the core
+  stored the challenge, the result carries `pollChallengeMethod: 'S256'` and `pollVerifier`.
+  Keep the verifier secret, like a password for this one request.
+- **Polling and connecting.** `service.pollAccessRequest(keyOrPollUrl, { pollVerifier })`,
+  `service.connectFromKey(key, { pollVerifier })` and
+  `pryv.connectFromKey(key, serviceInfoUrl, serviceCustomizations, { pollVerifier })` send the
+  verifier given, else the one this process kept for that request, else none. An accepted
+  request whose credential was withheld throws a `PryvError` with id `poll-verifier-required`
+  (`pryv.ERRORS.POLL_VERIFIER_REQUIRED`); a wrong verifier surfaces `invalid-poll-verifier`.
+  Never combine an explicit `pollVerifier` with a poll URL read from a return address (the
+  `prYvpoll` query parameter, or any URL a link could set): pass the request's key, or the
+  `poll` URL your app kept from `startAccessRequest`, so the verifier only ever goes to the
+  core that created the request.
+
+**Collecting in another process.** The verifier lives only in the page or process that started
+the request. A page that hands `state.key` to its backend to call `connectFromKey(key)` there gets
+`poll-verifier-required`: pass the verifier along (`startAccessRequest` with
+`{ pollProof: true }` returns it), or set `authRequest.pollProof: 'none'` for that flow. A
+platform can require a challenge on every request
+([`access.requirePollChallenge`](/customer-resources/pryv.io-setup/#require-a-poll-proof-on-access-requests-optional));
+it then refuses a request without one with `poll-challenge-required`
+(`pryv.ERRORS.POLL_CHALLENGE_REQUIRED`) and says so in its service information
+(`features.accessRequestPollChallenge.required`).
+
+What the proof does not protect: code running in the app page (it can read the verifier), a
+compromised auth page, a request started by someone else that the user is lured into approving,
+and a fixed `authRequest.token` (readable in the pending request with the key alone: prefer a
+generated token). Deciding the request still takes only its key, which is the auth page's role.
+See [Poll access request](/reference-system/#poll-access-request).
+
 ### Account menu
 
 From lib-js 3.13, clicking the button while signed in opens a small **account menu**
