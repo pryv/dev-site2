@@ -198,7 +198,7 @@
                 "key": "features",
                 "type": "object",
                 "optional": true,
-                "description": "Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell \"check your mailbox\" from \"ask the platform operator\"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`, and from open-pryv.io 2.0.0-rc.106 `suspensionGraceDays` when the platform [suspends accounts before their erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (the days between the suspension and the erasure; absent when it erases at the deadline); absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97). An absent key means an older server: treat the capability as unknown."
+                "description": "Capabilities of the platform, so clients need not probe for them. Among them: `noHF` (no high-frequency series), `contentQueries` (content queries on [events.get](#get-events)), `mfa.methods` (active multi-factor methods), `emailVerification`, `cmcRequireVerifiedEmail` (`true` when the platform enforces consent offers that [require a verified email](/guides/cross-account-messaging/#requiring-a-verified-email)), `passwordResetByEmail` (`true` when a [password-reset request](#methods-account-account-requestPasswordReset) mails a reset link: the reset mail is switched on and mail is configured; the request answers the same either way, so a client can tell \"check your mailbox\" from \"ask the platform operator\"), `delegation` (`true` when [account delegation](/guides/account-delegation/) is available: an auth page may then offer to grant an app access for an account the user controls), and `autoDeletion` (present when an account holder may [schedule the deletion of the account](#methods-account-account-getAutoDeletion): `triggers` (`date`, and `inactivity` where the platform records account use), `actions` (the actions a holder may choose: `delete` only where the holder may delete the account themselves, `transfer` where account delegation, mail and an account app make a transfer to a beneficiary possible; may be empty), `reminderLeadDays` (days before the deletion the reminders are sent, e.g. `[60, 30, 7, 1]`), `bounds` (`minDays`, `maxDays`, `minLeadDays`), `userOverride`, `allowUserOptOut` and `mailAvailable`, and from open-pryv.io 2.0.0-rc.106 `suspensionGraceDays` when the platform [suspends accounts before their erasure](/customer-resources/account-auto-deletion/#suspension-before-erasure) (the days between the suspension and the erasure; absent when it erases at the deadline); absent when the platform turned the feature off), and `managedStorage` (`true` when the platform runs a [managed store](/customer-resources/managed-storage/), stream ids `:_managed:...`: the store is never included unless asked for, so an export tool reads it explicitly; from open-pryv.io 2.0.0-rc.97), and `accessRequestPollChallenge` (`{ methods: ['S256'], required }`: the core takes a [poll proof](#auth-request) (`pollChallenge`) on auth requests, and `required` is `true` when it refuses a request without one; the echo of each auth request stays the signal to rely on, as the cores of a platform may differ during an upgrade; from open-pryv.io 2.0.0-rc.106). An absent key means an older server: treat the capability as unknown."
               }
             ]
           },
@@ -291,7 +291,7 @@
         {
           "id": "authenticate-your-app",
           "title": "Authenticate your app",
-          "description": "To authenticate users in your app, and thus for users to grant your app access to their data, you must:\n\n1. Choose an app identifier (min. length 6 chars)\n2. Fetch the [service information](#service-info)\n3. Send an [auth request](#auth-request) to the URL exposed by the **access** parameter of the service information\n4. Open the `authUrl` field of the HTTP response in a browser or webframe. The web page will prompt the user to sign in using her Pryv.io credentials (or to create an account if she doesn't have one).\n5. The result of the sign-in process: an authenticated Pryv API endpoint or a refusal can be obtained in two ways:\n\n   - by [polling the URL](#poll-request) obtained in the `poll` field of the HTTP response to the auth request (preferred method)\n   - by being redirected to the `returnURL` provided in the auth request with the result in query parameters\n\n#### Generate token app\n\nThe **Access token generator** is a simple web application that allows its user to enter the parameters of the [Auth request](#auth-request) and performs it. It is accessible at the following URL:\n\n```\nhttps://pryv.github.io/app-web-access/?pryvServiceInfoUrl=${pryvServiceInfoUrl}\n```\n\nFor example:\n\n[https://pryv.github.io/app-web-access/?pryvServiceInfoUrl=https://reg.pryv.me/service/info](https://pryv.github.io/app-web-access/?pryvServiceInfoUrl=https://reg.pryv.me/service/info)\n\n\n",
+          "description": "To authenticate users in your app, and thus for users to grant your app access to their data, you must:\n\n1. Choose an app identifier (min. length 6 chars)\n2. Fetch the [service information](#service-info)\n3. Send an [auth request](#auth-request) to the URL exposed by the **access** parameter of the service information\n4. Open the `authUrl` field of the HTTP response in a browser or webframe. The web page will prompt the user to sign in using her Pryv.io credentials (or to create an account if she doesn't have one).\n5. The result of the sign-in process: an authenticated Pryv API endpoint or a refusal can be obtained in two ways:\n\n   - by [polling the URL](#poll-request) obtained in the `poll` field of the HTTP response to the auth request (preferred method)\n   - by being redirected to the `returnURL` provided in the auth request with the result in query parameters\n\nThe key of the auth request travels in URLs (the `authUrl`, the `returnURL` and the logs and browser history that keep them). Send a **poll proof** with the request (`pollChallenge`, as in OAuth PKCE): the granted token is then delivered only to a poll that shows the matching verifier, which your app keeps and never puts in a URL, rather than to whoever holds the key. It is recommended for every app; [lib-js](/libraries/lib-js/) sends it by default from its sign-in button, and a platform may require it. From open-pryv.io 2.0.0-rc.106; see `pollChallenge` in the [auth request](#auth-request) and the [poll request](#poll-request).\n\n#### Generate token app\n\nThe **Access token generator** is a simple web application that allows its user to enter the parameters of the [Auth request](#auth-request) and performs it. It is accessible at the following URL:\n\n```\nhttps://pryv.github.io/app-web-access/?pryvServiceInfoUrl=${pryvServiceInfoUrl}\n```\n\nFor example:\n\n[https://pryv.github.io/app-web-access/?pryvServiceInfoUrl=https://reg.pryv.me/service/info](https://pryv.github.io/app-web-access/?pryvServiceInfoUrl=https://reg.pryv.me/service/info)\n\n\n",
           "sections": [
             {
               "id": "auth-request",
@@ -428,7 +428,19 @@
                     "key": "token",
                     "type": "string",
                     "optional": true,
-                    "description": "A fixed token for the access, applied as is by the authentication page. See [access data structure](#data-structure-access).\nWhen the user grants the access for an account they control (see `actAs`), the same token value is used on that account: an app that sets a fixed token and lets the user choose between accounts holds the same token value on each of them. Set `actAs` to `deny` if that does not suit your app."
+                    "description": "A fixed token for the access, applied as is by the authentication page. See [access data structure](#data-structure-access).\nWhen the user grants the access for an account they control (see `actAs`), the same token value is used on that account: an app that sets a fixed token and lets the user choose between accounts holds the same token value on each of them. Set `actAs` to `deny` if that does not suit your app.\nA fixed token is part of the pending request, which the `NEED_SIGNIN` poll serves to whoever holds the key, even with a `pollChallenge`: prefer a generated token."
+                  },
+                  {
+                    "key": "pollChallenge",
+                    "type": "string",
+                    "optional": true,
+                    "description": "A **poll proof**, as in OAuth PKCE (RFC 7636, method `S256`): the base64url (no padding) SHA-256 of a random verifier your app keeps secret, 43 characters. Create the verifier as 32 random bytes in base64url (43 to 128 characters of `A-Z a-z 0-9 - . _ ~` are accepted), send only its hash here, and keep the verifier in the page or process that will poll. When the core stores it, the result below echoes `pollChallengeMethod: 'S256'`, and the access is then delivered only to a [poll](#poll-request) that shows the verifier in the `Pryv-Poll-Verifier` request header: the key, which travels in the `authUrl`, the `returnURL` and their logs, no longer collects the token on its own. Never put the verifier in a URL.\n\nA core that does not support it drops the field and echoes nothing: the request then works as without it, and you send no header. A malformed value fails the request with `invalid-parameters` (HTTP 400, `data.param: \"pollChallenge\"`). A platform may require it (`features.accessRequestPollChallenge.required` in the [service information](#service-info)): a request without it then fails with `poll-challenge-required` (HTTP 400).\n\nWhat it does not cover: code running in your app page (it can read the verifier), a compromised authentication page, a request someone else started and lured the user into approving, a fixed `token` or an `externalId` blinded value (both readable in the pending poll with the key alone), and the decision itself (whoever holds the key can still post the authentication page's answer). With `credentialHandoff`, the one-time hand-off key is delivered only to a verified poll, and is then redeemed with that key alone, as before. Requires open-pryv.io 2.0.0-rc.106 or later."
+                  },
+                  {
+                    "key": "pollChallengeMethod",
+                    "type": "string",
+                    "optional": true,
+                    "description": "The method of `pollChallenge`: `S256`, the default and only one. Another value, or the method without `pollChallenge`, fails the request with `invalid-parameters` (HTTP 400, `data.param: \"pollChallengeMethod\"`)."
                   },
                   {
                     "key": "actAs",
@@ -539,6 +551,12 @@
                       "key": "poll_rate_ms",
                       "type": "number",
                       "description": "The rate at which the poll URL can be polled, in milliseconds."
+                    },
+                    {
+                      "key": "pollChallengeMethod",
+                      "type": "string",
+                      "optional": true,
+                      "description": "Present in the creation answer ONLY when the request carried a `pollChallenge` and this core stored it: show the verifier in the `Pryv-Poll-Verifier` header of every poll of this request. Absent means the request works as without a challenge (an older core). Never in the `NEED_SIGNIN` poll."
                     },
                     {
                       "key": "requestingAppId",
@@ -661,7 +679,20 @@
                 "text": "GET `{needSignInResponse.poll}`"
               },
               "httpOnly": true,
-              "description": "The polling URL is given by the `poll` parameter in the result the [Auth Request](#auth-request) or a Poll request.",
+              "description": "The polling URL is given by the `poll` parameter in the result the [Auth Request](#auth-request) or a Poll request.\n\nWhen the auth request carried a `pollChallenge` and the result echoed `pollChallengeMethod: 'S256'`, send the verifier in the `Pryv-Poll-Verifier` header of each poll. Without it, an accepted request answers `{ \"status\": \"ACCEPTED\", \"pollChallengeMethod\": \"S256\" }` and nothing else (the token is withheld, and the request is kept for a poll that shows the verifier); a wrong or malformed verifier answers `invalid-poll-verifier` (HTTP 401) and changes nothing. The pending and refused answers are the same with or without the verifier. From open-pryv.io 2.0.0-rc.106; see [Poll access request](/reference-system/#poll-access-request).",
+              "params": {
+                "properties": [
+                  {
+                    "key": "Pryv-Poll-Verifier",
+                    "type": "string",
+                    "optional": true,
+                    "http": {
+                      "text": "request header"
+                    },
+                    "description": "The verifier of the auth request's `pollChallenge`, as a request header (never in the URL). Only when the auth request's result echoed `pollChallengeMethod`."
+                  }
+                ]
+              },
               "result": [
                 {
                   "title": "Result: need sign-in",
@@ -709,6 +740,12 @@
                       "type": "`true`",
                       "optional": true,
                       "description": "Present when the request carried an `externalId` and the user chose not to link it. Absent otherwise, whether the id was linked or not (to know, [look it up](/reference-system/#get-core-holding-an-external-id) or list the account's ids with a personal token). Never on a `forced` request. A **hint** posted by the authentication page."
+                    },
+                    {
+                      "key": "pollChallengeMethod",
+                      "type": "string",
+                      "optional": true,
+                      "description": "Present ONLY on a request with a `pollChallenge` polled without the `Pryv-Poll-Verifier` header: the body is then `{ \"status\": \"ACCEPTED\", \"pollChallengeMethod\": \"S256\" }` and nothing else. Poll again with the verifier to get the fields above."
                     },
                     {
                       "key": "serviceInfo",
@@ -11740,6 +11777,18 @@
                       "description": "Ask that the token be delivered through a one-time shared secret rather than returned in the poll. The only accepted value is `shared-secret`; anything else is a `400 invalid-parameters`. When the server understands it, the `ACCEPTED` poll carries a `handoff` key instead of `token` (see [Poll access request](#poll-access-request)) and the 201 echoes `credentialHandoff` back. An older core drops the field and echoes nothing, so the request degrades to inline `token` delivery."
                     },
                     {
+                      "key": "pollChallenge",
+                      "type": "string",
+                      "optional": true,
+                      "description": "The poll proof, as in OAuth PKCE (RFC 7636, method `S256`): the base64url (no padding) SHA-256 of the ASCII bytes of a random verifier the app keeps secret, exactly 43 characters of `A-Z a-z 0-9 - _`. The verifier is 43 to 128 characters of `A-Z a-z 0-9 - . _ ~` (32 random bytes in base64url give 43). When the core stores the challenge, the granted credential (the `token`, the token-bearing `apiEndpoint` or the `handoff` key) is delivered only to a [poll](#poll-access-request) that shows the verifier in the `Pryv-Poll-Verifier` request header: the key alone, which travels in the auth page URL and in the app's return URL, no longer collects it. The verifier never goes in a URL nor to the auth page, and the core keeps only the challenge. Any other value is a `400 invalid-parameters` with `data.param: \"pollChallenge\"`; `null` is the same as not sending it. The 201 echoes `pollChallengeMethod: 'S256'` when the challenge was stored; an older core drops the field and echoes nothing, and the request then works as without it: send the header only after the echo. Recommended for every request; required when the platform sets `access.requirePollChallenge` (see the errors below). Not covered by the proof: a `token` the app chooses and an `externalId.blindedValue` stay in the pending (`NEED_SIGNIN`) poll body, which the auth page reads with the key alone (prefer a generated token); deciding the request still takes only the key (see [Accept/Refuse access request](#acceptrefuse-access-request)); and the one-time hand-off secret is not bound to the verifier (its key leaves the core only in a verified poll, then is redeemed with that key alone, as before). From open-pryv.io 2.0.0-rc.106."
+                    },
+                    {
+                      "key": "pollChallengeMethod",
+                      "type": "string",
+                      "optional": true,
+                      "description": "`S256`, the default and only method (there is no `plain`). Another value (`s256` included), or the method sent without `pollChallenge`, is a `400 invalid-parameters` with `data.param: \"pollChallengeMethod\"`. From open-pryv.io 2.0.0-rc.106."
+                    },
+                    {
                       "key": "cmcInvites",
                       "type": "array of invite objects",
                       "optional": true,
@@ -11789,6 +11838,12 @@
                       "description": "Echoed as `shared-secret` only when the request carried it and the server understood it. Its absence tells the app it will receive inline `token` delivery."
                     },
                     {
+                      "key": "pollChallengeMethod",
+                      "type": "string",
+                      "optional": true,
+                      "description": "Echoed as `S256` only when the request carried a `pollChallenge` and the server stored it: polls must then show the verifier in the `Pryv-Poll-Verifier` header to collect the credential. Its absence (an older core) means the request works as without a challenge; send no header then. From open-pryv.io 2.0.0-rc.106."
+                    },
+                    {
                       "key": "cmcInvites",
                       "type": "array of invite objects",
                       "optional": true,
@@ -11807,7 +11862,14 @@
                       "description": "Echoed as stored (texts trimmed and NFC-normalised, `logoUri` in its canonical URL form, or left out when dropped for its host) only when the request carried it and the server stored it. Absent from an older core and when `access.requesterDisplay` is `off`. The `NEED_SIGNIN` poll carries the same value for the auth page."
                     }
                   ]
-                }
+                },
+                "errors": [
+                  {
+                    "key": "poll-challenge-required",
+                    "http": "400",
+                    "description": "The platform requires a poll proof on every access request (`access.requirePollChallenge: true`, advertised as `features.accessRequestPollChallenge.required` in [service info](/reference/#service-info)) and the request carried no `pollChallenge` (`data.param: \"pollChallenge\"`). Nothing is created. From open-pryv.io 2.0.0-rc.106."
+                  }
+                ]
               },
               {
                 "id": "access.poll",
@@ -11816,7 +11878,7 @@
                 "http": "GET /reg/access/{key}",
                 "httpOnly": true,
                 "server": "register",
-                "description": "Polls the status of a pending access request. The requesting app calls this periodically\nuntil it receives `ACCEPTED`, `REFUSED`, or `ERROR`.\n\nPossible statuses: `NEED_SIGNIN` (waiting), `ACCEPTED` (token issued), `REFUSED`, `ERROR`.\n\nA request that no read has opened yet lives `access.unopenedRequestTtl` seconds (600 by default); the first read opens it and gives it the full hour. By default any read opens it, the app's own polls included. With `access.openedOnlyByAuthPage: true` (default `false`) only a read carrying `authPage=1`, as the auth page sends it, opens the request, so an app polling a request no user has looked at no longer keeps it alive for the hour. Turn the setting on only once the platform's auth page sends the flag (the reference auth page of app-web-user-account does); with an auth page that does not, every request ends at the unopened life.",
+                "description": "Polls the status of a pending access request. The requesting app calls this periodically\nuntil it receives `ACCEPTED`, `REFUSED`, or `ERROR`.\n\nPossible statuses: `NEED_SIGNIN` (waiting), `ACCEPTED` (token issued), `REFUSED`, `ERROR`.\n\nA request that no read has opened yet lives `access.unopenedRequestTtl` seconds (600 by default); the first read opens it and gives it the full hour. By default any read opens it, the app's own polls included. With `access.openedOnlyByAuthPage: true` (default `false`) only a read carrying `authPage=1`, as the auth page sends it, opens the request, so an app polling a request no user has looked at no longer keeps it alive for the hour. Turn the setting on only once the platform's auth page sends the flag (the reference auth page of app-web-user-account does); with an auth page that does not, every request ends at the unopened life.\n\n**Poll proof** (from open-pryv.io 2.0.0-rc.106). On a request created with a `pollChallenge` (see [Create access request](#create-access-request)), the credential is delivered only to a poll that shows the verifier in the `Pryv-Poll-Verifier` header:\n\n| State | No header | The right verifier | A wrong or malformed verifier |\n|---|---|---|---|\n| `NEED_SIGNIN` | as without a challenge (the auth page reads it so) | the same | `401 invalid-poll-verifier` |\n| `ACCEPTED` | `200 { \"status\": \"ACCEPTED\", \"pollChallengeMethod\": \"S256\" }` and nothing else; the retention window does not start | the full `ACCEPTED` body; the retention window starts | `401 invalid-poll-verifier` |\n| `REFUSED` / `ERROR` | as without a challenge | the same | `401 invalid-poll-verifier` |\n\nA wrong verifier changes nothing in the request: no attempt is counted, and a poll with the right verifier still succeeds afterwards. An unknown or expired key answers `400 unknown-access-key` first, whatever the header. On a request without a challenge the header is ignored and every answer is as before. In a browser the header makes the poll a preflighted request (one more `OPTIONS`, cached by the browser).",
                 "params": {
                   "properties": [
                     {
@@ -11832,6 +11894,15 @@
                       "type": "string",
                       "optional": true,
                       "description": "`1`, sent by the auth page only, as a query parameter: marks the read as the auth page's, which opens the request when the platform sets `access.openedOnlyByAuthPage`. Requesting apps do not send it."
+                    },
+                    {
+                      "key": "Pryv-Poll-Verifier",
+                      "type": "string",
+                      "optional": true,
+                      "http": {
+                        "text": "request header"
+                      },
+                      "description": "(Request created with a `pollChallenge`) The verifier whose SHA-256 is the request's challenge: 43 to 128 characters of `A-Z a-z 0-9 - . _ ~`, sent as a request header, never in the URL. Needed to collect an `ACCEPTED` request's credential (see the poll proof table in the method description); not needed to read a pending, refused or failed request. The auth page never has it and never sends it. From open-pryv.io 2.0.0-rc.106."
                     }
                   ]
                 },
@@ -11883,13 +11954,31 @@
                       "description": "(When `NEED_SIGNIN`) The request's stored `requesterDisplay` (`name`, `logoUri` in its canonical form when its host is allowed, `purpose`), for the auth page. Absent when the request carried none or the server did not store it, and never on `ACCEPTED`, `REFUSED` or `ERROR`. The auth page's acceptance or refusal cannot set or change it."
                     },
                     {
+                      "key": "pollChallengeMethod",
+                      "type": "string",
+                      "optional": true,
+                      "description": "(When `ACCEPTED`, on a request created with a `pollChallenge`, polled without the `Pryv-Poll-Verifier` header) The request was accepted and its credential is withheld: the body is `{ \"status\": \"ACCEPTED\", \"pollChallengeMethod\": \"S256\" }` only. Poll again with the verifier to collect it. Absent from the verified answer and from every other answer. From open-pryv.io 2.0.0-rc.106."
+                    },
+                    {
                       "key": "reasonId",
                       "type": "string",
                       "optional": true,
                       "description": "(When `REFUSED` or `ERROR`) The reason code the auth page posted. `REFUSED_MANDATORY_CONSENT` means the user declined a mandatory invite of `cmcInvites`; `MANDATORY_CONSENT_FAILED` that a mandatory invite could not be accepted (`message` names the invite and the error id); `MANAGED_ACCOUNT_UNAVAILABLE` that the request asked for `actAsManagedOnly` and the user had no managed account to grant the access for (`message` names the cause)."
                     }
                   ]
-                }
+                },
+                "errors": [
+                  {
+                    "key": "invalid-poll-verifier",
+                    "http": "401",
+                    "description": "(Request created with a `pollChallenge`) The `Pryv-Poll-Verifier` header does not match the challenge, or is malformed. Answered in every state; the request is left unchanged. From open-pryv.io 2.0.0-rc.106."
+                  },
+                  {
+                    "key": "unknown-access-key",
+                    "http": "400",
+                    "description": "No live request has this key: it never existed, it expired, or it was decided and already collected past the retention window. Also the answer of a key polled on another core than the one that created it: poll the `poll` URL the creation returned."
+                  }
+                ]
               },
               {
                 "id": "access.update",
@@ -11898,7 +11987,7 @@
                 "http": "POST /reg/access/{key}",
                 "httpOnly": true,
                 "server": "register",
-                "description": "Updates the state of an access request. Called by the auth page after the user has\nsigned in and accepted or refused the permissions.\n\nOn a request whose `externalId` is in `forced` mode, `ACCEPTED` is checked before anything is written: the token must be an app access of `username` and that account must hold the id (see the `externalId` of the [auth request](/reference/#auth-request)). The token is posted inline; a `handoff` or `externalIdDeclined` field is refused with `invalid-parameters` (HTTP 400). A refused acceptance leaves the request `NEED_SIGNIN`.",
+                "description": "Updates the state of an access request. Called by the auth page after the user has\nsigned in and accepted or refused the permissions.\n\nOn a request whose `externalId` is in `forced` mode, `ACCEPTED` is checked before anything is written: the token must be an app access of `username` and that account must hold the id (see the `externalId` of the [auth request](/reference/#auth-request)). The token is posted inline; a `handoff` or `externalIdDeclined` field is refused with `invalid-parameters` (HTTP 400). A refused acceptance leaves the request `NEED_SIGNIN`.\n\nOn a request created with a `pollChallenge` (from open-pryv.io 2.0.0-rc.106), the answer carries the outcome only: `{ \"status\": \"ACCEPTED\" }`, or `status`, `reasonId` and `message` for `REFUSED` and `ERROR`; never `token`, `apiEndpoint`, `handoff` or `username`, also when the same decision is posted again. The credential then leaves the core only in a poll that shows the verifier. This call cannot remove or change the challenge, and a different decision on a decided request is still refused (HTTP 409). Deciding a request still takes only its key, which is the auth page's role: the poll proof protects the collection of the credential, not the decision.",
                 "params": {
                   "properties": [
                     {
@@ -11944,7 +12033,7 @@
                     {
                       "key": "status",
                       "type": "string",
-                      "description": "The updated status."
+                      "description": "The updated status. On a request created with a `pollChallenge`, the answer carries nothing else for `ACCEPTED` (see above)."
                     }
                   ]
                 },
