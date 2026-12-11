@@ -2334,7 +2334,7 @@ module.exports = exports =
             type: "string"
             optional: true
             description: """
-                        The poll proof, as in OAuth PKCE (RFC 7636, method `S256`): the base64url (no padding) SHA-256 of the ASCII bytes of a random verifier the app keeps secret, exactly 43 characters of `A-Z a-z 0-9 - _`. The verifier is 43 to 128 characters of `A-Z a-z 0-9 - . _ ~` (32 random bytes in base64url give 43). When the core stores the challenge, the granted credential (the `token`, the token-bearing `apiEndpoint` or the `handoff` key) is delivered only to a [poll](#poll-access-request) that shows the verifier in the `Pryv-Poll-Verifier` request header: the key alone, which travels in the auth page URL and in the app's return URL, no longer collects it. The verifier never goes in a URL nor to the auth page, and the core keeps only the challenge. Any other value is a `400 invalid-parameters` with `data.param: "pollChallenge"`; `null` is the same as not sending it. The 201 echoes `pollChallengeMethod: 'S256'` when the challenge was stored; an older core drops the field and echoes nothing, and the request then works as without it: send the header only after the echo. Recommended for every request; required when the platform sets `access.requirePollChallenge` (see the errors below). Not covered by the proof: a `token` the app chooses and an `externalId.blindedValue` stay in the pending (`NEED_SIGNIN`) poll body, which the auth page reads with the key alone (prefer a generated token); deciding the request still takes only the key (see [Accept/Refuse access request](#acceptrefuse-access-request)); and the one-time hand-off secret is not bound to the verifier (its key leaves the core only in a verified poll, then is redeemed with that key alone, as before). From open-pryv.io 2.0.0-rc.106.
+                        The poll proof, as in OAuth PKCE (RFC 7636, method `S256`): the base64url (no padding) SHA-256 of the ASCII bytes of a random verifier the app keeps secret, exactly 43 characters of `A-Z a-z 0-9 - _`. The verifier is 43 to 128 characters of `A-Z a-z 0-9 - . _ ~` (32 random bytes in base64url give 43). When the core stores the challenge, the granted credential (the `token`, the token-bearing `apiEndpoint` or the `handoff` key) is delivered only to a [poll](#poll-access-request) that shows the verifier in the `Pryv-Poll-Verifier` request header: the key alone, which travels in the auth page URL and in the app's return URL, no longer collects it. The verifier never goes in a URL nor to the auth page, and the core keeps only the challenge. Any other value is a `400 invalid-parameters` with `data.param: "pollChallenge"`; `null` is the same as not sending it. The 201 echoes `pollChallengeMethod: 'S256'` when the challenge was stored; an older core drops the field and echoes nothing, and the request then works as without it: send the header only after the echo. Recommended for every request; required when the platform sets `access.requirePollChallenge` (see the errors below). Not covered by the proof: a `token` the app chooses and an `externalId.blindedValue` stay in the pending (`NEED_SIGNIN`) poll body, which the auth page reads with the key alone (prefer a generated token); deciding the request takes only the key unless the auth page claimed it (the decide proof, see [Accept/Refuse access request](#acceptrefuse-access-request)); and the one-time hand-off secret is not bound to the verifier (its key leaves the core only in a verified poll, then is redeemed with that key alone, as before). From open-pryv.io 2.0.0-rc.106.
                         """
           ,
             key: "pollChallengeMethod"
@@ -2460,6 +2460,21 @@ module.exports = exports =
                     | `REFUSED` / `ERROR` | as without a challenge | the same | `401 invalid-poll-verifier` |
 
                     A wrong verifier changes nothing in the request: no attempt is counted, and a poll with the right verifier still succeeds afterwards. An unknown or expired key answers `400 unknown-access-key` first, whatever the header. On a request without a challenge the header is ignored and every answer is as before. In a browser the header makes the poll a preflighted request (one more `OPTIONS`, cached by the browser).
+
+                    **Decide proof** (from open-pryv.io 2.0.0-rc.106; for auth pages). The key also decides the request (see [Accept/Refuse access request](#acceptrefuse-access-request)), and it travels in the auth page URL, its access logs, the `Referer`, browser history and screen shares. An auth page can bind the request to itself on its first read: it makes a random verifier (32 random bytes in base64url), keeps it, and sends its SHA-256 (base64url, no padding, 43 characters, method `S256`) in the `Pryv-Decide-Challenge` request header of its `GET /reg/access/{key}?authPage=1`. The request is then **claimed**, and only a post that shows the verifier in `Pryv-Decide-Verifier` can decide it:
+
+                    | State of the request | No `Pryv-Decide-Challenge` | A challenge |
+                    |---|---|---|
+                    | `NEED_SIGNIN`, not claimed | as before | the challenge is stored (this read also opens the request, whatever `access.openedOnlyByAuthPage` says and with or without `authPage=1`); the body as before plus `decideChallengeMethod: 'S256'` |
+                    | `NEED_SIGNIN`, claimed with the same challenge | as before (the app's polls) | the body plus `decideChallengeMethod: 'S256'` again (a reload of the page) |
+                    | `NEED_SIGNIN`, claimed with another challenge | as before (the app's polls) | `409 access-request-claimed`, nothing changed |
+                    | `ACCEPTED`, `REFUSED`, `ERROR` | as before | as before: the header is ignored |
+
+                    A malformed challenge (not 43 characters of `A-Z a-z 0-9 - _`, empty, or repeated) on a pending request answers `400 invalid-parameters` with `data.param: "Pryv-Decide-Challenge"` and stores nothing. The `decideChallengeMethod` echo is the page's signal: an older core ignores the header and echoes nothing, and the page then decides as before, without the verifier. The challenge is never served back and cannot be changed or removed; there is no unclaim. Keep the verifier for the whole sign-in (the reference page keeps it in the browser's storage for the request's hour, keyed by the poll URL, so a reload or a password reset in another tab can still decide), send it only to the poll URL it was made for, and never put it in a URL. The app's polls are not affected. In a browser the header makes the read a preflighted request.
+
+                    A claim protects the decision, not the reads: a read without the header still serves the pending body to a key holder, and, once the request is accepted, its credential too unless the app sent a poll proof (`pollChallenge`, above). The two proofs add up: the poll proof lets only the requesting app collect the credential, the decide proof lets only the auth page that opened the request decide it.
+
+                    What it does not cover: whoever opens the auth URL first claims the request, so a key holder who acts before the user's page loads (a key read live from a proxy log, an intercepted link sent to another device) can still claim and decide it; a request can still be refused, or claimed and left, before the user's page claims it (the user then starts again from the app); a link scanner or preview service that runs the page's script spends the link (the user then meets the "already opened" answer); and code running in the auth page's origin can read the verifier. Requests that no page claims (an older auth page, app-web-auth3, a third-party page) are decided with the key alone, as before, unless the platform sets `access.requireDecideProof` (see [Accept/Refuse access request](#acceptrefuse-access-request)). The reference auth page of app-web-user-account claims every request it opens, from its next release. Service info advertises `features.accessRequestDecideProof: { methods: ['S256'], required }`.
                     """
         params:
           properties: [
@@ -2485,6 +2500,15 @@ module.exports = exports =
               text: "request header"
             description: """
                         (Request created with a `pollChallenge`) The verifier whose SHA-256 is the request's challenge: 43 to 128 characters of `A-Z a-z 0-9 - . _ ~`, sent as a request header, never in the URL. Needed to collect an `ACCEPTED` request's credential (see the poll proof table in the method description); not needed to read a pending, refused or failed request. The auth page never has it and never sends it. From open-pryv.io 2.0.0-rc.106.
+                        """
+          ,
+            key: "Pryv-Decide-Challenge"
+            type: "string"
+            optional: true
+            http:
+              text: "request header"
+            description: """
+                        (Auth page only) The decide proof's challenge: the base64url (no padding) SHA-256 of the ASCII bytes of a verifier the auth page keeps, exactly 43 characters of `A-Z a-z 0-9 - _` (method `S256`). On a pending request it claims the request (see the decide proof table in the method description); ignored on a decided one. Requesting apps never send it. From open-pryv.io 2.0.0-rc.106.
                         """
           ]
         result:
@@ -2549,6 +2573,13 @@ module.exports = exports =
                         (When `ACCEPTED`, on a request created with a `pollChallenge`, polled without the `Pryv-Poll-Verifier` header) The request was accepted and its credential is withheld: the body is `{ "status": "ACCEPTED", "pollChallengeMethod": "S256" }` only. Poll again with the verifier to collect it. Absent from the verified answer and from every other answer. From open-pryv.io 2.0.0-rc.106.
                         """
           ,
+            key: "decideChallengeMethod"
+            type: "string"
+            optional: true
+            description: """
+                        (When `NEED_SIGNIN`, only to a read that carried the `Pryv-Decide-Challenge` the request is bound to) `S256`: the request is claimed by this challenge; send the verifier in the `Pryv-Decide-Verifier` header of the decision. Absent from every read without the header (the app's polls) and from an older core, which ignores the header: decide without the verifier then. From open-pryv.io 2.0.0-rc.106.
+                        """
+          ,
             key: "reasonId"
             type: "string"
             optional: true
@@ -2561,6 +2592,18 @@ module.exports = exports =
           http: "401"
           description: """
                       (Request created with a `pollChallenge`) The `Pryv-Poll-Verifier` header does not match the challenge, or is malformed. Answered in every state; the request is left unchanged. From open-pryv.io 2.0.0-rc.106.
+                      """
+        ,
+          key: "access-request-claimed"
+          http: "409"
+          description: """
+                      (Read with `Pryv-Decide-Challenge`) The pending request was already claimed by another challenge: another browser, device or tab opened the auth URL first. Nothing is changed. An auth page shows the user that the link was already opened elsewhere and sends them back to the app to start again, rather than a consent screen it could not complete. From open-pryv.io 2.0.0-rc.106.
+                      """
+        ,
+          key: "invalid-parameters"
+          http: "400"
+          description: """
+                      (Read with `Pryv-Decide-Challenge` on a pending request) The challenge is not 43 characters of `A-Z a-z 0-9 - _`, is empty or is repeated (`data.param: "Pryv-Decide-Challenge"`). Nothing is stored. From open-pryv.io 2.0.0-rc.106.
                       """
         ,
           key: "unknown-access-key"
@@ -2584,7 +2627,21 @@ module.exports = exports =
 
                     On a request whose `externalId` is in `forced` mode, `ACCEPTED` is checked before anything is written: the token must be an app access of `username` and that account must hold the id (see the `externalId` of the [auth request](/reference/#auth-request)). The token is posted inline; a `handoff` or `externalIdDeclined` field is refused with `invalid-parameters` (HTTP 400). A refused acceptance leaves the request `NEED_SIGNIN`.
 
-                    On a request created with a `pollChallenge` (from open-pryv.io 2.0.0-rc.106), the answer carries the outcome only: `{ "status": "ACCEPTED" }`, or `status`, `reasonId` and `message` for `REFUSED` and `ERROR`; never `token`, `apiEndpoint`, `handoff` or `username`, also when the same decision is posted again. The credential then leaves the core only in a poll that shows the verifier. This call cannot remove or change the challenge, and a different decision on a decided request is still refused (HTTP 409). Deciding a request still takes only its key, which is the auth page's role: the poll proof protects the collection of the credential, not the decision.
+                    On a request created with a `pollChallenge` (from open-pryv.io 2.0.0-rc.106), the answer carries the outcome only: `{ "status": "ACCEPTED" }`, or `status`, `reasonId` and `message` for `REFUSED` and `ERROR`; never `token`, `apiEndpoint`, `handoff` or `username`, also when the same decision is posted again. The credential then leaves the core only in a poll that shows the verifier. This call cannot remove or change the challenge, and a different decision on a decided request is still refused (HTTP 409). The poll proof protects the collection of the credential, not the decision: for that, see the decide proof below.
+
+                    **Decide proof** (from open-pryv.io 2.0.0-rc.106). On a request an auth page claimed with `Pryv-Decide-Challenge` (see [Poll access request](#poll-access-request)), every post (`ACCEPTED`, `REFUSED` and `ERROR`, the first decision and the replay of a decided request alike) must show the verifier in the `Pryv-Decide-Verifier` request header. The check runs right after the key is looked up, before any other check of the body:
+
+                    | Request | No verifier | The right verifier | A wrong, malformed, empty or repeated verifier |
+                    |---|---|---|---|
+                    | not claimed | as before | as before (the header is ignored) | as before (the header is ignored) |
+                    | not claimed, `access.requireDecideProof: true` | `400 decide-proof-required` | `400 decide-proof-required` | `400 decide-proof-required` |
+                    | claimed | `401 invalid-decide-verifier` | as before | `401 invalid-decide-verifier` |
+
+                    A refused post leaves the request as it was (still pending, still claimed), and counts no attempt. On a decided, claimed request, the replay of the same decision without the verifier answers 401 rather than the stored outcome, and a different decision without it answers 401 rather than 409. A request claimed while a post without the verifier was being processed is not decided by that post (401). The key alone, which travels in the auth page URL, therefore no longer accepts or refuses a claimed request.
+
+                    `access.requireDecideProof` (per core, default `false`) refuses every decision on a request no auth page claimed; turn it on only once every auth page of the platform claims requests (see [Require a decide proof on access requests](/customer-resources/pryv.io-setup/#require-a-decide-proof-on-access-requests-optional)). Service info advertises `features.accessRequestDecideProof: { methods: ['S256'], required }`.
+
+                    **`apiEndpoint` check** (from open-pryv.io 2.0.0-rc.106). The poll serves the `apiEndpoint` posted with `ACCEPTED` to the app, which then talks to it, so it should not be a host of the poster's choosing. When it is posted (inline token, a hand-off the core converts, or a hand-off the page created), the core compares it with the account's endpoint built from the platform's `service.api` for the posted `username` (`https://{username}.domain/` or `https://host/{username}/`): protocol, host (port included, case aside) and path (trailing slash and case aside) must match; the token part (`https://token@...`) and a query made of a single `auth` parameter are not compared; any other query, any fragment, or a `username` that is not a plain account name (letters, digits, hyphens) is a mismatch. With `access.checkApiEndpoint: 'log'` (the default) a mismatching endpoint is stored as posted and the core logs a warning naming the request by reference and the part that differs, never the value; with `'enforce'` the post is refused with `invalid-parameters` (HTTP 400, `data.param: "apiEndpoint"`) and the request stays pending. A platform without a `service.api` template holding `{username}` is not checked. Post the endpoint the platform gives for the account (from its [service information](/reference/#service-info) `api`), not one built from an access alias or another host.
                     """
         params:
           properties: [
@@ -2614,6 +2671,22 @@ module.exports = exports =
                         (Required when `ACCEPTED`) The token for the access.
                         """
           ,
+            key: "apiEndpoint"
+            type: "string"
+            optional: true
+            description: """
+                        (With `ACCEPTED`) The account's API endpoint, served to the app in the `ACCEPTED` poll. From open-pryv.io 2.0.0-rc.106 it is compared with the platform's endpoint for `username` (see the `apiEndpoint` check above): a mismatch is logged (`access.checkApiEndpoint: 'log'`, the default) or refused (`'enforce'`).
+                        """
+          ,
+            key: "Pryv-Decide-Verifier"
+            type: "string"
+            optional: true
+            http:
+              text: "request header"
+            description: """
+                        (Request claimed with `Pryv-Decide-Challenge`) The verifier whose SHA-256 is the claim's challenge: 43 to 128 characters of `A-Z a-z 0-9 - . _ ~`, as a request header, never in the URL or the body. Required on every post on a claimed request; send it only when the auth page's read echoed `decideChallengeMethod`, and only to the poll URL it was made for. Ignored on a request no page claimed. From open-pryv.io 2.0.0-rc.106.
+                        """
+          ,
             key: "cmcInvites"
             type: "array of outcome objects"
             optional: true
@@ -2638,6 +2711,24 @@ module.exports = exports =
                         """
           ]
         errors: [
+          key: "invalid-decide-verifier"
+          http: "401"
+          description: """
+                      (Request claimed by an auth page) The post carried no `Pryv-Decide-Verifier`, or one that does not match the claim's challenge (wrong, malformed, empty or repeated). Answered for every status, first decision and replay alike; the request is left unchanged. An auth page that gets it has lost its verifier, or another page claimed the request: it sends the user back to the app to start again. From open-pryv.io 2.0.0-rc.106.
+                      """
+        ,
+          key: "decide-proof-required"
+          http: "400"
+          description: """
+                      The core requires a decide proof (`access.requireDecideProof: true`, advertised as `features.accessRequestDecideProof.required` in [service info](/reference/#service-info)) and no auth page claimed this request (`data.param: "Pryv-Decide-Challenge"`). Answered whatever verifier is sent; the request is left unchanged. The auth page in use does not send `Pryv-Decide-Challenge`. From open-pryv.io 2.0.0-rc.106.
+                      """
+        ,
+          key: "invalid-parameters"
+          http: "400"
+          description: """
+                      A malformed post (a missing or unknown `status`, `ACCEPTED` without `username` or credential, and the like), the request being left unchanged. From open-pryv.io 2.0.0-rc.106 also, with `access.checkApiEndpoint: 'enforce'`, an `apiEndpoint` that is not the platform's endpoint for `username` (`data.param: "apiEndpoint"`).
+                      """
+        ,
           key: "external-id-mismatch"
           http: "400"
           description: """

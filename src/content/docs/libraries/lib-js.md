@@ -131,7 +131,9 @@ it then refuses a request without one with `poll-challenge-required`
 What the proof does not protect: code running in the app page (it can read the verifier), a
 compromised auth page, a request started by someone else that the user is lured into approving,
 and a fixed `authRequest.token` (readable in the pending request with the key alone: prefer a
-generated token). Deciding the request still takes only its key, which is the auth page's role.
+generated token). Deciding the request is the auth page's role: with the key alone, unless the
+auth page claimed the request (the decide proof, from open-pryv.io 2.0.0-rc.106, which needs
+nothing from the library: see [Accept/Refuse access request](/reference-system/#acceptrefuse-access-request)).
 See [Poll access request](/reference-system/#poll-access-request).
 
 ### Account menu

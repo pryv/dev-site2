@@ -135,7 +135,37 @@ access:
   - apps on an older lib-js send none.
 - Service info advertises it: `features.accessRequestPollChallenge` is `{ "methods": ["S256"], "required": <the setting> }`.
 - Set the same value on every core: access requests are created on the core that answers.
-- What it does not cover: deciding a request still takes only its key (that is the auth page's role, so a key holder can refuse a request, or accept it with an account of their own); a `token` an app chooses and an `externalId` blinded value stay readable in the pending poll with the key; the one-time hand-off secret is redeemed with its own key, which leaves the core only in a verified poll; and code running in the app's page or the auth page, or a request an attacker started and lured a user into approving.
+- What it does not cover: deciding a request (that is the auth page's role: with the key alone, a key holder can refuse a request, or accept it with an account of their own, unless the auth page claimed it, see [Require a decide proof on access requests](#require-a-decide-proof-on-access-requests-optional)); a `token` an app chooses and an `externalId` blinded value stay readable in the pending poll with the key; the one-time hand-off secret is redeemed with its own key, which leaves the core only in a verified poll; and code running in the app's page or the auth page, or a request an attacker started and lured a user into approving.
+
+### Require a decide proof on access requests (optional)
+
+The same key also decides the request: whoever holds it can post the auth page's answer, accepting it with an account of their own (the app is then signed into that account, and what the user records lands there) or refusing it. From open-pryv.io 2.0.0-rc.106 an auth page can **claim** a request on its first read: it sends the SHA-256 of a verifier it keeps in the `Pryv-Decide-Challenge` header, the core binds the request to it and echoes `decideChallengeMethod: 'S256'`, and from then on only a decision that shows the verifier in `Pryv-Decide-Verifier` is taken (`401 invalid-decide-verifier` otherwise); another page that tries to claim it gets `409 access-request-claimed` (see [Poll access request](/reference-system/#poll-access-request) and [Accept/Refuse access request](/reference-system/#acceptrefuse-access-request)). A claim needs no setting: an auth page that claims protects every request it opens. Requests no page claims are decided with the key alone, as before, until you require the proof:
+
+```yaml
+access:
+  requireDecideProof: true
+```
+
+- `access.requireDecideProof` (default `false`): when `true`, `POST /reg/access/{key}` refuses a decision (`ACCEPTED`, `REFUSED` or `ERROR`) on a request no auth page claimed with `400 decide-proof-required` (`data.param: "Pryv-Decide-Challenge"`). A claimed request needs the page's verifier whatever this says. Turn it on only once **every auth page of the platform** claims requests; a page that does not can then no longer complete any sign-in. Which pages claim:
+  - the reference auth page of [app-web-user-account](https://github.com/pryv/app-web-user-account), from its release that ships the claim (a fork must merge it);
+  - app-web-auth3 never will;
+  - each page listed in `access.trustedAuthUrls`, and any third-party auth page: check with its maintainer.
+- Service info advertises it: `features.accessRequestDecideProof` is `{ "methods": ["S256"], "required": <the setting> }`.
+- Set the same value on every core: access requests are decided on the core that created them.
+- What it does not cover: whoever opens the auth URL first claims the request, so a key read before the user's page loads (live from the logs of a proxy or CDN in front of the core, or from a link sent to another device and intercepted) still lets its holder claim and decide; a request can still be refused, or claimed and left, before the user's page claims it (the user starts again from the app); a link scanner or preview service that runs the page's script spends the link; a claim protects the decision, not the reads (a key holder still reads the pending request, and the credential of an accepted one unless the app sent a poll proof); and code running in the auth page's origin.
+
+### Check the endpoint an auth page posts (optional)
+
+When an auth page accepts a request, it posts the account's `apiEndpoint`, which the poll serves to the app; the app then talks to that address. From open-pryv.io 2.0.0-rc.106 the core compares it with the account's endpoint built from `service.api` for the posted `username` (protocol, host and path; the token part, a lone `auth=` query, a trailing slash and the host's case aside; any other query, a fragment, or a `username` that is not a plain account name is a mismatch):
+
+```yaml
+access:
+  checkApiEndpoint: enforce
+```
+
+- `access.checkApiEndpoint`: `log` (default) stores a mismatching endpoint as posted and logs a warning that names the request by reference and the part that differs (never the value); `enforce` refuses it with `400 invalid-parameters` (`data.param: "apiEndpoint"`) and leaves the request pending. Any other value counts as `log`. A platform whose `service.api` holds no `{username}` is not checked.
+- Keep `log` while an auth page of the platform posts another legitimate form: an endpoint built from an access alias in place of the username, a core-specific or hosting-specific address (a dnsLess multi-core platform, a hosting with its own API address), or a third-party page's own form. Read the warnings, then switch to `enforce`.
+- Set the same value on every core.
 
 ### Names and logos that apps declare (optional)
 
