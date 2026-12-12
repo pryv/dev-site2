@@ -90,7 +90,7 @@ a popup sign-in keeps `cmcInvites` (the outcome of each
 
 The key of an auth request travels in URLs (the auth page address, the return URL, and the
 logs and browser history that keep them), and used to be enough to collect the access the
-request grants. From the `pryv` release that follows 3.24.0, the library adds a **poll proof**
+request grants. From `pryv` 3.25.0, the library adds a **poll proof**
 (as in OAuth PKCE, RFC 7636 `S256`): it keeps a random verifier, sends only its SHA-256
 (`pollChallenge`) with the request, and when the core answers `pollChallengeMethod: 'S256'`
 (open-pryv.io 2.0.0-rc.106 or later), shows the verifier in the `Pryv-Poll-Verifier` header of
