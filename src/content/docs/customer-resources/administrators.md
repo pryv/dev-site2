@@ -151,6 +151,7 @@ node bin/admin.js sessions revoke <userId|username>
 node bin/admin.js accesses revoke <username> <accessId> [--unused-since <when>] [--dry-run]
 node bin/admin.js limits report [--account <userId|username>] [--assume <limit>=<value>]... [--json]
 node bin/admin.js cmc audit-peers [--username <name>] [--offline] [--json] [--max-hosts <n>]
+node bin/admin.js delegation audit-delegates [--username <name>] [--apply] [--offline] [--json]
 node bin/admin.js audit tail [--method <id>] [--account <userId> | --username <name|->] [--since 90m|12h|30d|<ISO date>] [--limit <n>]
 node bin/admin.js audit export --out <file> [--since <when>] [--until <when>]
 node bin/admin.js audit prune --before <when> --dry-run | --yes
@@ -166,7 +167,29 @@ Each act of the tool (code replaced, setup finished, claim code minted, role gra
 
 **Run it as the server's user.** From 2.0.0-rc.93 an act whose platform-trail record the tool cannot write (the trail belongs to another operating-system user or is not writable, as with `docker exec` as root) is refused before it is done, with a message naming the fix: `docker exec -u node <container> node bin/admin.js ...` in the image.
 
-**Reports on the accounts of a core.** `limits report` (from 2.0.0-rc.100) lists what each account of the core holds against the account quotas, and the stored items larger than each size limit: see [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report). `cmc audit-peers` (from 2.0.0-rc.100) lists the consent relationships whose counterparty does not verify against the host it names, or is outside `cmc.allowedPeerHosts`: see [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers). Both read the core's own storage, so run them on every core; they change nothing.
+**Reports on the accounts of a core.** `limits report` (from 2.0.0-rc.100) lists what each account of the core holds against the account quotas, and the stored items larger than each size limit: see [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report). `cmc audit-peers` (from 2.0.0-rc.100) lists the consent relationships whose counterparty does not verify against the host it names, or is outside `cmc.allowedPeerHosts`: see [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers). Both read the core's own storage, so run them on every core; they change nothing. `delegation audit-delegates` (from 2.0.0-rc.107) does the same for the delegation relationships, and can retire them with `--apply`: see below.
+
+### Delegation relationships: `delegation audit-delegates`
+
+From open-pryv.io 2.0.0-rc.107 a [delegation relationship](/guides/account-delegation/#when-the-delegate-account-is-gone) is bound to the delegate account, not its name. `node bin/admin.js delegation audit-delegates [--username <name>] [--apply] [--offline] [--json]` lists the active relationships of this core's accounts (as controlled accounts) with a verdict on each delegate account:
+
+| Verdict | Meaning |
+|---|---|
+| `ok` | The delegate account holds the relationship. |
+| `gone` | It does not: deleted, or its name registered again by another account (`credential-refused`: the delegate's core refused the relationship's credential). |
+| `unknown` | Undecided: the delegate's core is unreachable, runs an earlier release, or was not asked (`--offline`). |
+
+The delegate's side is asked through the relationship's own notify credential, which only the account the relationship was opened with holds; on this core it is read directly. **Without `--apply` nothing changes.** With `--apply`, a `gone` relationship has its credentials on the controlled account retired (the delegate token and its session, the control access, what the delegate granted except consent grants) and stays listed `stale` for its owner, who reviews the consent grants when removing the delegate; an `ok` one gets the delegate's account id recorded when it lacked it (relationships made before 2.0.0-rc.47); an `unknown` one is not touched. After retiring credentials, `--apply` tells the running core through the pub/sub broker, as `accesses revoke` does; when it cannot (the line `Running core: not told` says why), restart the core's API to stop the retired tokens at once.
+
+Exit codes: `0` no delegate gone; `3` a delegate gone; `4` none gone but some undecided; `1` failed. The output names accounts: keep it out of shared logs. Each run is recorded in the [platform trail](/customer-resources/admin-audit/) (`admin.cli.delegation.delegatesAudited`: counts, and the account id with `--username`).
+
+A full run makes one bounded call (3 s at most) to the delegate's core for each relationship across cores: on a large core, run it with `--offline` first to see the relationships of this core alone. A relationship that stays `unknown` for good (`no-notify-endpoint`: a cross-core relationship whose record holds no notify endpoint of the delegate) is ended only by its owner's detach.
+
+The same check runs at every delegate token request and, after answering, when an account lists its delegates (at most 10 relationships a call, each at most once a day, an undecided one at most once an hour); a delegate found gone is retired the same way. The end of a relationship that the deletion of an account sends to another core (a release, an invite refusal, a detach notice) is retried from the core's deletion outbox for 30 hours when it does not get through: the retry loop (`cmc.retryLoop.enabled`, on by default) carries these notices too; with it off they are sent once and not queued.
+
+**Upgrade step.** Once every core runs 2.0.0-rc.107 or later, run the report on each core, read it, then run it with `--apply`.
+
+**After restoring a core.** A core that refuses every relationship credential (its token protection key lost, or restored from a backup older than its relationships) is read by the other cores as "the delegate no longer holds it": they retire the relationships whose delegate lives there at the next token request or list check, and this cannot be undone. After restoring such a core, and before the other cores' accounts reach it again, run `audit-delegates` without `--apply` on the other cores: the `credential-refused` rows show the relationships at stake.
 
 ## Configuration
 
