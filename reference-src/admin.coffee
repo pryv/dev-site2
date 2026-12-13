@@ -27,6 +27,7 @@ since101 = "From open-pryv.io 2.0.0-rc.101."
 since103 = "From open-pryv.io 2.0.0-rc.103."
 since104 = "From open-pryv.io 2.0.0-rc.104."
 since106 = "From open-pryv.io 2.0.0-rc.106."
+since107 = "From open-pryv.io 2.0.0-rc.107."
 
 # The templates that carry a one-time secret (2.0.0-rc.100).
 secretTemplates = "From open-pryv.io 2.0.0-rc.100, a template that carries a one-time secret (the password reset, address verification, welcome and registration code mails, under their configured and default names, and any type whose source or a stored row prints a secret variable: `*_TOKEN`, `*_CODE`, `*_LINK`, `*_SECRET`, `*_KEY`, `CODE`) also needs `config:security` from a grant at scope `platform` (role `owner`) and a recent second factor ([step-up](#step-up)). See [Templates that carry a one-time secret](/customer-resources/emails-setup/#templates-that-carry-a-one-time-secret)."
@@ -86,13 +87,13 @@ module.exports = exports =
 
                  **Origin rule.** A call that carries an `Origin` header and is not authenticated by the admin key is accepted only from the core's own origin, the portal's origin (`portal.site` with the topology, or `portal.url`) or an origin listed in `portal.cors.allowedOrigins`, and gets CORS headers for that origin only. Admin-key calls and calls without `Origin` keep the API-wide behaviour.
 
-                 **Lockdown.** A core's `admin.lockdown` may refuse the writes of a capability (`403 admin-lockdown-capability`), of a platform configuration key (`403 admin-lockdown-key`) or, from 2.0.0-rc.98, the acts of a permission (`403 admin-lockdown-permission`: `dns:zone`, and from 2.0.0-rc.106 `cores:availability`), whatever the credential: see [Lockdown](/customer-resources/platform-configuration/#lockdown).
+                 **Lockdown.** A core's `admin.lockdown` may refuse the writes of a capability (`403 admin-lockdown-capability`), of a platform configuration key (`403 admin-lockdown-key`) or, from 2.0.0-rc.98, the acts of a permission (`403 admin-lockdown-permission`: `dns:zone`, and from 2.0.0-rc.106 `cores:availability`), whatever the credential; from 2.0.0-rc.107 the capability `coreConfig` covers the writes of a core's [per-core rows](#per-core-configuration): see [Lockdown](/customer-resources/platform-configuration/#lockdown).
                  """
     sections: [
       id: "step-up"
       title: "Step-up"
       description: """
-                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method), restarting a core's workers (from 2.0.0-rc.99), opening or closing a core to new accounts (from 2.0.0-rc.106) and writing the platform configuration keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
+                   Granting or revoking roles (`roles:grant`), minting claim codes (`claimCodes:mint`), deleting an account's platform fields (`users:delete`), erasing an account (`users:erase`, from 2.0.0-rc.96, checked by the route's method), restarting a core's workers (from 2.0.0-rc.99), opening or closing a core to new accounts (from 2.0.0-rc.106), seeding a core's per-core rows (from 2.0.0-rc.107) and writing the platform configuration keys and per-core keys marked so need, from an administrator session, a second factor younger than `admin.session.stepUpMinutes` (default 5). Without it the call answers `403 forbidden` with `data.stepUp: true`: sign in again, send the new personal token to [Confirm a second factor](#confirm-a-second-factor), then repeat the call. The admin key and the setup session never need one.
                    """
     ]
   ,
@@ -951,7 +952,9 @@ module.exports = exports =
 
                  #{since104} The sign-in policy, 25 keys, every one `ownerOnly` with a recent second factor, `appliesAt: live`, shown in clear: `auth.passwordComplexityMinLength` (0 to 64), `auth.passwordComplexityMinCharCategories` (0 to 4), `auth.passwordPreventReuseHistoryLength` (0 to 50), `auth.passwordAgeMinDays` (0 to 365), `auth.passwordAgeMaxDays` (0, or 30 to 3650); `auth.passwordAttempts.freeFailures` (0 to 5), `.baseSeconds` (2 to 300), `.maxSeconds` (300 to 86400), `.windowSeconds` (900 to 86400), `.perIp.maxFailures` (3 to 30), `.perIp.windowSeconds` (900 to 86400); `auth.sessionMaxAge` (5 minutes to 365 days, ms), `auth.passwordResetRequestMaxAge` (5 minutes to 7 days, ms); `auth.trustedApps`; `admin.session.ttlMinutes` (5 to 1440), `admin.session.stepUpMinutes` (1 to 60), `admin.session.requireMfa` (`true` only); `services.mfa.active`, `services.mfa.methods.totp.active` (`true` only), `services.mfa.allowLoginWhenMethodInactive` (`false` only), `services.mfa.attempts.perSession` (1 to 5), `.perAccountWindowSeconds` (900 to 86400), `.backoff.freeFailures` (0 to 3), `.backoff.baseSeconds` (2 to 300), `.backoff.maxSeconds` (300 to 86400). **A core's own minimum:** every key but `auth.trustedApps` has an order (`floor` in the entry); a row laxer than the value this core's operator set (any layer but the store and the shipped defaults) is not applied here (`notApplied`, `clampedBy`), and a write is never refused for it. A row cannot hold a limiter laxer than the shipped default, the second factor off, an expiry within 30 days, nor a trusted-apps entry trusting every origin or near any (`*.com`, `*.co.uk`, `*.github.io`, ...). `auth.trustedApps` replaces each core's list whole (a core that keeps its own pins it); its line stays in each core's files. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum).
 
-                 #{since106} `hostings`, the regions > zones > hostings hierarchy that [Get hostings](/reference-system/#get-hostings) lists and that the `region:`, `zone:` and `hosting:` scopes of administrator grants and the regions of OAuth clients and publishers are matched against: one row, `ownerOnly` with a recent second factor, `appliesAt: live`. The stored value **replaces** the files' whole `hostings` value on every core, it is never merged with it (a region the row leaves out is gone); removing the row gives each core its files' value back. Value: `{ regions: { <region>: { name?, localizedName?, zones: { <zone>: { name?, localizedName?, hostings: { <hosting>: { name?, description?, localizedDescription?, url? } } } } } } }`, 1 to 32 regions, 0 to 32 zones and hostings per node, keys of 1 to 64 of `A-Z a-z 0-9 . _ -` starting with a letter or a digit, texts of 1 to 200 characters, localized texts by language code (at most 20); `available` and `availableCore` are accepted and ignored. A zone key listed in two regions, or a hosting key in two zones, is refused with the schema errors (`400 invalid-parameters-format`, `data.errors`). **In-use guard:** a write (also with `validateOnly`), the removal of the row or a seed that would leave a core's hosting (`core.hosting`, `default` when unset) or an active administrator grant's scope out of the hierarchy answers `409 platform-config-in-use`; OAuth clients and publishers restricted to a region the new hierarchy drops are not refused, the answer's `warnings` counts them. `core.hosting` stays in each core's files. See [The hostings hierarchy](/customer-resources/platform-configuration/#the-hostings-hierarchy).
+                 #{since106} `hostings`, the regions > zones > hostings hierarchy that [Get hostings](/reference-system/#get-hostings) lists and that the `region:`, `zone:` and `hosting:` scopes of administrator grants and the regions of OAuth clients and publishers are matched against: one row, `ownerOnly` with a recent second factor, `appliesAt: live`. The stored value **replaces** the files' whole `hostings` value on every core, it is never merged with it (a region the row leaves out is gone); removing the row gives each core its files' value back. Value: `{ regions: { <region>: { name?, localizedName?, zones: { <zone>: { name?, localizedName?, hostings: { <hosting>: { name?, description?, localizedDescription?, url? } } } } } } }`, 1 to 32 regions, 0 to 32 zones and hostings per node, keys of 1 to 64 of `A-Z a-z 0-9 . _ -` starting with a letter or a digit, texts of 1 to 200 characters, localized texts by language code (at most 20); `available` and `availableCore` are accepted and ignored. A zone key listed in two regions, or a hosting key in two zones, is refused with the schema errors (`400 invalid-parameters-format`, `data.errors`). **In-use guard:** a write (also with `validateOnly`), the removal of the row or a seed that would leave a core's hosting (`core.hosting`, `default` when unset) or an active administrator grant's scope out of the hierarchy answers `409 platform-config-in-use`; OAuth clients and publishers restricted to a region the new hierarchy drops are not refused, the answer's `warnings` counts them. `core.hosting` stays each core's own setting (in its files, or #{since107} a per-core row of that core). See [The hostings hierarchy](/customer-resources/platform-configuration/#the-hostings-hierarchy).
+
+                 #{since107} **Values of one core:** the per-core keys (`core.hosting`, the limits, processes, DNS server and caches of a core) are not platform keys: they are held as rows of one core, through [Per-core configuration](#per-core-configuration), and a write of one here answers `404 unknown-resource`. `services.email.from.name` and `services.email.from.address` accept both a platform row and a row of one core (`perCore: true` in the list).
 
                  **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys`, `extensionOptions`, `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).
 
@@ -990,6 +993,8 @@ module.exports = exports =
                        Per key, sorted: `key`, `effective` (what this core reads), `source` (`platform-db` or `local`), `appliesAt` (`live`, `restart`, or from 2.0.0-rc.99 `host-restart`), `sensitive`, `stepUp`, `capability`, `ownerOnly` (from 2.0.0-rc.99: a write also needs `config:security`), `locked` (this core's lockdown refuses its writes), `pinnedLocal` (from 2.0.0-rc.93: this core takes the key from its own files); with a stored value also `value`, `updatedAt`, `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and either `localOverride` (`{ value }`, this core's own value the store hides) or, from 2.0.0-rc.93, `notApplied` (why this core does not apply the stored value: it ignores the store, pins the key, or the key's local check refuses it, as `oauth.clientRegistration.mode: delegated` on a core without an OAuth extension; from 2.0.0-rc.100 also a `portal.site` this core does not list in `hostedSites`, `portal.site` and `portal.url` both set, `oauth.consentUrl` without this core's `oauth.stateKey`, and any value the startup checks of the key's area refuse; `source` is then `local`).
 
                        #{since104} For a sign-in policy key: `floor` (`{ stricter: 'higher' | 'lower' | true | false, zeroIsOff? }`: which value is stricter; `zeroIsOff: true` where 0 is the laxest), `localFloor` (`{ value }`: the value this core's operator set, whether or not a row exists; absent when only the shipped default applies), and `clampedBy` (`{ local }`, beside `notApplied`) when the stored value is not applied here because this core's own value is stricter.
+
+                       #{since107} For a key that also accepts a row of one core: `perCore: true`, and `coreOverride` (`{ value }`) when the row of the core answering hides the platform row there (`effective` is then that value). See [Per-core configuration](#per-core-configuration).
                        """
         ,
           key: "coresBehind"
@@ -1001,13 +1006,13 @@ module.exports = exports =
           key: "restartPending"
           type: "array of strings"
           description: """
-                       #{since99} The ids of the cores whose workers started before the last change of a key with `appliesAt: restart`: [restart their workers](#restart-a-cores-workers). A core that recorded no start revision (an earlier release, or a start while the platform store did not answer) is listed once such a change exists.
+                       #{since99} The ids of the cores whose workers started before the last change of a key with `appliesAt: restart`: [restart their workers](#restart-a-cores-workers). A core that recorded no start revision (an earlier release, or a start while the platform store did not answer) is listed once such a change exists. #{since107} A change of a core's own rows counts for that core.
                        """
         ,
           key: "hostRestartPending"
           type: "array of strings"
           description: """
-                       #{since99} The ids of the cores whose master process started before the last change of a key with `appliesAt: host-restart`: restart the service on those hosts.
+                       #{since99} The ids of the cores whose master process started before the last change of a key with `appliesAt: host-restart`: restart the service on those hosts. #{since107} A change of a core's own rows counts for that core.
                        """
         ,
           key: "configStore"
@@ -1415,6 +1420,535 @@ module.exports = exports =
         http: "409"
         description: """
                      #{since106} The `hostings` value the seed would write (the first row of the store) leaves a core's hosting or an active administrator grant's scope out of the hierarchy: every core's hosting must be listed, `default` included, whatever this core's files say. The `data` of [Set a platform configuration key](#set-a-platform-configuration-key). Nothing is written.
+                     """
+      ]
+    ]
+  ,
+    id: "core-config"
+    title: "Per-core configuration"
+    description: """
+                 #{since107} The values of **one core** held in the platform store, as rows of that core (`core-config/<coreId>/<key>`): a core reads its own row of a key over the platform row, which it reads over its files and environment; a pin of its files (`platform.configStore.localOnly`, or `ignore: true`) covers both. Each row is judged on its own at each load: a row of a core that it does not apply leaves the platform row in force, else the files (`notApplied`). Nothing is written at upgrade. See [Per-core rows](/customer-resources/platform-configuration/#per-core-rows-values-of-one-core). Answers carry `Cache-Control: no-store`.
+
+                 **Served by the core concerned only.** `{coreId}` must be the id of the core that answers: any other answers `409 core-config-wrong-core` with `data.coreId`, the id of the core that answered, and nothing is read nor written. Send each call to the core's own address.
+
+                 **Keys** (`appliesAt` in brackets; S: a recent second factor; O: `ownerOnly`, also needs `coreConfig:security`): `core.hosting` [live, S; see below]; `caching.isActive`, `caching.accessMaxAgeSeconds` (1 to 300) [restart]; `limits.batch.maxTotalItems`, `limits.requests.maxInflightPerUser`, `.maxInflightPerAccess`, `limits.json.maxDepth` (8 to 1000), `.maxObjectKeys` (100 to 1000000), `limits.streams.maxDepth`, `.maxPerAccount`, `limits.audit.maxConcurrentReadsPerAccess`, `.maxReadWaitMs`, `limits.routing.unknownNamesPerClientPerMinute` [live]; `socketIO.maxConnectionsPerAccess`, `.maxConnectionsPerUser`, `.maxInflightCallsPerConnection`, `.maxScopesPerConnection` [live], `socketIO.maxMessageBytes` [restart]; `access.maxLiveRequestsPerIp`, `access.unopenedRequestTtl` [live], `access.openedOnlyByAuthPage` (`true` only), `access.requesterDisplay` (`off` only) [live, S]; `accesses.maxAliasesPerAccount` [live]; `accesses.deletionRecords.retentionDays` [host-restart, O, S; lengthen only, below]; `dns.defaultTTL` [host-restart], `dns.responseRateLimit.perSecond`, `.missesPerSecond`, `.slip` [host-restart, S]; `cluster.apiWorkers`, `cluster.hfsWorkers`, `cluster.previewsWorker` [host-restart, S]; `cluster.userCoreCache.positiveTtlMs`, `.negativeTtlMs` [live]; `http.trustedProxies` [restart, O, S; an entry the boot refuses, or a list trusting every client, is refused], `http.responseIdleTimeoutMs` [restart]; `storages.platform.integrityCheckIntervalMs` (0, or 60000 to 86400000) [host-restart]; `auth.passwordCheckConcurrency` (1 to 64), `auth.passwordCheckQueue` [restart, S]; `eventFiles.previewsMaxInputPixels`, `.previewsRenderConcurrency` [host-restart]; `oauth.audienceBoundSessions` (`true` only) [live, O, S]. A limit, a DNS rate limit and `auth.passwordCheckConcurrency` cannot be set to 0 by a row (0 stays a file line). The platform keys `services.email.from.name` and `services.email.from.address` also accept a row of a core, with the key's schema and guards [restart, O, S]. The bounds of each key: [The per-core keys](/customer-resources/platform-configuration/#the-per-core-keys).
+
+                 **Permissions.** Reads: `config:read`. Writes: `coreConfig:write` (roles `owner` and `operator`), a key marked `ownerOnly` also `coreConfig:security` (role `owner`). Neither is a platform-wide write: a grant scoped to the core, its hosting, zone or region, or a local grant, gives them on that core (`admin.localPolicy.requireLocalScope` withholds them). An owner scoped to a core can so set the mail sender of that core, where the platform row needs `config:security` at scope `platform`. **`core.hosting`** (which `hosting:`, `zone:` and `region:` grants cover the core) needs `config:security` from a grant at scope `platform` and a recent second factor, whatever else the caller holds, also to remove or seed it; it must name a hosting of the hierarchy the core reads (`409 core-hosting-unknown`). Applied at once: the grants follow, and the core's master writes its entry in the platform store again with the new hosting. The admin key in scope `full` passes every permission check.
+
+                 **Lockdown.** `admin.lockdown.capabilities.coreConfig` (`readonly` or `hidden`) refuses the writes (`403 admin-lockdown-capability`); `hidden` does not hide the reads, which `config:read` gates. A key listed in `platformConfig.readonly` is refused here too (`403 admin-lockdown-key`), and a key of capability `config` (the mail sender) is refused by the lockdown of `config`. The `gitops` profile sets `coreConfig: readonly`. A core of an earlier release refuses to start with a lockdown naming `coreConfig`.
+
+                 **Lengthen only.** A row of `accesses.deletionRecords.retentionDays` keeps the access deletion records at least as long as this core's own value (its files; 0, forever, the shipped value, is the longest): a shorter value answers `409 platform-config-lengthen-only` (also with `validateOnly`), and such a row put into the store anyway is not applied. Its removal is accepted.
+
+                 The platform revision (`rev`, `ifRev`) is shared with the platform rows. The writes are recorded in the platform trail as `system.coreConfig.set`, `system.coreConfig.delete` and `system.coreConfig.seed`, with the key, `target.coreId` and the values before and after; the reads and a write with `validateOnly` (`system.coreConfig.validate`) are not. A core of an earlier release answers `404` to these routes.
+                 """
+    sections: [
+      id: "core-config-list"
+      type: "method"
+      title: "List a core's configuration rows"
+      http: "GET /system/admin/core-config/{coreId}"
+      description: """
+                   #{since107} Every key a row of this core may hold, with what this core reads and where it comes from.
+
+                   #{credential("config:read", false)}
+                   """
+      params:
+        properties: [
+          key: "coreId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The id of the core that answers.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "coreId"
+          type: "string"
+          description: """
+                       This core's id.
+                       """
+        ,
+          key: "rev"
+          type: "number"
+          description: """
+                       The platform revision, shared with the platform rows.
+                       """
+        ,
+          key: "entries"
+          type: "array of objects"
+          description: """
+                       Per key: `key`, `family` (`core`: a per-core key; `platform`: a platform key that also accepts a row of a core), `effective` (what this core reads), `source` (`core-db`: this core's row; `platform-db`: the platform row; `local`: the files), `appliesAt`, `sensitive`, `stepUp`, `capability`, `ownerOnly` (a write also needs `coreConfig:security`), `platformScope` (`core.hosting`: a write needs `config:security` at scope `platform`), `locked` (this core's lockdown refuses its writes), `pinnedLocal`; `platformRow` (`{ value }`) when a platform row applies; with a row of this core also `value`, `updatedAt`, `updatedBy`, and either `notApplied` (why this core does not apply its row; `clampedBy` beside it when a floor holds it back) or `localOverride` (`{ value }`, the local value the row hides).
+                       """
+        ,
+          key: "restartPending"
+          type: "boolean"
+          description: """
+                       Whether this core's workers started before the last change of a key with `appliesAt: restart` (its own rows and the platform rows): [restart its workers](#restart-a-cores-workers).
+                       """
+        ,
+          key: "hostRestartPending"
+          type: "boolean"
+          description: """
+                       Whether this core's master process started before the last change of a key with `appliesAt: host-restart`: restart the service on its host.
+                       """
+        ,
+          key: "configStore"
+          type: "object"
+          description: """
+                       This core's switch (`platform.configStore` in its files): `ignore` and `localOnly`.
+                       """
+        ]
+      errors: [
+        key: "core-config-wrong-core"
+        http: "409"
+        description: """
+                     `{coreId}` is not the core that answers (`data.coreId`: the id of the core that answered). Send the request to the core named.
+                     """
+      ]
+    ,
+      id: "core-config-history"
+      type: "method"
+      title: "List the history of a core's configuration rows"
+      http: "GET /system/admin/core-config/{coreId}/history"
+      description: """
+                   #{since107} The last 100 changes of this core's rows, newest first. Not audited. A change is reverted by writing its `before` value back with [Set a core's configuration row](#set-a-cores-configuration-row), or [deleting the row](#delete-a-cores-configuration-row) when `before` is `null`.
+
+                   #{credential("config:read", false)}
+                   """
+      params:
+        properties: [
+          key: "coreId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The id of the core that answers.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "coreId"
+          type: "string"
+          description: """
+                       This core's id.
+                       """
+        ,
+          key: "entries"
+          type: "array of objects"
+          description: """
+                       One entry per change: `rev`, `at` (milliseconds since the epoch), `updatedBy`, `coreId` and `changes`, one item per key: `{ key, before, after, revertible, notRevertible? }`, as in [List the platform configuration history](#list-the-platform-configuration-history).
+                       """
+        ]
+      errors: [
+        key: "core-config-wrong-core"
+        http: "409"
+        description: """
+                     `{coreId}` is not the core that answers (`data.coreId`).
+                     """
+      ]
+    ,
+      id: "core-config-get"
+      type: "method"
+      title: "Get a core's configuration row"
+      http: "GET /system/admin/core-config/{coreId}/{key}"
+      description: """
+                   #{since107} #{credential("config:read", false)}
+                   """
+      params:
+        properties: [
+          key: "coreId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The id of the core that answers.
+                       """
+        ,
+          key: "key"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The dotted key, for example `limits.batch.maxTotalItems`.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "entry"
+          type: "object"
+          description: """
+                       As an item of `entries` of [List a core's configuration rows](#list-a-cores-configuration-rows).
+                       """
+        ]
+      errors: [
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     Not a key a row of a core may hold in this release.
+                     """
+      ,
+        key: "core-config-wrong-core"
+        http: "409"
+        description: """
+                     `{coreId}` is not the core that answers (`data.coreId`).
+                     """
+      ]
+    ,
+      id: "core-config-set"
+      type: "method"
+      title: "Set a core's configuration row"
+      http: "PUT /system/admin/core-config/{coreId}/{key}"
+      description: """
+                   #{since107} Writes this core's row of the key. This core reads it at once; a key with `appliesAt: restart` when [its workers restart](#restart-a-cores-workers), `host-restart` when the service restarts on its host.
+
+                   The checks, in order: the key (404), the core (409 `core-config-wrong-core`), the lockdown, the permissions (`coreConfig:security` for an `ownerOnly` key, `config:security` at scope `platform` for `core.hosting`), the pin of this core's files, the schema and the key's checks on this core's configuration with the platform rows applied, the hosting of `core.hosting`, the retention of `accesses.deletionRecords.retentionDays`, then the second factor. **Checking a value without writing it:** `validateOnly: true` in the body (method `system.coreConfig.validate`) runs every check but the second factor, writes nothing and is not recorded; the permission checks included.
+
+                   #{credential("coreConfig:write", false)} A recent second factor for a key with `stepUp: true` and for `core.hosting` ([step-up](#step-up)).
+                   """
+      params:
+        properties: [
+          key: "coreId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The id of the core that answers.
+                       """
+        ,
+          key: "key"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The dotted key.
+                       """
+        ,
+          key: "value"
+          type: "any type"
+          description: """
+                       The value, checked against the key's schema.
+                       """
+        ,
+          key: "ifRev"
+          type: "number"
+          optional: true
+          description: """
+                       Write only while the platform revision is this one, else `409 platform-config-rev-moved`.
+                       """
+        ,
+          key: "validateOnly"
+          type: "boolean"
+          optional: true
+          description: """
+                       `true`: run every check and write nothing.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "entry"
+          type: "object"
+          description: """
+                       The key after the write, as an item of `entries` of [List a core's configuration rows](#list-a-cores-configuration-rows). Absent with `validateOnly: true`.
+                       """
+        ,
+          key: "appliesAt"
+          type: "string"
+          description: """
+                       `live`, `restart` or `host-restart`.
+                       """
+        ,
+          key: "rev"
+          type: "number"
+          description: """
+                       The new revision (unchanged when the row already held the value). Absent with `validateOnly: true`.
+                       """
+        ,
+          key: "valid"
+          type: "boolean"
+          optional: true
+          description: """
+                       With `validateOnly: true` only: `true`. The answer is then `{ valid, key, coreId, appliesAt, stepUp, wouldApplyHere }` (`stepUp`: whether the write will need a recent second factor), with `notApplied` (and `clampedBy`) when `wouldApplyHere` is `false`.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     The body is not `{ "value": ... }` (with an optional `ifRev` and `validateOnly`), or the value does not match the key's schema (`data.errors`).
+                     """
+      ,
+        key: "platform-config-cross-check"
+        http: "400"
+        description: """
+                     The key's checks refuse this core's configuration with the value applied (`data.key`, `data.problems`). Nothing is written.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`), or without a permission the key needs (`data.permission`): `coreConfig:security` for a key marked `ownerOnly`, `config:security` from a grant at scope `platform` for `core.hosting` (an owner scoped to the core is refused).
+                     """
+      ,
+        key: "admin-lockdown-capability"
+        http: "403"
+        description: """
+                     This core's lockdown locks the capability `coreConfig`, or the key's own capability (`config` for the mail sender).
+                     """
+      ,
+        key: "admin-lockdown-key"
+        http: "403"
+        description: """
+                     This core's lockdown lists the key in `platformConfig.readonly`.
+                     """
+      ,
+        key: "platform-config-pinned"
+        http: "403"
+        description: """
+                     This core takes the key from its own files (`platform.configStore.localOnly`, `data.key`).
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     Not a key a row of a core may hold in this release (a platform key without `perCore`, or a key the store does not hold).
+                     """
+      ,
+        key: "core-config-wrong-core"
+        http: "409"
+        description: """
+                     `{coreId}` is not the core that answers (`data.coreId`: the id of the core that answered). Nothing is written: send the request to the core named.
+                     """
+      ,
+        key: "core-hosting-unknown"
+        http: "409"
+        description: """
+                     A `core.hosting` value (also with `validateOnly`) that is not a hosting of the hierarchy this core reads (`data: { key, hostings }`, the hostings known). With no hierarchy, no value is accepted: only the removal of the row. Nothing is written.
+                     """
+      ,
+        key: "platform-config-lengthen-only"
+        http: "409"
+        description: """
+                     A value of `accesses.deletionRecords.retentionDays` (also with `validateOnly`) that keeps the access deletion records less long than this core's own value (`data: { key, local }`, this core's value; 0 is forever, so with the shipped 0 only 0 is accepted). Nothing is written. To keep them shorter, change the core's files.
+                     """
+      ,
+        key: "platform-config-rev-moved"
+        http: "409"
+        description: """
+                     The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat.
+                     """
+      ]
+    ,
+      id: "core-config-delete"
+      type: "method"
+      title: "Delete a core's configuration row"
+      http: "DELETE /system/admin/core-config/{coreId}/{key}"
+      description: """
+                   #{since107} Removes this core's row of the key: the core reads the platform row, else its files, again. The row of a key this release does not know (left by a newer release, or stale) can be removed too, as a sensitive, owner-only key (`coreConfig:security` and a recent second factor).
+
+                   #{credential("coreConfig:write", false)} The same lockdown, permission and step-up rules as for a write.
+                   """
+      params:
+        properties: [
+          key: "coreId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The id of the core that answers.
+                       """
+        ,
+          key: "key"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The dotted key.
+                       """
+        ,
+          key: "ifRev"
+          type: "number"
+          optional: true
+          http:
+            text: "query parameter"
+          description: """
+                       Delete only while the platform revision is this one, else `409 platform-config-rev-moved`.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "key"
+          type: "string"
+          description: """
+                       The key.
+                       """
+        ,
+          key: "coreId"
+          type: "string"
+          description: """
+                       This core's id.
+                       """
+        ,
+          key: "deleted"
+          type: "boolean"
+          description: """
+                       `false` when this core had no row of the key.
+                       """
+        ,
+          key: "entry"
+          type: "object"
+          description: """
+                       The key after the removal (absent for a key this release does not know).
+                       """
+        ,
+          key: "rev"
+          type: "number"
+          description: """
+                       The revision.
+                       """
+        ]
+      errors: [
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`), or without a permission the key needs (`data.permission`).
+                     """
+      ,
+        key: "admin-lockdown-capability"
+        http: "403"
+        description: """
+                     This core's lockdown locks the capability `coreConfig` or the key's own.
+                     """
+      ,
+        key: "admin-lockdown-key"
+        http: "403"
+        description: """
+                     This core's lockdown lists the key in `platformConfig.readonly`.
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     Not a key a row of a core may hold, and this core has no row of it.
+                     """
+      ,
+        key: "core-config-wrong-core"
+        http: "409"
+        description: """
+                     `{coreId}` is not the core that answers (`data.coreId`). Nothing is removed.
+                     """
+      ,
+        key: "platform-config-rev-moved"
+        http: "409"
+        description: """
+                     The platform revision is no longer `ifRev` (`data.rev`).
+                     """
+      ]
+    ,
+      id: "core-config-seed"
+      type: "method"
+      title: "Seed a core's configuration rows from its files"
+      http: "POST /system/admin/core-config/{coreId}/seed"
+      description: """
+                   #{since107} Copies the local values of the named keys on this core (its files, environment and command line) into rows of this core, for each key that has no row yet. Each key meets the refusals of a write of that key (lockdown, permissions, pin; `core.hosting` must name a hosting of the hierarchy): when one key is refused, nothing is written. Skipped, and listed in `skipped`: a key that already has a row of this core, or whose local value cannot be a row. Recorded in the platform trail as `system.coreConfig.seed`, with `target.coreId` and the values.
+
+                   #{credential("coreConfig:write", false)} Always with a recent second factor for a session, whatever the keys ([step-up](#step-up)).
+                   """
+      params:
+        properties: [
+          key: "coreId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The id of the core that answers.
+                       """
+        ,
+          key: "keys"
+          type: "array of strings"
+          description: """
+                       The keys to copy: distinct keys a row of a core may hold.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "coreId"
+          type: "string"
+          description: """
+                       This core's id.
+                       """
+        ,
+          key: "written"
+          type: "array of strings"
+          description: """
+                       The keys written.
+                       """
+        ,
+          key: "skipped"
+          type: "array of objects"
+          description: """
+                       `[{ key, reason }]`: the keys not written, and why.
+                       """
+        ,
+          key: "entries"
+          type: "array of objects"
+          description: """
+                       The keys after the seed, as items of `entries` of [List a core's configuration rows](#list-a-cores-configuration-rows).
+                       """
+        ,
+          key: "rev"
+          type: "number"
+          description: """
+                       The revision after the seed.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     The body is not `{ "keys": [...] }`, a non-empty list of distinct keys.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A session without a recent second factor (`data.stepUp: true`), or without a permission a key needs (`data.permission`).
+                     """
+      ,
+        key: "admin-lockdown-key"
+        http: "403"
+        description: """
+                     This core's lockdown makes one of the keys read-only (`admin-lockdown-capability` when its capability is locked).
+                     """
+      ,
+        key: "platform-config-pinned"
+        http: "403"
+        description: """
+                     This core takes one of the keys from its own files (`platform.configStore.localOnly`).
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     A key a row of a core may not hold.
+                     """
+      ,
+        key: "core-config-wrong-core"
+        http: "409"
+        description: """
+                     `{coreId}` is not the core that answers (`data.coreId`). Nothing is written.
+                     """
+      ,
+        key: "core-hosting-unknown"
+        http: "409"
+        description: """
+                     The local value of `core.hosting` is not a hosting of the hierarchy this core reads (`data: { key, hostings }`). Nothing is written.
                      """
       ]
     ]
@@ -3736,7 +4270,7 @@ module.exports = exports =
                  The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:
 
                  - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
-                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. From 2.0.0-rc.106, `set`, `unset`, `seed`, `import` and `revert` refuse a `hostings` hierarchy that leaves a core's hosting or an active administrator grant's scope out, as the API does, unless `--allow-orphans` (`--force` does not lift it): such a write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when that record cannot be written. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs).
+                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. From 2.0.0-rc.106, `set`, `unset`, `seed`, `import` and `revert` refuse a `hostings` hierarchy that leaves a core's hosting or an active administrator grant's scope out, as the API does, unless `--allow-orphans` (`--force` does not lift it): such a write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when that record cannot be written. #{since107} `core list`, `core get <key>`, `core set <key> <value>`, `core unset <key>` and `core history` act on the per-core rows of the core whose shell runs the tool (`core set` refuses what the API refuses unless `--force`; recorded in the core's platform trail as `admin.cli.coreConfig.set` / `.unset`, exit code 3 when the record cannot be written, the row being written anyway); `core prune <coreId>` removes the rows of a core that left the platform (`admin.cli.coreConfig.prune`); `export` adds the rows of every core (`cores`), `import --with-core-rows` writes those of the core it runs on. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs) and [Per-core rows](/customer-resources/platform-configuration/#from-a-cores-shell).
                  - **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).
                  - **admin.js cmc audit-peers**, from 2.0.0-rc.100: the consent relationships whose counterparty does not verify against its host, or is outside `cmc.allowedPeerHosts` (read-only, run it on every core, recorded in the platform trail). See [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers).
                  - **admin.js delegation audit-delegates**, from 2.0.0-rc.107: the active delegation relationships of a core's accounts with a verdict on each delegate account (`ok`, `gone`, `unknown`); report only by default, `--apply` retires the relationships whose delegate is gone and tells the running core (run it on every core once every core runs 2.0.0-rc.107, recorded in the platform trail). See [Delegation relationships](/customer-resources/administrators/#delegation-relationships-delegation-audit-delegates).
