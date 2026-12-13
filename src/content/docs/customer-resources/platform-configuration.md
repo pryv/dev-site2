@@ -487,12 +487,12 @@ A per-core row of any other key is not loaded ("not a per-core key of this relea
 | `cluster.userCoreCache.positiveTtlMs`, `.negativeTtlMs` | 0 to 600 000 ms | `live` | |
 | `http.trustedProxies` | at most 50 entries of 1 to 100 characters | `restart` | owner, step-up |
 | `http.responseIdleTimeoutMs` | 1000 to 3 600 000 ms | `restart` | |
-| `storages.platform.integrityCheckIntervalMs` | 0 (off), or 60 000 to 86 400 000 ms | `host-restart` | |
+| `storages.platform.integrityCheckIntervalMs` | 60 000 to 86 400 000 ms | `host-restart` | |
 | `auth.passwordCheckConcurrency`, `auth.passwordCheckQueue` | 1 to 64, 0 to 10 000 | `restart` | step-up |
 | `eventFiles.previewsMaxInputPixels`, `.previewsRenderConcurrency` | 1 000 000 to 1 000 000 000, 1 to 16 | `host-restart` | |
 | `oauth.audienceBoundSessions` | `true` only | `live` | owner, step-up |
 
-- **A row cannot turn a protection off.** The limits, the DNS rate limits and `auth.passwordCheckConcurrency` start at 1: 0, which turns them off, stays a file line. `access.openedOnlyByAuthPage`, `access.requesterDisplay` and `oauth.audienceBoundSessions` accept their strict value only: a row closes them on a core, opening them again stays a file line. `limits.json.*` start at 8 and 100 because they bound the parameters of the administration calls too: a lower row would leave the core's rows writable from its shell only.
+- **A row cannot turn a protection off.** The limits, the DNS rate limits and `auth.passwordCheckConcurrency` start at 1, and `storages.platform.integrityCheckIntervalMs` at one minute: 0, which turns them off, stays a file line. `access.openedOnlyByAuthPage`, `access.requesterDisplay` and `oauth.audienceBoundSessions` accept their strict value only: a row closes them on a core, opening them again stays a file line. `limits.json.*` start at 8 and 100 because they bound the parameters of the administration calls too: a lower row would leave the core's rows writable from its shell only.
 - **`http.trustedProxies`:** an entry the boot refuses, or a list that trusts every client, is refused. The API and HFS workers take a change when they restart; the previews worker when the service restarts.
 - **`cluster.*`:** a restart of the workers keeps their number; the API workers dispatch previews as the master decided at its start. Restart the service on the host.
 - **`eventFiles.previews*`:** read by the previews worker, which a restart of the workers does not replace: `host-restart`.
