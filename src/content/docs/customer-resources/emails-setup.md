@@ -294,6 +294,7 @@ node bin/mail.js templates validate
 | `REPLACED` | what is sent in its place |
 | `DIFFERS` | a template of these mails that is not the shipped one: review it |
 | `HOST` | an address of another host in the text of these templates |
+| `SHIPPED-FALLBACK` | from 2.0.0-rc.107: a type and language with no stored template, sent from the shipped set (no change to the exit code; see [Boot-time template seeding](#boot-time-template-seeding-)) |
 
 `bin/mail.js templates set` says when a template prints a secret and which hosts it names. `bin/migrate-platform.js` copies the templates that are not allowed and reports them: the target platform sends the shipped ones in their place. Templates held by an external mail service (`microservice`) or by Mandrill are not covered.
 
@@ -305,7 +306,7 @@ In-process mode renders Pug templates inside the api-server workers that already
 
 ### Boot-time template seeding <a name="boot-time-template-seeding"></a>
 
-On the **first** boot with an empty PlatformDB, the master seeds the **template set bundled with the mail component** (`welcome-email`, `reset-password`, `verify-email`, `email-challenge`, `mfa-change`, `external-id-released`, `account-deletion-scheduled`, `account-deletion-reminder`, `account-deletion-blocked`, from 2.0.0-rc.106 `account-suspended`, and the six `account-transfer-*` templates, each in `en` and `fr`). A fresh install can therefore send every mail class without anyone authoring a template first. A deployment seeded before a template was added to the bundled set does not get it automatically: add it with `bin/mail.js templates set` (see below).
+On the **first** boot with an empty PlatformDB, the master seeds the **template set bundled with the mail component** (`welcome-email`, `reset-password`, `verify-email`, `email-challenge`, `mfa-change`, `external-id-released`, `account-deletion-scheduled`, `account-deletion-reminder`, `account-deletion-blocked`, from 2.0.0-rc.106 `account-suspended`, and the six `account-transfer-*` templates, each in `en` and `fr`). A fresh install can therefore send every mail class without anyone authoring a template first. The seed only fills an empty store: a deployment seeded before a template was added to the bundled set does not get it stored. From 2.0.0-rc.107 such a type, which the store holds in no language, is sent from the bundled set (before, it failed with `Cannot find template`); a type stored in some languages keeps them, and only a missing default language (`services.email.defaultLang`) is filled in from the bundled one. The core names these types in a warning at start, and `bin/mail.js templates validate` lists them as `SHIPPED-FALLBACK`. To send your own text, store it with `bin/mail.js templates set` (see below); to stop a mail, switch it off with its `services.email.send<Kind>` setting, not by deleting its template.
 
 To seed your own set instead, point `templatesRootDir` at an on-disk Pug directory. When the key is set, the bundled set is not used:
 
