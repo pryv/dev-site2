@@ -150,6 +150,7 @@ Only in multi-core mode. Symptoms: `/reg/*` returns 500, registrations fail, `/s
 
 - Every core must run rqlited on the same Raft port (default 4002) and the port must be open between cores.
 - The `lsc.${DOMAIN}` A record must list **every** core's IP — rqlited uses it for peer discovery.
+- DNSless multi-core (no `dns.domain`, from open-pryv.io 2.0.0-rc.108): a new core joins through `storages.engines.rqlite.joinAddresses` (written from its join bundle). A first join that failed leaves `join-pending` in the rqlite data dir and is retried at the next start; check that the issuing core is up and its `core.ip` reaches its Raft port. See [How a DNSless core joins the Raft cluster](/customer-resources/single-node-to-cluster/#how-a-dnsless-core-joins-the-raft-cluster).
 - Inspect rqlite's local status: `curl http://localhost:4001/status` on each core. The `raft` block should agree on a single leader.
 - Full troubleshooting: [rqlite.io documentation](https://rqlite.io/docs/).
 

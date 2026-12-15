@@ -15,7 +15,8 @@ This guide describes how to upgrade a running single-core Pryv.io deployment to 
 ## Prerequisites
 
 - A running single-core Pryv.io v2 install with real users and data.
-- DNS control for the target shared domain (you need to publish wildcard A records and an `lsc.{domain}` A record; or, in DNSless mode, NS+A records only).
+- DNS control for the target shared domain (you need to publish wildcard A records and an `lsc.{domain}` A record; or, for DNSless multi-core, where each core has its own `core.url` and no `dns.domain`, an A record per core URL at your provider and no `lsc.{domain}` record).
+- DNSless multi-core only: the existing core's `core.ip`, reachable on its Raft port (4002 by default) from every new core, since the new core joins the platform's cluster through it (see [How a DNSless core joins the Raft cluster](#how-a-dnsless-core-joins-the-raft-cluster)).
 - At least one more machine or Dokku app for the second core.
 - A base-storage database (PostgreSQL by default, or SQLite) for the second core — separate from the first core's.
 - The wildcard (or per-core) SSL certificate covering the new domain.
@@ -28,7 +29,7 @@ This guide describes how to upgrade a running single-core Pryv.io deployment to 
 |                     | Before                         | After                                                                 |
 | ------------------- | ------------------------------ | --------------------------------------------------------------------- |
 | Cores               | 1 (single node)                | 2+ (one existing + one or more new)                                   |
-| Platform DB         | rqlite (single, embedded)      | rqlite (clustered, embedded on every core, joined via DNS discovery)  |
+| Platform DB         | rqlite (single, embedded)      | rqlite (clustered, embedded on every core, joined via DNS discovery, or DNSless through the issuing core's Raft address) |
 | Base storage        | 1 (PostgreSQL or SQLite)       | 1 per core — cores never share the base DB                            |
 | User routing        | All users on one instance      | Each core hosts a subset; discovery via `/reg/cores?username=`        |
 | Public URL          | `https://api.example.com` (dnsLess) or single domain | `{username}.mc.example.com` or per-core URLs (DNSless)  |
@@ -64,7 +65,7 @@ Two shapes of multi-core deployment are supported:
 1. **Embedded DNS** — the cores answer DNS queries for `*.mc.example.com`. You publish NS records at the registrar that delegate the Pryv.io subdomain to the cores. The bootstrap CLI publishes the per-core `{core-id}.{domain}` and `lsc.{domain}` records into PlatformDB; you don't maintain them by hand.
 2. **Externally-managed DNS (DNSless multi-core)** — an external DNS provider (Cloudflare, Route 53, internal DNS, load balancer) resolves core hostnames. Cores advertise explicit `core.url` values via the platform DB and the client SDK uses the discovery endpoint rather than DNS to find the right core. Use the CLI's `--url <https://…>` flag when issuing the bundle.
 
-In both cases, an `lsc.{domain}` A record listing every core IP is needed for rqlite peer discovery.
+With a `dns.domain`, rqlite peers discover each other through an `lsc.{domain}` A record listing every core IP. A DNSless member has no `dns.domain`, so no DNS discovery: from open-pryv.io 2.0.0-rc.108 the bundle carries the issuing core's Raft address and the new core joins the cluster through it (see [How a DNSless core joins the Raft cluster](#how-a-dnsless-core-joins-the-raft-cluster)). Up to 2.0.0-rc.107 a DNSless member could not join the cluster: its rqlited exited at its first start, after the ack.
 
 See [SINGLE-TO-MULTIPLE.md — DNSless multi-core](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#dnsless-multi-core-externally-managed-dns) for the externally-managed variant.
 
@@ -90,7 +91,7 @@ mc                   3600  IN  NS  dns2.mc.example.com.
 
 You do **not** need to maintain `lsc.mc.example.com` or per-core records by hand — the bootstrap CLI publishes them into PlatformDB and the embedded DNS server serves them. (You only maintain them by hand in the manual-bootstrap appendix.)
 
-**DNSless variant** — publish A records at your provider for each `core.url`, plus the `lsc.{domain}` record listing every core's IP.
+**DNSless variant**: publish A records at your provider for each `core.url`. No `lsc.{domain}` record is used (the cores have no `dns.domain`).
 
 
 ## Step 2 — Switch the existing core to multi-core mode
@@ -117,6 +118,17 @@ dns:
 ```
 
 Restart `bin/master.js`. The core identifies itself as `core-a` and is reachable at `https://core-a.mc.example.com/`. The embedded rqlited continues as a single-node cluster — until the first new core joins.
+
+**DNSless variant**: give the core its own public URL in `core.url` and leave `dns.domain` (and the `dnsLess` block) out; keep `core.ip`, the address the other cores reach its Raft port on. From open-pryv.io 2.0.0-rc.108 `bin/bootstrap.js new-core` refuses to issue a bundle on a core with neither `dns.domain` nor `core.ip`, and such a core derives its service URLs path-style from `core.url`: `service.api` is `<core.url>/{username}/`, `service.register` `<core.url>/reg/` and `service.access` `<core.url>/reg/access/`, unless set under `service:` (or provided by `serviceInfoUrl`). Up to 2.0.0-rc.107 a DNSless member advertised none, and `POST /users` answered 500 after creating the account. A core that has no public URL to derive them from (no `core.url`, no active `dnsLess` with `dnsLess.publicUrl`) and no `service.api` / `register` / `access` set now refuses to boot.
+
+```yaml
+core:
+  id: core-a
+  ip: <address the other cores reach>
+  url: https://api1.example.com
+  available: true
+# no dns.domain, no dnsLess block
+```
 
 
 ## Step 3 — Issue a bootstrap bundle for the new core
@@ -153,7 +165,7 @@ The CLI:
 - added a `core-b.mc.example.com` A record,
 - minted a one-time, 24 h-TTL join token.
 
-For DNSless multi-core, add `--url https://api2.example.com` so the explicit URL is included in the bundle.
+For DNSless multi-core, add `--url https://api2.example.com` so the explicit URL is included in the bundle. From open-pryv.io 2.0.0-rc.108 the bundle of a core without `dns.domain` also carries that core's Raft address (`core.ip:<raft port>`), which the new core joins the cluster through; `new-core` refuses, before writing anything, when the issuing core has no `core.ip`.
 
 From open-pryv.io 2.0.0-rc.108 bundles are version 6: they carry the [key root](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) `auth.keyRoot` when the issuing core has one, and a joining core on an earlier release refuses them: upgrade the joiner first. The bundle then carries every key the stored tokens, TOTP secrets and erasure ledger are derived from: when it may have been exposed, see "If a bundle may have been exposed" in [SINGLE-TO-MULTIPLE.md](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#if-a-bundle-may-have-been-exposed).
 
@@ -204,6 +216,23 @@ The ack response includes a snapshot of the cluster's cores so you can sanity-ch
 
 **Docker.** In the image the server runs as the unprivileged user `node`, and `/app/config` belongs to root. The entrypoint prepares `/app/config/bootstrap-config.yml` for every `--bootstrap` start. From 2.0.0-rc.103 the bundle is staged in a private temporary directory and `bootstrap-config.yml` is written in place into that prepared file; a target the server user cannot write is refused before the ack, with the join token unused. Up to 2.0.0-rc.102 such a join failed on a permission error while staging the bundle. With `--bootstrap-tls-dir` pointing elsewhere, that directory must be writable by the server user (uid 1000).
 
+### How a DNSless core joins the Raft cluster
+
+From open-pryv.io 2.0.0-rc.108. Without `dns.domain` there is no DNS discovery (`lsc.<domain>`). The issuing core therefore puts its own Raft address, `core.ip:<raft port>` (`storages.engines.rqlite.raftPort`, 4002 by default), into the bundle, and `--bootstrap` writes it to the new core's `bootstrap-config.yml` as **`storages.engines.rqlite.joinAddresses`** (per core, default `[]`: a list of `host:port` Raft addresses of running cores). At its first start, with an empty Raft data dir, the new core's rqlited joins through that address (`-join`, over the same mTLS as any Raft traffic, presenting the cluster credentials when `storages.engines.rqlite.auth` is enforced), as a non-voter unless `--bootstrap-as-voter`. Once it holds Raft state it restarts from it and the setting is not used.
+
+- The issuing core needs `core.ip`, and that address must reach its Raft port from every other core (firewalls, security groups, Docker networks), as each core's own `core.ip` must for the others.
+- `--bootstrap` refuses a bundle that gives no way to join (one issued by an earlier release, or without `core.ip`) **before the ack**: nothing is written and the join token is not spent. Issue a new bundle, or set `storages.engines.rqlite.joinAddresses` yourself in the new core's `override-config.yml` (any running core of the platform).
+- A non-voter that starts with an empty data dir and no way to join refuses to start and says why. A core with `joinAddresses` and no `core.ip`, or with a malformed list, refuses to start too.
+- A first start whose join fails (issuing core down, Raft port closed, certificate refused) leaves a `join-pending` marker in the rqlite data dir. The next start removes what that attempt left (rqlited's own files only) and joins again: fix the cause and restart (a supervisor restarting the container does the same). This also applies to a join through DNS discovery, where a voter used to bootstrap a separate cluster on the restart after a failed join.
+- The Raft address is an optional field of bundle version 6: issue and consume such bundles with 2.0.0-rc.108 or later on both sides. For a core joined with a bundle of an earlier release, set `storages.engines.rqlite.joinAddresses` by hand.
+
+Known limits:
+
+- The bundle carries the **issuing core's** Raft address only: that core must be running and reachable on its Raft port when the new core starts for the first time. To give more cores to join through, set `storages.engines.rqlite.joinAddresses` in the new core's `override-config.yml` after the join (it then wins over `bootstrap-config.yml`; set before `--bootstrap`, the join refuses it as a key the bundle provides, unless `--bootstrap-force`).
+- The check `--bootstrap` makes before the ack reads the bundle and `override-config.yml` only: a join path given by an environment variable or a `--config` file is not seen, and such a bundle is refused. Put the setting in `override-config.yml` for the join.
+
+See [SINGLE-TO-MULTIPLE.md, DNSless multi-core](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#dnsless-multi-core-externally-managed-dns).
+
 ### Common pitfalls when bringing up a fresh cluster on a freshly-delegated domain
 
 Most single-to-multi-core runs on an **existing** zone with a **valid wildcard cert** are uneventful. The gotchas below tend to bite the operator once, when the cluster is being brought up on a **new** domain before DNS delegation has reached the registrar and before Let's Encrypt has issued the new wildcard:
@@ -226,10 +255,10 @@ curl -s https://core-a.mc.example.com/system/admin/cores -H 'Authorization: <adm
 #       { id: "core-b", available: true, userCount: 0 }
 #   ]}
 
-# Register a user on core-b
+# Register a user on core-b: `hosting` names core-b's hosting (the --hosting of new-core)
 curl -s https://core-b.mc.example.com/users -X POST \
   -H 'Content-Type: application/json' \
-  -d '{"appId":"test","username":"newuser","password":"pass","email":"new@test.com","invitationtoken":"enjoy","languageCode":"en"}'
+  -d '{"appId":"test","username":"newuser","password":"pass","email":"new@test.com","invitationtoken":"enjoy","languageCode":"en","hosting":"us-east-1"}'
 
 # Discover from core-a — should return core-b's URL
 curl -s 'https://core-a.mc.example.com/reg/cores?username=newuser'
@@ -239,6 +268,8 @@ curl -s 'https://core-a.mc.example.com/reg/cores?username=newuser'
 Then run the [platform validation checklist](/customer-resources/platform-validation/) and the [healthchecks](/customer-resources/healthchecks/) — once against each core.
 
 A registration without `hosting` goes to the available core with the fewest accounts, whichever core received it (here core-b). When your cores belong to different hostings (`core:hosting`, for instance one per jurisdiction), a registration that names a `hosting` is created on a core of that hosting; from open-pryv.io 2.0.0-rc.90, a hosting no available core serves is refused with `400 invalid-parameters-format` (`data.reason`: `hosting-unknown` or `hosting-unavailable`) instead of being created on the core that received it. A core without `core:hosting` is in the hosting `default`. See [Create user](/reference-system/#create-user) and [Get hostings](/reference-system/#get-hostings).
+
+**Right after a join, on a DNSless platform** (from open-pryv.io 2.0.0-rc.108): a core that has not read the new core's row yet (the rows are re-read every 30 s, and on a miss) answers 503 rather than a wrong URL. A registration for the new core's hosting answers `503 cross-core-registration-failed` and is not created, `/reg/cores` (by username or email) and the external-id core lookup answer `503 api-unavailable`, and `/reg/hostings` lists a hosting none of whose cores has a known URL as `available: false`: retry. `/system/admin/cores` lists the new core with its URL at once. Up to 2.0.0-rc.107, for up to 30 s after a join, the other cores answered their own URL for the new core: a registration asked for its hosting was created for good on the core that received it, and `/reg/cores` pointed at the wrong core. Platforms with `dns.domain` derive `https://<id>.<domain>` and are not affected.
 
 
 ## Cluster security at a glance

@@ -136,6 +136,16 @@ docker run -d --name pryv-quickstart --network pryv-net \
   pryvio/open-pryv.io:latest
 ```
 
+**The setup code.** A fresh platform waits for its first administrator: registration stays
+closed (`403`) until setup is finished. The core prints a one-time setup code once, in a
+marked block of its log (`docker logs pryv-quickstart`). With the configuration mounted into
+`/app/config` as above, the code is in the log only: the server cannot write
+`setup-code.txt` into that folder, which the log says in an info line (from open-pryv.io
+2.0.0-rc.108). Enter the code on the built-in setup page, `http://YOUR_HOST:3000/system/setup/`,
+or, for a trial without an administrator, finish setup with
+`docker exec pryv-quickstart node bin/admin.js setup finish`. See
+[Administrators](/customer-resources/administrators/#the-setup-code).
+
 ## 5. Verify
 
 The service descriptor should answer:

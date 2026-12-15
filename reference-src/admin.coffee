@@ -2922,7 +2922,7 @@ module.exports = exports =
           key: "cores"
           type: "array of objects"
           description: """
-                       One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean: the core takes new accounts), `userCount`; from 2.0.0-rc.99 also `release` (the open-pryv.io version the core recorded at its last start, or `null`) and `secretFingerprints`.
+                       One entry per core: `id`, `url`, `hosting` (or null), `available` (boolean: the core takes new accounts), `userCount`; from 2.0.0-rc.99 also `release` (the open-pryv.io version the core recorded at its last start, or `null`) and `secretFingerprints`. From 2.0.0-rc.108, on a platform without `dns.domain`, the `url` of a core that joined moments ago is read from its platform row, so it is listed at once (before, this core's own URL could be shown for it).
 
                        #{since106} Also why a core is closed to new accounts, and where it sits in the hierarchy: `closed` (an administrator closed it with [Open or close a core to new accounts](#open-or-close-a-core-to-new-accounts); then `closedAt`, milliseconds since the epoch, and `closedBy`, the administrator's account id, or `admin-key` or `setup`), `closedInFiles` (`core.available: false` in the core's own files), `joined` (the core started and joined the platform; a pre-registered core has not), `place` (`{ region, zone }` of the core's hosting in the `hostings` hierarchy the answering core reads, or `null`) and `hierarchy` (whether there is a hierarchy at all, so that a hosting the hierarchy does not list is told from no hierarchy).
 

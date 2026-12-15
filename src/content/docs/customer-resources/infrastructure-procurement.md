@@ -34,7 +34,7 @@ See [INSTALL](https://github.com/pryv/open-pryv.io/blob/master/INSTALL.md).
 
 Multiple cores share the same domain (`mc.example.com`). Each core hosts a subset of users and advertises its identity through rqlite. New registrations are assigned to the core with the fewest users; client SDKs discover the user's home core via `/reg/cores?username={user}` and then talk to that core directly.
 
-DNS is either served by each core's **embedded DNS** (wildcard `*.mc.example.com`) or by an **external DNS provider** (DNSless multi-core). Rqlite peers discover each other through an `lsc.{domain}` DNS A record.
+DNS is either served by each core's **embedded DNS** (wildcard `*.mc.example.com`) or by an **external DNS provider** (DNSless multi-core). With a `dns.domain`, rqlite peers discover each other through an `lsc.{domain}` DNS A record; a DNSless core (no `dns.domain`) joins through the issuing core's Raft address carried in its join bundle (from open-pryv.io 2.0.0-rc.108, see [How a DNSless core joins the Raft cluster](/customer-resources/single-node-to-cluster/#how-a-dnsless-core-joins-the-raft-cluster)), so every core's `core.ip` must reach the Raft port of the others.
 
 See [single-node to multi-core upgrade](/customer-resources/single-node-to-cluster/) and the upstream [SINGLE-TO-MULTIPLE.md](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md).
 

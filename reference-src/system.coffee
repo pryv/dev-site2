@@ -1568,6 +1568,8 @@ module.exports = exports =
                     The keys of the `hostings` objects are the values the `hosting` parameter of [Create user](#create-user) accepts. On a multi-core platform, a core configured without a hosting (`core:hosting`) belongs to the hosting `default`; without a `hostings` configuration the only key listed is `default`, and it stands for any core. Cores of different hostings may fall under different rules (a jurisdiction, a regulation): from open-pryv.io 2.0.0-rc.90 a registration for a hosting that no available core serves is refused rather than placed on another core.
 
                     From open-pryv.io 2.0.0-rc.106 the hierarchy can be held once for the whole platform in the platform store (key `hostings`, which replaces the configuration files' value on every core: see [The hostings hierarchy](/customer-resources/platform-configuration/#the-hostings-hierarchy)), and an administrator can close a core to new accounts ([Open or close a core to new accounts](/reference-admin/#open-or-close-a-core-to-new-accounts)): a hosting whose cores are all closed is listed with `available: false`.
+
+                    From open-pryv.io 2.0.0-rc.108, `availableCore` is the URL of a core of the hosting whose address the answering core knows (never its own URL for another core, never empty): a hosting none of whose cores has a known address (on a platform without `dns.domain`, a core that joined moments ago) is listed with `available: false` until it has one; retry.
                     """
         params:
           properties: []
@@ -1785,6 +1787,8 @@ module.exports = exports =
           http: "503"
           description: """
                       (Multi-core platform) The registration landed on one core for another core's hosting, and that core could not take it: it is unreachable, or it refused the forward itself. Nothing is created; retry later. A refusal of the registration by that core (e.g. `409 item-already-exists`) is answered as that core answered it. From open-pryv.io 2.0.0-rc.62 (earlier releases answer `500 unexpected-error` in these cases, and for any refusal by the other core).
+
+                      From open-pryv.io 2.0.0-rc.108, also when the core answering has no usable address for the selected core yet (on a platform without `dns.domain`, a core that joined moments ago), or only its own: nothing is sent and nothing is created. Up to 2.0.0-rc.107 such a registration could be created for good on the core that received it.
                       """
         ,
           key: "too-many-requests"
@@ -2138,6 +2142,13 @@ module.exports = exports =
             type: "object"
             description: "The core by username"
           ]
+        errors: [
+          key: "api-unavailable"
+          http: "503"
+          description: """
+                      (Multi-core platform, from open-pryv.io 2.0.0-rc.108) The account's core has no usable address on the core answering (none known yet, as for a core that joined moments ago on a platform without `dns.domain`, or one that leads back to the core that answers), by username or by email. No wrong URL is answered; retry later.
+                      """
+        ]
         examples: [
           title: "Retrieving the core URL for a given username."
           params: {
@@ -2210,6 +2221,12 @@ module.exports = exports =
           http: "429"
           description: """
                       More than 10 lookups or refused claims within one minute from this client address on this core. The id is not looked up. Retry after the `Retry-After` header (seconds), also given as `error.data.retryAfterSeconds`.
+                      """
+        ,
+          key: "api-unavailable"
+          http: "503"
+          description: """
+                      (Multi-core platform, from open-pryv.io 2.0.0-rc.108) The id is held by an account of another core, and the core answering has no usable address for that core (none known yet, as for a core that joined moments ago on a platform without `dns.domain`, or its own). Never an empty URL; retry later.
                       """
         ]
         examples: [

@@ -46,7 +46,7 @@ If you have a single machine in this mode, use the same IP for both `dns1` and `
 
 ### Multi-core with externally-managed DNS
 
-Use this when DNS is managed by an external provider (Cloudflare, Route 53, an internal DNS server, a load balancer) rather than the core. Set an explicit `core.url` per core in the override YAML — see [INSTALL — DNSless multi-core](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#dnsless-multi-core-externally-managed-dns) — and still publish the `lsc.{domain}` A record(s) so rqlite peers can discover each other.
+Use this when DNS is managed by an external provider (Cloudflare, Route 53, an internal DNS server, a load balancer) rather than the core. Set an explicit `core.url` per core in the override YAML (see [SINGLE-TO-MULTIPLE, DNSless multi-core](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#dnsless-multi-core-externally-managed-dns)). A DNSless member has no `dns.domain`, so no `lsc.{domain}` record: from open-pryv.io 2.0.0-rc.108 a new core joins the platform's Raft cluster through the issuing core's Raft address carried in its join bundle (`core.ip` of the issuing core, reachable on its Raft port), and each core derives its service URLs path-style from its `core.url`. See [How a DNSless core joins the Raft cluster](/customer-resources/single-node-to-cluster/#how-a-dnsless-core-joins-the-raft-cluster).
 
 
 ## Install and configure the core
