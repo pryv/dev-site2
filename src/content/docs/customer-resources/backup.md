@@ -159,6 +159,19 @@ From open-pryv.io 2.0.0-rc.91, with the audit active:
 - **A restore under another user id onto the id of an erased account is refused** without `--restore-erased`: the erasure ledger is read by the id restored to as well as by the backed-up id, so a backup is not merged into the kept trail of the erased account that held that id. With `--restore-erased` the restore goes on and that id's erasure record is marked `restoredAt`.
 - **The import of audit records skips the records already there** on SQLite as on PostgreSQL. A restore onto an existing trail used to stop importing the backup's audit records, on SQLite, at the first one already there (a warning, the rest not imported).
 
+#### The audit chain on restore
+
+From open-pryv.io 2.0.0-rc.108, with the [audit chain](/customer-resources/audit-setup/#the-audit-chain-tamper-evidence) on (the default):
+
+- **The chain tables are not in the backup.** A backup run records, per account, a summary of its chain at backup time (`auditChain: { headSeq, headHash, lastCheckpoint }`) in the run's manifest, covered by the run's signature when backups are signed. Backups without it restore as before.
+- **A restore links what it imports.** Each imported audit record is chained with origin `restore`, in batches (500 records, and a batch stops once it has held the trail's lock for 250 ms, so the account's live records go between batches and stay chained). Records already in the trail are skipped and left as they are. On a trail kept by `audit.onUserDelete: keep` the chain continues; on a new trail it starts there.
+- **`account.restored` says what the restore did to the chain** (`record.auditChain`: `imported`, `linked`, `firstSeq`, `lastSeq`, `failed` when the audit import stopped on an error, and `source`, the backup's summary). A count that is not known is left out, never 0. `linked` below `imported` means imported records are outside the chain: the restore warns. Then the restore writes a `restore` checkpoint of the trail's head (signed when the restoring process has the key, below).
+- **Restored records are history the core did not witness.** They are protected from the restore onward: a signed `restore` checkpoint says these records were there after the restore, not that they are what was first recorded. `node bin/audit-chain.js verify` lists where they are in each trail (the read API shows no position nor origin).
+- **`source` is the backup's claim**, copied after a shape check and verified by nobody: the chain tables are not backed up, so it cannot be checked against what was imported.
+- **Under `audit.onUserDelete: erase` (the default), an overwrite restore**, or a restore after an erasure, removes the trail, its chain and its checkpoints, and starts a new chain at position 1, signed when the restoring process has the key. `verify` with the public keys passes; with the anchor copy (`--anchors`), the earlier anchor lines of that trail fail for good (`anchor-mismatch`), explained by the `account.restored` record. Note its time and the backup it came from with your anchors, for the auditor, and never edit the anchors file.
+- **Run `bin/backup.js --restore` with the core's configuration**, checkpoint key and anchor settings included: without the key the `restore` checkpoint is unsigned (the warning `unsigned-checkpoint`). The restore waits for the anchor copy of its checkpoints before it exits, and prints a `WARNING` with the count of lines that could not be written; then run `node bin/audit-chain.js checkpoint --reanchor`.
+- **A failure of the chain step never fails the restore.** A batch whose chain step failed is written outside the chain (never lost): on a trail that already had a chain these records are reported as `unchained-row` (a failure, to be explained); on a new trail whose first batches fell back, the chain that starts later counts them as records before the chain (information only). `linked` tells which happened.
+
 ### What's in the backup
 
 `bin/backup.js` exports, per user:
@@ -168,7 +181,7 @@ From open-pryv.io 2.0.0-rc.91, with the audit active:
 - accesses
 - attachments (file blobs)
 - high-frequency series
-- audit records (if audit is active)
+- audit records (if audit is active); not the tables of the [audit chain](#the-audit-chain-on-restore), of which each account's manifest entry carries a summary from 2.0.0-rc.108
 - the account's aliases (those of its `randomAlias` accesses and its former usernames), reserved again on restore; high-frequency series still kept under a former username are exported too and restored under the username (see [aliases and username changes](/customer-resources/aliases-and-username-changes/#backup-and-restore))
 
 Each run's `manifest.json` lists every file of the run with its size and hash; a signed run also has a `manifest.sig`.

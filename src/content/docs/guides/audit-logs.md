@@ -1,6 +1,6 @@
 ---
 title: 'Audit logs'
-description: "A developer guide to Pryv.io audit logs: what they are, why they matter for compliance, and how to retrieve and filter them to track data activity."
+description: "A developer guide to Pryv.io audit logs: what they are, why they matter for compliance, and how to retrieve and filter them to track data activity, and what the audit chain shows of a later change to them."
 ---
 
 
@@ -19,7 +19,8 @@ It describes what Audit Logs are, why to use them and how they were designed on 
   6. [Who is allowed to audit what?](#who-is-allowed-to-audit-what) 
   7. [How to filter audit queries?](#how-to-filter-audit-queries)
   8. [How to retrieve Audit Logs in Pryv.io](#how-to-retrieve-audit-logs-in-pryvio)
-3. [Why using Audit Logs on Pryv.io](#why-using-audit-logs-on-pryvio)
+3. [Tamper evidence: the audit chain](#tamper-evidence-the-audit-chain)
+4. [Why using Audit Logs on Pryv.io](#why-using-audit-logs-on-pryvio)
 
 ## Introduction
 
@@ -74,7 +75,7 @@ You can take a look on what an `Audit log` looks like on Pryv.io :
 
 As you may have recognized, it is an event of type `audit-log/pryv-api`. You can find its defails [here](/event-types/#audit-log).
 
-Audit logs are available through the [Events API](/reference/#get-events). However they are read only, thus cannot be modified.
+Audit logs are available through the [Events API](/reference/#get-events). However they are read only, thus cannot be modified through the API. What shows a change made to the stored records by other means is the [audit chain](#tamper-evidence-the-audit-chain).
 
 ### Accesses the server writes
 
@@ -189,6 +190,7 @@ From open-pryv.io 2.0.0-rc.91, `bin/backup.js --restore` writes an `account.rest
 | `record.backupDate` | the date (UTC, `YYYY-MM-DD`) of the backup's data for that account (in a chain, the newest run that holds it); left out when the backup does not say |
 | `record.target` | `new`, or `existing` when the restore replaced an account of the core (`--overwrite`) |
 | `record.afterErasure` | `completed` when the account had been erased after the backup and was restored with `--restore-erased`, `unfinished` when the restore withdrew an erasure that had stopped; absent otherwise |
+| `record.auditChain` | from open-pryv.io 2.0.0-rc.108, with the [audit chain](#tamper-evidence-the-audit-chain) on: what the restore did to the chain, `imported` and `linked` (the audit records imported, and how many of them are in the chain), `firstSeq` and `lastSeq` (the first and last position they were linked at), `failed: true` when the audit import stopped on an error, and `source`, the backup's own summary of the chain (`headSeq`, `headHash`, `lastCheckpoint`), verified by nobody. A count that is not known is left out |
 
 Nothing else: no username, backup path, run id or operator. The record is written under the id the account is restored under. With `audit.onUserDelete: keep`, a restore keeps the trail it finds (see [Backup and restore](/customer-resources/backup/#restore)), so the kept trail of an erased account, once restored, reads `account.deleted`, then `account.restored`. A record that cannot be written does not fail the restore. A subject's own restore through the API ([Subject Account Backup](/customer-resources/subject-account-backup/)) is a series of calls, each audited as a call: it writes no `account.restored`.
 
@@ -233,6 +235,47 @@ In order to obtain audit events, you must specify the audit stream(s) in the [st
 #### Paging
 
 From open-pryv.io 2.0.0-rc.104, a call naming audit streams and streams of another store returns one list sorted by time, with `skip` and `limit` applied to it (see the [`streams` parameter](/reference/#methods-events-events-get)). Every call you make appends a record to the trail, so descending pages over `:_audit:` streams shift between calls: page with a pinned `toTime`, or ascending.
+
+## Tamper evidence: the audit chain
+
+From open-pryv.io 2.0.0-rc.108, each record stored in the audit storage, in an account's trail and in each core's [platform trail](/customer-resources/admin-audit/), is linked to the record before it by a SHA-256 hash over every stored field of the record, its position in the trail and the hash before it, written in the same transaction as the record. It is on by default. A core configured with a key also signs **checkpoints** of each trail (its head, signed with an Ed25519 key), and can copy each signed checkpoint outside its store, to an **anchor** (a file or a command, for example a write-once bucket). The read API is unchanged: records carry no position and no hash; the check is made offline, on a copy of the store. Setting it up: [The audit chain](/customer-resources/audit-setup/#the-audit-chain-tamper-evidence). The complete reference, with every finding and what to do about it, is the open-pryv.io page [docs/audit-chain.md](https://github.com/pryv/open-pryv.io/blob/master/docs/audit-chain.md).
+
+### What the chain shows
+
+- **An edit, a deletion, an insertion, a reordering or a hiding of stored records** made by anyone who does not also recompute the chain after it: SQL run on the audit tables, a bug, a restore gone wrong. The check names the class of change and its position.
+- **A rewrite of the chain itself** (records changed and every hash after them recomputed) below a signed checkpoint, by someone who does not hold the checkpoint key: the stored checkpoint no longer matches the chain, and a forged signature does not verify.
+- **A rewrite that also removed or replaced the stored checkpoints, and a cut of the most recent records:** only against the anchor copy, and only when that copy is out of the attacker's reach.
+- **Records of one account's trail grafted into another:** the start of each chain and the checkpoint signatures are bound to the trail's id.
+
+### What it does not show
+
+- **No secret enters a hash.** Whoever can write the store can recompute the whole chain from any position, remove the last records and move the head back, rebuild a trail with a new start, or drop the chain's tables (the trail then reads as not chained, a warning). Without checkpoints, a passing check proves only that no change was made that did not also rewrite everything after it.
+- **Signed checkpoints without the anchor copy.** A check with the public keys that passes does not exclude a rewrite that also deleted or replaced the stored checkpoints: it gives warnings at most, and nothing at all once the core has signed the rewritten chain again within the checkpoint period.
+- **The anchor is optional, and the signed layer is only as strong as where its copy lives.** A copy on the same volume, or writable by the same administrator, protects nothing against that administrator. Someone holding both the store and the checkpoint key can rewrite and sign again; only an anchor copy out of their reach shows it.
+- **The most recent records**, since the last signed checkpoint (at most 1000 records or one hour while the trail is written to; an idle trail's tail stays unsigned until its next record or the next run of the `checkpoint` command), are protected by the hash chain only.
+- **Records written before the chain started** (history before the upgrade) are counted, not protected: one more or one less is found, one removed and one inserted is not.
+- **Records suppressed before they are written** (a patched server) are out of its reach. Records stored by a process that does not chain are listed as records outside the chain: a failure once the trail has a chain, or with `--chain-since` (below).
+- **Clocks are not checked.** A record's `time` is data like any other field; the order is carried by the links.
+- **Restored records** (origin `restore`) are history the core did not witness: a signed checkpoint after a restore says these records were there after the restore, not that they are what was first recorded. The check lists where they are in each trail.
+
+### Checking a trail offline
+
+The auditor runs the open-pryv.io command `bin/audit-chain.js verify`, on a copy of the audit store:
+
+```
+node bin/audit-chain.js verify --config verify.yml \
+  --pubkey core-key-2026.pub --pubkey core-key-2027.pub \
+  --anchors anchors.jsonl --chain-since 2026-12-20T00:00:00Z --json > report.json
+```
+
+- **On a copy, read-only.** `verify` opens the store read-only and creates or changes nothing; verify a copy all the same (SQLite: the audit files with their `-wal` and `-shm` files, in a writable directory; PostgreSQL: a role holding `SELECT` on `audit_events`, `audit_chain`, `audit_chain_head` and `audit_checkpoints` is enough, and the role's or the server's statement timeout applies). The configuration names only the audit storage: no users index nor platform store is needed.
+- **`--pubkey`** (repeatable): every public key the core ever signed with. Never a private key.
+- **`--anchors`**: the anchor copy, read line by line (a very large one is verified per `--user`, or split by period).
+- **`--chain-since`**: the time, with its zone, from which every process of the platform chained (the upgrade). Any record outside the chain with a later time, or with none, is then a failure. It reads the record's own `time`, which whoever can write the store chooses: it finds the records of a process that did not chain, not a record inserted with an earlier time into a trail that has no chain.
+- **`--user <id>`** (repeatable): these trails only (the platform trail is `platform-trail`). **`--json`**: the report as JSON.
+- **The result.** Exit 0: nothing failed; 1: a failure was found; 2: nothing failed but the run is incomplete, or it could not run. `PASS` needs at least one chained trail verified and none failed; `NOTHING VERIFIED` (exit 0) means no trail is chained, never a pass; a trail with no chain reads `NOT CHAINED: n rows, none protected`.
+- **Failures** (each to be treated as an incident or explained): `row-mismatch` (a record changed), `row-missing` (a record deleted), `link-broken`, `seq-gap` (records and chain rows deleted), `genesis-mismatch`, `genesis-unverifiable`, `head-mismatch` (a cut tail, the head moved), `restart`, `unchained-row` (records outside the chain that cannot be excused), `checkpoint-mismatch`, `checkpoint-bad-signature`, `anchor-mismatch`. **Warnings:** `no-chain`, `row-hidden`, `unsigned-cut`, `unsigned-checkpoint`, `unknown-key`, `no-checkpoint`, `tail-unsigned`, `below-cut`, `anchored-trail-absent` (an erased account: match it with the [erasure ledger](/customer-resources/backup/#proof-of-erasure-the-erasure-ledger)). **Information** changes no result: the records before the chain, the restored records and where they are (`restoreRanges`), the checkpoints and anchor lines checked.
+- **Findings that stay, explained once by the operator:** a `restart` (a signed checkpoint taken before it still proves the records up to its position), `genesis-unverifiable`, a platform trail whose oldest chained records were removed without a prune anchor (by hand, or by a build that predates prune anchors; no release does this: a `seq-gap` at its start), a prune anchor no key given vouches for, and the earlier anchor lines of a trail after an overwrite restore (`anchor-mismatch`, explained by the `account.restored` record).
 
 ## Why using Audit Logs on Pryv.io
 

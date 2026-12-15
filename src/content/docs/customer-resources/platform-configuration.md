@@ -180,11 +180,13 @@ These keys are classified platform-wide but are never held in the store. A `PUT`
 
 | Keys | Why |
 |---|---|
-| `audit.*` (`audit.active`, `audit.onUserDelete`, the platform trail's retention and `pruneOnlyExported`) and `accountErasure.ledger.enabled` | they govern the record of the administrators' own acts and the proof of erasures: an administration session must not be able to weaken them on every core |
+| `audit.*` (`audit.active`, `audit.onUserDelete`, the platform trail's retention and `pruneOnlyExported`; from 2.0.0-rc.108 the [audit chain](/customer-resources/audit-setup/#the-audit-chain-tamper-evidence)'s `audit.chain.active`, `audit.chain.checkpoint.everyRows` and `.everySeconds`) and `accountErasure.ledger.enabled` | they govern the record of the administrators' own acts, its tamper evidence and the proof of erasures: an administration session must not be able to weaken them on every core |
 | `webhooks.allowedPrivateHosts` | it opens a core's private network (instance metadata included) to the calls the core makes, and each core's network differs |
 | `integrity.algorithm` and `storages.contentIndexes` (and `integrity.isActive.*` up to 2.0.0-rc.107, a [platform key](#integrity-switches-and-account-limits) from 2.0.0-rc.108) | read when the storages start, before the platform store answers; a change of `integrity.algorithm` also changes how every stored checksum is computed; each process reconciles the content indexes when it starts the storages and drops those its list does not declare, so a list that differs from process to process would drop and rebuild indexes |
 
 Set them on every core, in its own files.
+
+The audit chain's other keys (`audit.chain.checkpoint.privateKeyFile`, `keyId`, `anchorFile`, `anchorCommand`: each core's checkpoint key and anchor) are per-core settings of the files: no row of the store, platform or per core, can set them.
 
 **Upgrading to 2.0.0-rc.101.** A core of an earlier release ignores the rows of these keys. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists the new keys as read-only (on a rollback, remove them, an earlier release does not know them).
 

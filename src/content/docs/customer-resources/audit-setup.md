@@ -1,6 +1,6 @@
 ---
 title: 'Pryv.io audit configuration'
-description: "How to configure the Pryv.io v2 audit feature through the unified config: outputs, filtering rules, syslog templating and performance tuning."
+description: "How to configure the Pryv.io v2 audit feature through the unified config: outputs, filtering rules, syslog templating, performance tuning and the audit chain (tamper evidence: keys, checkpoints, anchor)."
 ---
 
 
@@ -26,6 +26,8 @@ From open-pryv.io 2.0.0-rc.90 the creation of an account (a registration, `syste
 From open-pryv.io 2.0.0-rc.91 the deletion and the restore of an account are recorded in its own trail too, as `account.deleted` (only where the trail is kept after the erasure) and `account.restored`, of the same type: see [Deleted and restored accounts](#deleted-and-restored-accounts). **A filter that lists methods one by one does not include `account.deleted` and `account.restored` until you add them; `account.all` and `all` do.**
 
 From open-pryv.io 2.0.0-rc.92 each core also stores the records of the administration acts it serves (setup, administrator sessions, roles, configuration changes, account administration) in its own **platform trail**, in the same audit storage: see [Administration audit trail](/customer-resources/admin-audit/). From open-pryv.io 2.0.0-rc.99 that trail can be given a retention, per core (`audit.platformTrail.retentionDays`, kept by default; see [Retention](/customer-resources/admin-audit/#retention-auditplatformtrailretentiondays)), and exported with `node bin/admin.js audit export` (see [Export it](/customer-resources/admin-audit/#export-it)). No other audit trail has a retention: an account's own trail is kept until the account is erased (and after, under `audit.onUserDelete: keep`).
+
+From open-pryv.io 2.0.0-rc.108 the records stored in the audit storage are linked to one another by a hash chain, on by default, so that a later change to them can be found offline: see [The audit chain](#the-audit-chain-tamper-evidence).
 
 ### Records that could not be written
 
@@ -57,6 +59,107 @@ With `audit.onUserDelete: erase` (the default), a record refused because its acc
 - **The sweep's `account.autoDeletion.erase` record no longer holds the username.** It is written only under `keep`, where it outlives the account; the sweep's log lines still name the account.
 
 Both records, their fields and examples are in the [audit logs guide](/guides/audit-logs/#the-deletion-of-the-account). The breach-scope report lists them without counting them as calls (a holder's deletion under the personal access that asked); the audit summary counts `account.deleted` as a write and `account.restored` as other.
+
+
+## The audit chain: tamper evidence
+
+From open-pryv.io 2.0.0-rc.108, every record written to the audit storage, in an account's trail and in the core's [platform trail](/customer-resources/admin-audit/), is linked to the record before it: a SHA-256 hash over every stored field of the record, its position in the trail (`seq`, from 1) and the hash of the record before it, written in the same transaction as the record, on SQLite and on PostgreSQL. The chain lives in tables beside the records (`audit_chain`, `audit_chain_head`, `audit_checkpoints`); the records themselves and the audit read API are unchanged. Syslog output is not chained. **It is on by default** (`audit.chain.active: true`).
+
+Two optional layers go on top of the hash chain:
+
+- **Signed checkpoints.** With a key file, the core signs the head of a trail with an Ed25519 key once 1000 records were chained since the last checkpoint, or one hour passed with a record chained since then.
+- **The anchor.** Each signed checkpoint can also be copied outside the store, to a file and/or a command of your choice.
+
+The offline tool `node bin/audit-chain.js verify` checks a copy of the store against all three. **What each layer proves, in short:**
+
+- The hash chain alone finds a change made to the stored records (an edit, a deletion, an insertion, a reordering, a record hidden) by anyone who does not also recompute the chain after it: SQL run on the audit tables, a bug, a restore gone wrong. No secret enters a hash: **whoever can write the store can recompute the chain**, cut its tail or drop its tables.
+- Signed checkpoints make such a rewrite fail below the last checkpoint, for whoever does not hold the key.
+- Only the anchor copy, kept out of that person's reach, finds a rewrite that also removed or replaced the stored checkpoints, and a removed tail. A copy on the same volume, or writable by the same administrator, protects nothing against that administrator.
+- The most recent records (since the last signed checkpoint) are protected by the hash chain only, and records written before the chain started are counted, not protected.
+
+The full statement of what the chain proves and does not prove, and the auditor's side, are in the [audit logs guide](/guides/audit-logs/#tamper-evidence-the-audit-chain). The complete reference, with every finding of `verify` and what to do about it, is the open-pryv.io page [docs/audit-chain.md](https://github.com/pryv/open-pryv.io/blob/master/docs/audit-chain.md).
+
+### Configuration
+
+```yaml
+audit:
+  chain:
+    active: true                # the default
+    checkpoint:
+      everyRows: 1000
+      everySeconds: 3600
+      privateKeyFile: /etc/pryv/audit-chain-key.pem   # null (the default): hash-only, nothing signed
+      keyId: sha256:<hex printed by keygen>
+      anchorFile: /mnt/audit-anchors/anchors.jsonl
+      anchorCommand: null       # or a list: ['/usr/local/bin/pryv-audit-anchor']
+```
+
+| Key | Scope | Default | Meaning |
+|---|---|---|---|
+| `audit.chain.active` | platform-wide | `true` | chain every stored audit record |
+| `audit.chain.checkpoint.everyRows` | platform-wide | `1000` | a checkpoint after this many chained records of a trail (1 to 100 000 000) |
+| `audit.chain.checkpoint.everySeconds` | platform-wide | `3600` | or after this many seconds with a record chained since the last one (1 to 31 622 400) |
+| `audit.chain.checkpoint.privateKeyFile` | per core | `null` | the Ed25519 private key (PEM); `null`: the chain runs hash-only, no checkpoint is signed |
+| `audit.chain.checkpoint.keyId` | per core | `null` | when set, the key id the key file must have (`sha256:<hex>`): the boot refuses another key |
+| `audit.chain.checkpoint.anchorFile` | per core | `null` | a file each signed checkpoint is appended to (one JSON line) |
+| `audit.chain.checkpoint.anchorCommand` | per core | `null` | a command each signed checkpoint is written to (standard input), as a list: program, then arguments; no shell |
+
+- **In the configuration files only.** The [platform configuration](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) cannot change any of these keys, so that an administration session cannot weaken the evidence of its own acts.
+- **Platform-wide keys** must be the same on every core of a platform, so that one statement of what the chain proves holds for the whole platform. **Per-core keys** are each host's own paths, key and command: each core may sign with its own key (the verifier takes several public keys).
+- **Checks.** The boot and `bin/check-config.js` refuse a period out of range, a key file that cannot be read or is not an Ed25519 private key (its content is never printed), a `keyId` that is not the key's, and `keyId`, `anchorFile` or `anchorCommand` without a key file (only signed checkpoints are anchored). They warn when the key file can be read or written by other users than its owner, or sits in a directory others can write, and when the directory of `anchorFile` does not exist.
+- **The boot logs one line:** `Audit chain: on, hash-only (no checkpoint key)`, `Audit chain: on, checkpoints signed by sha256:<hex>` or `Audit chain: off`.
+
+**A failure of the chain never loses a record and never fails a call.** When the chain step fails (the trail's lock not obtained in time, 5 seconds per record on PostgreSQL, queue wait included; a damaged or missing chain table; on PostgreSQL, 1000 writes of one trail already waiting in one process), the record is written once outside the chain and an ERROR is logged (at most once a minute, with the count since the process started); `verify` then reports that record (`unchained-row`). When the head of a trail is missing while chain rows exist, or its next position is already taken, the core writes a `restart` row and goes on; `verify` reports it. The trail chains again by itself from the next record. Such a record is not a [lost record](#records-that-could-not-be-written): it is stored, outside the chain.
+
+**Cost**, measured on a laptop: about 200 bytes of storage per audit record; about 0.4 to 0.5 ms more per stored record on PostgreSQL, about 0.05 ms on SQLite; a signed checkpoint, when one is due, about 0.4 ms on PostgreSQL. The first chained write of a trail that already holds records counts them (about 19 ms on PostgreSQL and 0.5 ms on SQLite for 200 000 records).
+
+### The checkpoint key
+
+```
+node bin/audit-chain.js keygen --out /etc/pryv/audit-chain-key.pem
+```
+
+writes a new Ed25519 private key (mode 600; an existing file is never replaced), prints its public key on standard output and its key id on standard error.
+
+- Keep the key file **off the database volume**, readable by the core's OS user only, in a directory only that user can write: whoever can replace the file signs with a key no auditor knows.
+- Set `audit.chain.checkpoint.keyId` to the printed key id (recommended): the core then refuses to start with any other key file.
+- The key is not derived from any other secret of the core and is not in backups. A lost key is not a lost chain: the next key signs from then on.
+- **Rotation:** write a new key, point `privateKeyFile` (and `keyId`) at it, restart. Checkpoints already stored keep the old key's signature.
+- **Keep every public key the core ever signed with, and give them all to the auditor.** A verifier given only the new key does not count the old checkpoints as signed (`unknown-key`), and on the platform trail it cannot start from a prune anchor signed by a key it was not given (a `seq-gap` it would otherwise read as a deletion). The auditor needs the public keys only, never a private key.
+
+### The anchor
+
+Each signed checkpoint is written as one JSON line:
+
+```
+{"v":1,"userId":"...","seq":1234,"rowHash":"<64 hex>","timeMs":1765000000000,"reason":"periodic","keyId":"sha256:<hex>","signature":"<base64>"}
+```
+
+appended to `anchorFile` and/or written to the standard input of `anchorCommand` (run once per line). `reason` is `periodic`, `manual` (the `checkpoint` command), `restore` or `prune`. Read the lines as JSON, without relying on the order of the keys.
+
+- **Where the copy lives decides what it is worth.** Keep it on another host or on a write-once store (for example S3 Object Lock in compliance mode, through the command: a recipe is in [the open-pryv.io page](https://github.com/pryv/open-pryv.io/blob/master/docs/audit-chain.md#recipe-s3-object-lock-through-the-command)).
+- **It never blocks or fails a write.** Lines wait in a queue of at most 1000 per destination; one command runs at a time and is killed after 10 seconds; a failed line, or one dropped because the queue is full, is counted and logged as an ERROR (at most once a minute).
+- **The copy can therefore have holes.** After the anchor was unreachable, run `node bin/audit-chain.js checkpoint --reanchor`, which sends every signed checkpoint stored for the trails again (the copy then holds duplicates, which `verify` accepts). A restore of many accounts with a slow command may fill the queue too: `bin/backup.js --restore` waits for the anchor before it exits and prints a `WARNING` with the count of lines that could not be written; the remedy is the same.
+- **The command:** give the program as an absolute path. It is started without a shell, with the server's whole environment, and its output is discarded. It must take its credentials from its own environment or files, **never from its arguments** (they sit in the configuration file), and exit 0 once the line is stored.
+- **Never edit the anchors file.** A line that does not match is a finding (`anchor-mismatch`), not something to correct.
+
+### Idle trails: the checkpoint command
+
+The core signs a trail only when a record is written to it, so the last records of a trail nobody writes to stay unsigned. `checkpoint` signs the head of every trail that has records chained since its last checkpoint (reason `manual`) and anchors it as the core does. Run it from cron, as the server's OS user, for example every hour:
+
+```
+0 * * * * docker exec --user node <container> node bin/audit-chain.js checkpoint
+```
+
+On a native install: `cd <install dir> && node bin/audit-chain.js checkpoint --config <your config file>`, as the server's user. It opens the whole storage layer as `bin/admin.js` does, so it needs the core's configuration and its platform store; with SQLite it refuses a trail file that belongs to another OS user. `--user <id>` (repeatable) signs some trails only; `--reanchor` also sends the stored signed checkpoints to the anchor again. Exit 0: done; 1: a trail could not be signed or an anchor line failed; 2: the run could not start (no key configured, a bad configuration, an unknown trail).
+
+### Upgrading, rolling back, turning it off
+
+- **Upgrade every process of a core together, and every core of the platform.** A process of an earlier release writes records outside the chain; once a trail has a chain, `verify` reports each of them as a failure (`unchained-row`), never as a pass.
+- **Records written before the upgrade** are "before the chain": the first chained record of each trail counts them, and `verify` reports them as information. Give the auditor the time the last process of the platform was upgraded (for `verify --chain-since`).
+- **Rolling back** to a release without the chain: its records are outside the chain, and after upgrading again they are `unchained-row` in every trail that was chained; the chain continues from its head. With a [platform-trail retention](/customer-resources/admin-audit/#retention-with-the-audit-chain) set, such a release's retention removes records and leaves their chain rows: after upgrading again each is `row-missing` (a failure) for good, and the retention stops at the first of them. Set `audit.platformTrail.retentionDays` to `null` before rolling back, and set it back after upgrading again; otherwise explain those findings once.
+- **Turning it off:** `audit.chain.active: false` in every process, then a restart. In a trail that was chained, each record written while it was off is `unchained-row`; a trail never chained reads `no-chain` (a warning). Turned on again, the chain continues from its head; the records of the off period stay findings, to be explained.
+- What a platform-trail retention and a restore do to the chain: [Retention with the audit chain](/customer-resources/admin-audit/#retention-with-the-audit-chain) and [The audit chain on restore](/customer-resources/backup/#the-audit-chain-on-restore).
 
 
 ## Filtering
