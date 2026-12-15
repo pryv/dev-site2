@@ -99,8 +99,9 @@ services:
         periodSeconds: 30
         driftSteps: 1       # accept codes +/- N 30s steps around now
         # At-rest key for the stored TOTP secrets (AES-256-GCM). Leave empty to
-        # derive it from auth.adminAccessKey (rotating that key invalidates
-        # enrolments); set a dedicated base64 32-byte key for independent rotation.
+        # derive it from auth.keyRoot (from 2.0.0-rc.108), else from
+        # auth.adminAccessKey; set a dedicated base64 32-byte key to take the
+        # secrets off the key root (changing it invalidates enrolments).
         secretsKey: ''
       sms:
         active: false       # optionally offer SMS as well (see below)
@@ -122,7 +123,7 @@ services:
 
 **Flow.** Call [activate MFA](/reference/#activate-mfa) with a personal token and `{ "method": "totp" }` (no other enrolment parameter is accepted). The response carries the `mfaToken` plus an `otpauthUri` (render it as a QR code) and the Base32 `secret` (for manual entry). The user adds it to their authenticator app and you [confirm activation](/reference/#confirm-mfa-activation) with the first 6-digit code; you receive the `recoveryCodes`. At [login](/reference/#login-with-mfa) the response includes `mfaMethod: "totp"` next to the `mfaToken` so your UI prompts for an app code; [verify](/reference/#verify-mfa-challenge) it. There is no challenge to send for TOTP (the code is on the user's device), so [trigger MFA challenge](/reference/#trigger-mfa-challenge) is a no-op that just echoes the method.
 
-**Security notes.** TOTP secrets are stored encrypted at rest; a used code cannot be replayed, even when the same code is submitted twice at the same moment; enrolment fails closed if no `secretsKey`/`adminAccessKey` is available. Server clocks should be NTP-synchronised (the `driftSteps` window absorbs small skew).
+**Security notes.** TOTP secrets are stored encrypted at rest; a used code cannot be replayed, even when the same code is submitted twice at the same moment; enrolment fails closed if no `secretsKey`, `auth.keyRoot` or `auth.adminAccessKey` is available. With `secretsKey` empty, set [`auth.keyRoot`](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) before rotating the admin key: from 2.0.0-rc.108 a core whose key root changed refuses to start (before, the enrolled TOTP codes stopped working silently). Server clocks should be NTP-synchronised (the `driftSteps` window absorbs small skew).
 
 Wrong codes are limited twice. `perSession` wrong codes invalidate the pending MFA session, so the user logs in again. Failures also accrue on the account across logins (wrong [step-ups](#step-up) included): past `backoff.freeFailures` of them, each further failure delays the next attempt, doubling from `baseSeconds` up to `maxSeconds`. During a delay the MFA endpoints answer `429 too-many-attempts` with a `Retry-After` header and `error.data.retryAfterSeconds`, and a code sent then is not checked. This is a delay, never a lockout: someone who knows the password cannot lock the real user out, who waits at most `maxSeconds`, and a successful second factor clears the tally. The tally also resets on its own after `perAccountWindowSeconds` (900 s by default) without a failure, so a sender who pauses that long starts again with `backoff.freeFailures` free attempts; raise `perAccountWindowSeconds` to make that pause longer. The `attempts` block is platform-wide policy: set the same values on every core. Settings that cannot work (an unknown `defaultMethod`, a malformed `secretsKey`, out-of-range TOTP parameters, SMS without its endpoints) stop the core at boot with the key named.
 
@@ -266,7 +267,7 @@ A session's `mfaToken` is valid only under the path of its own account (`/{usern
 
 In single mode the code has `codeLength` digits (default 6) and is accepted for `codeTtlSeconds` (default 300). It belongs to one pending session: only its hash is kept, in that session, and a new challenge on the session replaces it and restarts its lifetime. A code is used once.
 
-Every SMS (login, activation, re-sent challenge), in both modes, counts against `sendLimits`: at most one send every `minIntervalSeconds` on one session, `perUserPerHour` sends per user, `perCorePerHour` sends by the core for all users together (a cap on the SMS bill against toll fraud through many accounts; reaching it is logged as a warning) and `perDestinationPerDay` sends per phone number (counted by a hash of the number, across users and, from open-pryv.io 2.0.0-rc.50, across cores; a send is refused when the platform database cannot be reached). A send over a limit is not made and answers `429 too-many-attempts` with `error.data.retryAfterSeconds`. A send counts once reserved, even when the provider then fails.
+Every SMS (login, activation, re-sent challenge), in both modes, counts against `sendLimits`: at most one send every `minIntervalSeconds` on one session, `perUserPerHour` sends per user, `perCorePerHour` sends by the core for all users together (a cap on the SMS bill against toll fraud through many accounts; reaching it is logged as a warning) and `perDestinationPerDay` sends per phone number (counted by a hash of the number, across users and, from open-pryv.io 2.0.0-rc.50, across cores; a send is refused when the platform database cannot be reached). From 2.0.0-rc.108 that hash is keyed with a key derived from the [key root](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key), so the per-number counts start again once: during the rolling upgrade a number can receive up to twice `perDestinationPerDay`, for one day. A send over a limit is not made and answers `429 too-many-attempts` with `error.data.retryAfterSeconds`. A send counts once reserved, even when the provider then fails.
 
 `mfa.confirm` and `mfa.verify` require `code`, 4 to 10 digits; nothing else of their body reaches the provider.
 

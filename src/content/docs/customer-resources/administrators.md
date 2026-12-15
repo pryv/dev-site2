@@ -132,7 +132,34 @@ The admin key (`auth.adminAccessKey`, sent as the raw value in the `Authorizatio
 - **`full`** (the default, unchanged behaviour): the admin key authenticates every route that takes it.
 - **`break-glass`**: on `/system`, the admin key reaches only the routes marked break-glass in the [Admin API reference](/reference-admin/#authentication) (calls between cores, the setup code, claim codes, role listing and revocation, status routes); a `/system` path not in the route table is refused too. Outside `/system` the key no longer deletes accounts (`DELETE /users/{username}`: the account's own token still can, when `user-account.delete` allows it) and no longer reaches `/reg/records` (use `bin/dns-records.js`) nor the `/reg/admin/*` routes. The previews cache clean-up keeps the key. Everything else needs an administrator session. A refused admin-key call answers 404.
 
-The key cannot be retired (other secrets are derived from it): keep it for recovery. Before switching to `break-glass`, check that no script provisions accounts or writes DNS records with the key.
+The key cannot be retired (the break-glass routes take it and, until [`auth.keyRoot`](#the-key-root-and-rotating-the-admin-key) is set, other keys are derived from it): keep it for recovery. Before switching to `break-glass`, check that no script provisions accounts or writes DNS records with the key.
+
+## The key root and rotating the admin key
+
+From open-pryv.io 2.0.0-rc.108, **`auth.keyRoot`** is the root of the keys the platform derives, one per purpose: those of stored access tokens and session ids, TOTP secrets, the erasure ledger, account-transfer identities and links, the hashed budget and challenge keys, the SMS destination counters and the telemetry credentials. A purpose with its own key set (`auth.accessTokensKey`, `services.mfa.methods.totp.secretsKey`, `accountErasure.ledger.hmacKey`, `account.autoDeletion.transfer.identitySecretsKey`) uses that key instead.
+
+- **A platform secret.** The same value on every core, in each core's configuration file only (never in the platform store); a string used as is, never decoded. It must differ from `auth.filesReadTokenSecret`, `cluster.peerKey` and the rqlite password. Back it up with the other platform secrets: losing it is losing the keys of stored tokens and TOTP secrets.
+- **Optional in this release.** Empty, the keys are derived from `auth.adminAccessKey`, as in earlier releases. That key is also sent as a credential, so the core warns at every start and the setup checks show `key-root` as `warn`. **A later release makes `auth.keyRoot` mandatory.** The install wizard (`bin/init.js`) generates it for new installs, `bin/check-config.js` checks it, and a core that joins later receives it in its [bootstrap bundle](/customer-resources/single-node-to-cluster/#step-3--issue-a-bootstrap-bundle-for-the-new-core).
+- **A core whose key root is not the platform's refuses to start:** `auth.adminAccessKey` changed while `auth.keyRoot` is unset, or `auth.keyRoot` differs between cores. Its message names the setting to fix. The first core started with this release records a check value of the root in the platform store (row `key-root/check`, never edit it by hand); before, a changed admin key made TOTP codes and the telemetry credentials fail silently. A platform whose cores already hold different admin keys is refused: make them equal, or set the same `auth.keyRoot` everywhere. Command-line tools never write the row and do not check the root yet: run them with the configuration of the core.
+- **It cannot be changed in this release.** A core started with another root refuses to start, and `bin/access-tokens.js rekey` serves `auth.accessTokensKey`, not the root. A declared change of root comes with a later release.
+
+**Rotating the admin key.** On an existing platform, separate the two keys first, then rotate (upstream: [SINGLE-TO-MULTIPLE.md, "Rotating the admin key"](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#rotating-the-admin-key)):
+
+1. On every core, set `auth.keyRoot` to **the current value of `auth.adminAccessKey`**, then restart the cores one by one. Nothing is migrated: every derived key stays the same, no token, TOTP enrolment or ledger record changes, and backups restore as before. The `key-root` setup check of each core then says "auth.keyRoot equals auth.adminAccessKey" (not "is not set").
+2. Set a new `auth.adminAccessKey` (`openssl rand -base64 32`) on every core, then restart. With `cluster.peerAuth: signed` or `signed-only` on every core, the cores may hold different admin keys during the rollout; with `adminKey` (the default), the calls between a core on the old key and one on the new key are refused until both have restarted: do the restarts close together.
+3. Update whatever holds the admin key (scripts, monitoring, break-glass notes). Nothing else: no `rekey`, no TOTP enrolment lost, no ledger key to set first. The `key-root` check is now `ok`.
+
+To undo the rotation, put the former value back in `auth.adminAccessKey`: the root never moved. To go back to a release without `auth.keyRoot`, put that former value back in `auth.adminAccessKey` first; such a release ignores `auth.keyRoot` and the `key-root/check` row.
+
+**When the root may be known to someone else** (an admin key that travelled before it became the root, an exposed bootstrap bundle): the root stays, and each purpose kept at rest gets its own new dedicated key, the same on every core unless said otherwise:
+
+- `auth.accessTokensKey` (may differ per core), then on each core, stopped, `node bin/access-tokens.js rekey --previous-key-file <file>` with the root value in the file;
+- `services.mfa.methods.totp.secretsKey`: the enrolled secrets no longer open, so those users sign in with their recovery codes and enrol again;
+- `account.autoDeletion.transfer.identitySecretsKey`: stored beneficiary names and dates of birth read as absent, and claim and decline links already mailed stop working until the next re-send;
+- `accountErasure.ledger.hmacKey`: earlier ledger records stay listed but are no longer matched by an id or a name (see [the erasure ledger key](/customer-resources/backup/#configuration));
+- the telemetry credential: rotate it at the backend and store it again (`bin/observability.js set-header`, see [Observability](/customer-resources/observability/#rotating-credentials)).
+
+What stays on the root: the hashed keys of the per-address budgets, email challenges and verification codes, and the SMS destination counters, which are short-lived pseudonyms holding no secret. Upstream: [SINGLE-TO-MULTIPLE.md, "Taking the stored data off an exposed root"](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#taking-the-stored-data-off-an-exposed-root).
 
 ## `bin/admin.js`
 
@@ -200,6 +227,7 @@ The same check runs at every delegate token request and, after answering, when a
 | `setup.printCode` | per core | `true` | print the setup code block at boot |
 | `setup.registrationWhilePending` | platform-wide | `closed` | `closed` or `open` |
 | `auth.adminAccessKeyScope` | platform-wide (in each core's file, never in the platform store) | `full` | `full` or `break-glass` |
+| `auth.keyRoot` | secret, platform-wide (in each core's file, never in the platform store) | `''` | from 2.0.0-rc.108, the root of the derived keys; empty: `auth.adminAccessKey` (see [the key root](#the-key-root-and-rotating-the-admin-key)) |
 | `admin.session.ttlMinutes` | platform-wide | `60` | administrator session lifetime |
 | `admin.session.stepUpMinutes` | platform-wide | `5` | how recent the second factor must be for a sensitive act |
 | `admin.session.requireMfa` | platform-wide | `true` | administrators need a second factor whenever `services.mfa` is on |

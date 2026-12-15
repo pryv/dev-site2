@@ -687,7 +687,7 @@ Start with the `removable` lines, restart the core, and run the report again. Re
 
 Some secrets must be the same on every core and stay in each core's files, never in the store. From 2.0.0-rc.99 each core publishes a short fingerprint of those it holds, so that a wrong one is found without copying any secret around: an owner (permission `config:security`, or the admin key) reads `secretFingerprints` per core in [`GET /system/admin/cores`](/reference-admin/#list-cores), next to the core's `release`.
 
-The secrets compared: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey` and the platform store's password (`storages.engines.rqlite.auth.password`).
+The secrets compared: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey` and the platform store's password (`storages.engines.rqlite.auth.password`). The key root `auth.keyRoot` (from 2.0.0-rc.108) is not in this list: a core whose key root is not the platform's refuses to start (see [the key root](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key)).
 
 - **Same fingerprint on every core:** they hold the same value.
 - **One core differs:** it holds another value. Correct its file and restart the service on that host: fingerprints are published when a core starts.

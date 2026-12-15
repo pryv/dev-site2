@@ -155,6 +155,8 @@ The CLI:
 
 For DNSless multi-core, add `--url https://api2.example.com` so the explicit URL is included in the bundle.
 
+From open-pryv.io 2.0.0-rc.108 bundles are version 6: they carry the [key root](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) `auth.keyRoot` when the issuing core has one, and a joining core on an earlier release refuses them: upgrade the joiner first. The bundle then carries every key the stored tokens, TOTP secrets and erasure ledger are derived from: when it may have been exposed, see "If a bundle may have been exposed" in [SINGLE-TO-MULTIPLE.md](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#if-a-bundle-may-have-been-exposed).
+
 From open-pryv.io 2.0.0-rc.103, `bin/bootstrap.js` refuses (exit code 1) a flag the command does not take, a value flag without its value, and a stray argument; before, a flag such as `--force` placed before the core id took it as its value.
 
 
@@ -303,7 +305,7 @@ Upstream documents the five manual steps in [SINGLE-TO-MULTIPLE.md — Appendix 
 1. Generate a cluster CA (or supply your own).
 2. Issue a node cert for the new core.
 3. Pre-register the new core in PlatformDB (`bin/dns-records.js` for DNS, plus the cores table).
-4. Hand-write `override-config.yml` on the new core — copying platform secrets from the existing core.
+4. Hand-write `override-config.yml` on the new core, copying platform secrets from the existing core (`auth.keyRoot` included when it is set: a core with another key root refuses to start).
 5. Start the new core; `Platform.registerSelf()` writes its entry as `available:true`.
 
 The CLI path collapses these into two operator commands and removes the race in step 3 plus the secret-copying mistake in step 4. **Use the CLI unless you specifically can't.**

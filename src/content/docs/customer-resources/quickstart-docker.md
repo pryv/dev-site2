@@ -41,7 +41,7 @@ docker run -d --name pryv-pg --network pryv-net \
 
 ## 3. Write `override-config.yml`
 
-Generate two random secrets and drop them into the template. Replace
+Generate three random secrets and drop them into the template. Replace
 `http://YOUR_HOST:3000` with the URL the API will be reached at (for a local trial,
 `http://localhost:3000` works).
 
@@ -49,12 +49,14 @@ Generate two random secrets and drop them into the template. Replace
 mkdir -p ./pryv/data/{attachments,previews,users,logs} ./pryv/rqlite-data
 ADMIN_KEY=$(openssl rand -hex 16)
 FILES_SECRET=$(openssl rand -hex 16)
+KEY_ROOT=$(openssl rand -hex 16)
 ```
 
 ```yaml
 # override-config.yml
 auth:
   adminAccessKey: REPLACE_WITH_ADMIN_KEY
+  keyRoot: REPLACE_WITH_KEY_ROOT
   filesReadTokenSecret: REPLACE_WITH_FILES_SECRET
   trustedApps: '*@*'
 
@@ -109,7 +111,11 @@ storages:
 ```
 
 Keep `override-config.yml` readable only by you (`chmod 600 override-config.yml`) and
-rotate `adminAccessKey` before exposing the host.
+rotate `adminAccessKey` before exposing the host. `keyRoot` (from open-pryv.io 2.0.0-rc.108,
+ignored by earlier releases) is the root of the keys that protect stored tokens and TOTP
+secrets: never change it once the core has started (the core then refuses to start), and
+keep it apart from `adminAccessKey` so that the admin key can be rotated freely (see
+[the key root](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key)).
 
 `previewsDirPath` must be a directory used for previews only: from open-pryv.io 2.0.0-rc.102
 the nightly previews clean-up also removes, below it, any `*.tmp` file older than one hour

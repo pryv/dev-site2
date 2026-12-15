@@ -144,7 +144,7 @@ node bin/observability.js set-header api-key NEW-KEY      # overwrite
 node bin/observability.js clear-headers                   # remove all
 ```
 
-Then rolling-restart every core. Headers are stored AES-256-GCM encrypted at rest, with key material derived from the platform admin key.
+Then rolling-restart every core. Headers are stored AES-256-GCM encrypted at rest, with key material derived from the platform [key root](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) (`auth.keyRoot` from open-pryv.io 2.0.0-rc.108, else the admin key `auth.adminAccessKey`). When the key root may be known to someone else, rotate the credential at the backend and store it again with `set-header`.
 
 **Headers from a core's own files.** Up to open-pryv.io 2.0.0-rc.102, `set-header` started from the headers in force on the core it ran on: on a core whose configuration files set `observability.otlp.headers`, it copied them into the platform store, readable by every core. From 2.0.0-rc.103 it starts from the stored headers only, but headers copied by an earlier run stay in the store. On each core whose files set headers, run `node bin/observability.js show`: it flags a stored header whose value equals the core's local one (values are never printed). If that header is not meant to be shared, run `clear-headers`, then `set-header` again for the headers that are, and rotate that credential at the backend if the other cores should not have held it.
 
