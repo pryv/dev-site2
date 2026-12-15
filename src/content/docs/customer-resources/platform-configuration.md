@@ -1,10 +1,10 @@
 ---
 title: 'Platform configuration'
-description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy, the services settings, the sign-in policy with each core's own minimum and the hostings hierarchy included), the per-core rows that hold the values of one core, what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, closing a core to new accounts, the history and how to revert a change, and lockdown with its ready-made profiles."
+description: "Which Pryv.io settings live in each core's files and which can be held once for the whole platform in the platform store: the override rule, the keys (the data policy, the services settings, the sign-in policy with each core's own minimum and the hostings hierarchy included), the per-core rows that hold the values of one core, the boot cache each core keeps of them, what stays in the files and why, the API and bin/platform-config.js, how a change spreads, restarting the workers of a core, closing a core to new accounts, the history and how to revert a change, and lockdown with its ready-made profiles."
 ---
 
 
-A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101; the mail, certificate, OAuth, cross-account messaging, delegation, shared secrets and setup settings from 2.0.0-rc.103; the sign-in policy from 2.0.0-rc.104; the hostings hierarchy from 2.0.0-rc.106), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. From 2.0.0-rc.107 the platform store also holds values of **one core**, its [per-core rows](#per-core-rows-values-of-one-core). Each core can **lock down** what the API may change on it.
+A Pryv.io core reads its configuration from its files and environment (`config/default-config.yml`, the override file, a host or bootstrap file, `pryv_*` environment variables). From open-pryv.io 2.0.0-rc.92 (the service information; the OAuth registration policy, the portal keys, `ifRev` and per-core pins from 2.0.0-rc.93; the sign-in pages, the allow-lists and the portal's address from 2.0.0-rc.100; the data policy from 2.0.0-rc.101; the mail, certificate, OAuth, cross-account messaging, delegation, shared secrets and setup settings from 2.0.0-rc.103; the sign-in policy from 2.0.0-rc.104; the hostings hierarchy from 2.0.0-rc.106), a few **platform-wide** settings can also be held once, for every core, in the **platform store**, and edited through the API (and so the administration portal) or from a core's shell. From 2.0.0-rc.107 the platform store also holds values of **one core**, its [per-core rows](#per-core-rows-values-of-one-core). From 2.0.0-rc.108 each core keeps a [boot cache](#the-boot-cache) of the values it applied, so that the keys read before the store answers ([the integrity switches](#integrity-switches-and-account-limits), the log levels) can have a row, and a core restarted while the store does not answer keeps its configuration. Each core can **lock down** what the API may change on it.
 
 To see what a core actually runs with, and where each value comes from, read its [effective configuration](/reference-system/#get-the-effective-configuration).
 
@@ -15,7 +15,8 @@ To see what a core actually runs with, and where each value comes from, read its
 | each core's files and environment | everything, as before; a key with no value in the platform store reads them exactly as before | editing the files, then a restart |
 | the platform store (replicated to every core) | the keys listed [below](#keys-the-platform-store-holds), once a value is written there | `/system/admin/platform-config`, `bin/platform-config.js` |
 | the platform store, as rows of one core (from 2.0.0-rc.107) | the [per-core keys](#per-core-rows-values-of-one-core), read by that core only, once a value is written there | `/system/admin/core-config/{coreId}` on that core, `bin/platform-config.js core` on its shell |
-| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`; `portal.site` and `portal.url` up to 2.0.0-rc.99), hosted sites, data stores; the record of the administrators' own acts and the proof of erasures (`audit.*`, `accountErasure.ledger.enabled`), `webhooks.allowedPrivateHosts`, and what the storages read when they start (`integrity.*`, `storages.contentIndexes`): see [What stays in the files](#what-stays-in-the-files-and-why); from 2.0.0-rc.103 also the mail transport, each core's certificate settings and the services keys listed in [Services settings that stay in the files](#services-settings-that-stay-in-the-files) | editing the files, then a restart |
+| each core's boot cache (from 2.0.0-rc.108), a file beside its data | a copy of the store values the core applied, read by its processes when they start, before the store answers | written by the core's master after each load; `bin/platform-config.js cache` on its shell ([the boot cache](#the-boot-cache)) |
+| each core's own file, never in the store | per-core settings and the settings that govern administration itself: `admin.lockdown`, `admin.localPolicy`, `platform.configStore`, `auth.adminAccessKeyScope`, secrets, topology (`dnsLess`; `portal.site` and `portal.url` up to 2.0.0-rc.99), hosted sites, data stores; the record of the administrators' own acts and the proof of erasures (`audit.*`, `accountErasure.ledger.enabled`), `webhooks.allowedPrivateHosts`, and what the storages read when they start (`integrity.algorithm`, `storages.contentIndexes`; `integrity.isActive.*` up to 2.0.0-rc.107): see [What stays in the files](#what-stays-in-the-files-and-why); from 2.0.0-rc.103 also the mail transport, each core's certificate settings and the services keys listed in [Services settings that stay in the files](#services-settings-that-stay-in-the-files) | editing the files, then a restart |
 
 Which lines of a core's files still do something, and which can go: [Slimming a core's files](#slimming-a-cores-files).
 
@@ -27,7 +28,9 @@ A key with a value in the platform store reads that value **on every core**: it 
 
 A store value is checked against the key's schema when it is written; a row that does not match the schema (written by hand, or by a newer release) is ignored, and that core keeps its local value.
 
-**The local values stay required.** A core checks `service.name`, `service.home`, `service.support`, `service.terms` and `service.eventTypes` at boot, before it reads the platform store. Keep them in the configuration file (or in the service information URL) even when the store holds them.
+**The local values stay required** (up to 2.0.0-rc.107). A core checks `service.name`, `service.home`, `service.support`, `service.terms` and `service.eventTypes` at boot, before it reads the platform store. Keep them in the configuration file (or in the service information URL) even when the store holds them.
+
+**From 2.0.0-rc.108, values the boot requires can come from the store.** `service.name`, `home`, `support`, `terms`, `eventTypes`, `auth.trustedApps` and the password-reset and verification pages (`auth.passwordResetPageURL`, `auth.emailVerificationPageURL`): a core whose files do not hold one boots on the value of its [boot cache](#the-boot-cache), or waits for the store's load and stops then, with the boot check's own message, if the store holds none either. Never under `platform.configStore.ignore` nor for a key the core pins to its files: there the files must hold it, as before. A value the boot cache gave is checked again once the store answered, so a row removed while the core was down stops that boot the same way. `bin/check-config.js` notes such a key ("not in the files: must come from this core's boot cache or the platform store at boot") instead of reporting a problem. **Keep these lines in the files** of a core that may be rolled back to an earlier release, or whose cache may be cleared while the store does not answer: an earlier release reads neither the cache nor the store at that point. Removing the row of one of these keys is refused unless forced: see [Removing the row of a value the boot requires](#removing-the-row-of-a-value-the-boot-requires).
 
 ## Keys the platform store holds
 
@@ -179,7 +182,7 @@ These keys are classified platform-wide but are never held in the store. A `PUT`
 |---|---|
 | `audit.*` (`audit.active`, `audit.onUserDelete`, the platform trail's retention and `pruneOnlyExported`) and `accountErasure.ledger.enabled` | they govern the record of the administrators' own acts and the proof of erasures: an administration session must not be able to weaken them on every core |
 | `webhooks.allowedPrivateHosts` | it opens a core's private network (instance metadata included) to the calls the core makes, and each core's network differs |
-| `integrity.isActive.*`, `integrity.algorithm` and `storages.contentIndexes` | read when the storages start, before the platform store answers; a change of `integrity.algorithm` also changes how every stored checksum is computed |
+| `integrity.algorithm` and `storages.contentIndexes` (and `integrity.isActive.*` up to 2.0.0-rc.107, a [platform key](#integrity-switches-and-account-limits) from 2.0.0-rc.108) | read when the storages start, before the platform store answers; a change of `integrity.algorithm` also changes how every stored checksum is computed; each process reconciles the content indexes when it starts the storages and drops those its list does not declare, so a list that differs from process to process would drop and rebuild indexes |
 
 Set them on every core, in its own files.
 
@@ -434,6 +437,31 @@ The command-line tools that read the hierarchy (`bin/admin.js roles list` and `r
 
 **Upgrading to 2.0.0-rc.106.** Write the row only once every core runs this release: a core of an earlier release ignores it and keeps its files' hierarchy, so its grants, OAuth regions and `/reg/hostings` would differ. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again: it lists `hostings` as read-only. On a rollback, remove it from the profile.
 
+### Integrity switches and account limits
+
+From 2.0.0-rc.108. Nothing changes until a value is written: each core reads its files as before.
+
+| Key | Value | Applies | Write needs |
+|---|---|---|---|
+| `integrity.isActive.events`, `integrity.isActive.attachments` | `true` only | at the next [restart of the workers](#restarting-the-workers-of-a-core) (`restart`), through the [boot cache](#the-boot-cache) | owner |
+| `integrity.isActive.accesses` | `true` only | at the next restart of the service on the host (`host-restart`), through the boot cache | owner |
+| `limits.account.maxEvents` | 0 (off, as shipped) to 1 000 000 000 | at once | step-up |
+| `limits.account.maxAttachmentBytes` | 0 (off, as shipped) to 10^15 | at once | step-up |
+| `limits.account.maxAccesses` | 0 (off, as shipped) to 10 000 000 | at once | step-up |
+| `limits.fields.maxClientDataBytes` | 1024 to 100 000 000 | at once | step-up |
+| `limits.fields.maxDescriptionBytes` | 256 to 100 000 000 | at once | step-up |
+| `limits.accesses.maxPermissions` | 10 to 100 000 | at once | step-up |
+| `limits.events.maxAttachments` | 1 to 10 000 | at once | step-up |
+| `limits.events.maxContentBytes` | 1024 to 10 000 000 000 | at once | step-up |
+
+"Owner" and "step-up" as in the [data policy](#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy).
+
+- **The integrity switches are read before the platform store answers** (`early: true` in the list): each process computes and checks the integrity hashes from the moment it starts the storages. A row reaches them through the core's boot cache, at their next start; a core without a boot cache (`platform.configStore.cacheFile: false`) lists the row as `notApplied` and keeps its files. A row can only turn a check on: turning one off stays a file line. The shipped value is `true` for the three: a row matters only on a core whose files set `false`.
+- **The field limits cannot turn a limit off nor make ordinary writes fail** (their minimums). The account quotas take 0, off, as shipped.
+- **A quota of events or attachment bytes is not applied on a core that cannot count it**: its data store does not count them, or it runs a data store of its own (`custom.dataStores` with `id: local, override: true`, whose quota stays in its files); the list says so (`notApplied`). On a core started while the store does not answer, the cached quotas apply once its data store has started.
+- `integrity.algorithm` and `storages.contentIndexes` stay in the files: see [What stays in the files](#what-stays-in-the-files-and-why).
+- **Upgrading:** a core of an earlier release ignores these rows. With the `gitops` [lockdown profile](#profiles), copy the profile of this release again (it lists them read-only); a core of an earlier release refuses to start with a lockdown naming them: remove them before a rollback.
+
 ## Per-core rows: values of one core
 
 From open-pryv.io 2.0.0-rc.107 the platform store also holds values of **one core**: a **per-core row** of a key is read by that core only, and written through that core only. The settings that differ from core to core (where it sits in the hostings hierarchy, its limits, its processes, its DNS server, the mail sender of a region) can so leave each core's files without becoming platform-wide. Nothing is written at upgrade: until a row exists, each core reads its files as before.
@@ -491,14 +519,16 @@ A per-core row of any other key is not loaded ("not a per-core key of this relea
 | `auth.passwordCheckConcurrency`, `auth.passwordCheckQueue` | 1 to 64, 0 to 10 000 | `restart` | step-up |
 | `eventFiles.previewsMaxInputPixels`, `.previewsRenderConcurrency` | 1 000 000 to 1 000 000 000, 1 to 16 | `host-restart` | |
 | `oauth.audienceBoundSessions` | `true` only | `live` | owner, step-up |
+| `logs.console.level`, `logs.file.level` (from 2.0.0-rc.108) | `error`, `warn`, `info` or `debug` | `restart`, through the [boot cache](#the-boot-cache) (the master's own logs at a restart of the service) | step-up |
 
 - **A row cannot turn a protection off.** The limits, the DNS rate limits and `auth.passwordCheckConcurrency` start at 1, and `storages.platform.integrityCheckIntervalMs` at one minute: 0, which turns them off, stays a file line. `access.openedOnlyByAuthPage`, `access.requesterDisplay` and `oauth.audienceBoundSessions` accept their strict value only: a row closes them on a core, opening them again stays a file line. `limits.json.*` start at 8 and 100 because they bound the parameters of the administration calls too: a lower row would leave the core's rows writable from its shell only.
 - **`http.trustedProxies`:** an entry the boot refuses, or a list that trusts every client, is refused. The API and HFS workers take a change when they restart; the previews worker when the service restarts.
 - **`cluster.*`:** a restart of the workers keeps their number; the API workers dispatch previews as the master decided at its start. Restart the service on the host.
 - **`eventFiles.previews*`:** read by the previews worker, which a restart of the workers does not replace: `host-restart`.
+- **`logs.*.level`** (from 2.0.0-rc.108): read when each process sets up its logger, before the platform store answers (`early: true` in the list): a row reaches the processes through the core's boot cache, at their next start, and is `notApplied` on a core without a boot cache. The `LOGS` environment variable still overrides the console level. The other `logs` keys stay in the files.
 - **The access deletion records' retention only lengthens.** The master's daily purge removes an access deletion record for good (an audit page then names the removed access by its id only). A row of `accesses.deletionRecords.retentionDays` keeps the records at least as long as this core's own value (its files; 0, forever, the shipped value, is the longest): with the shipped 0 a row may only hold 0. A shorter value is refused, `409 platform-config-lengthen-only` with `data.local` (this core's value), also with `validateOnly` and by `bin/platform-config.js core set` and `import --with-core-rows`; such a row put into the store anyway is not applied. Removing the row is accepted (the files' value again). To keep the records shorter, change the core's files.
 
-Kept in each core's files in this release: the log levels, the audit filters, the PostgreSQL pool and timeouts, `sso.*` and `services.email.smtp.*` (with their secrets), `eventFiles.previewsCacheMaxAge`, and `oauth.audienceBoundSessions: false`.
+Kept in each core's files in 2.0.0-rc.107: the log levels (a row from 2.0.0-rc.108), the audit filters, the PostgreSQL pool and timeouts, `sso.*` and `services.email.smtp.*` (with their secrets), `eventFiles.previewsCacheMaxAge`, and `oauth.audienceBoundSessions: false`.
 
 ### `core.hosting`: where a core sits
 
@@ -541,7 +571,9 @@ curl -X PUT -H 'Authorization: AdminSession <token>' -H 'Content-Type: applicati
   -d '{ "value": 5000 }'
 ```
 
-The rules of the platform rows apply: `ifRev` (the platform revision is shared by both kinds of rows), `validateOnly` in the body, `400 platform-config-cross-check`, `403 platform-config-pinned`, a write of the value the row already holds changes nothing, the last 100 changes of each core are kept. The list of a core answers each key a row of that core may hold, with `family`, `source` (`core-db`: this core's row; `platform-db`: the platform row; `local`), the platform row it falls back to (`platformRow`), and `restartPending` and `hostRestartPending` for this core.
+The rules of the platform rows apply: `ifRev` (the platform revision is shared by both kinds of rows), `validateOnly` in the body, `400 platform-config-cross-check`, `403 platform-config-pinned`, a write of the value the row already holds changes nothing, the last 100 changes of each core are kept. The list of a core answers each key a row of that core may hold, with `family`, `source` (`core-db`: this core's row; `platform-db`: the platform row; `local`), the platform row it falls back to (`platformRow`), and `restartPending` and `hostRestartPending` for this core; from 2.0.0-rc.108 also `early` per key and the state of this core's [boot cache](#the-boot-cache) (`bootCache`).
+
+**A core id the store cannot name** (from 2.0.0-rc.108): on a core whose `core.id` does not match `^[A-Za-z0-9._-]{1,128}$` (the core ids of the platform store's keys), the per-core configuration methods (list, get, history, set, validate, delete, seed) answer `400 invalid-operation` with `data: { setting: 'core.id', pattern }`: per-core rows do not apply on that core, and cannot be read or written through it. The core warns `[platform-config-core-id]` at start; the platform rows still apply there, and the platform list answers without this core's rows. The boot's checks already refuse such an id: this concerns a process started without them. Before, these methods answered `500`.
 
 The platform list ([`GET /system/admin/platform-config`](/reference-admin/#list-the-platform-configuration)) marks a key that accepts a per-core row `perCore: true`, adds `coreOverride` (`{ value }`) when the row of the core answering hides the platform row, and counts the changes of each core's rows in `restartPending` and `hostRestartPending`.
 
@@ -577,11 +609,61 @@ platform:
   configStore:
     ignore: false                         # true: this core applies no stored value
     localOnly: [oauth.clientRegistration] # keys, or key prefixes, this core takes from its files
+    # cacheFile: /app/data/platform-config-cache.json   # from 2.0.0-rc.108: the boot cache (absolute path, or false)
 ```
 
-- `ignore: true` is the escape hatch for a harmful stored value: the core reads its files only.
+- `ignore: true` is the escape hatch for a harmful stored value: the core reads its files only. From 2.0.0-rc.108 it also removes the core's [boot cache](#the-boot-cache) at the master's start, so a harmful row removed while the switch was on cannot come back from the cache.
 - `localOnly` pins keys, for example `oauth.clientRegistration` on a core under a stricter regulation, or `auth.trustedApps` on a core that keeps its own list of trusted applications (for the other sign-in policy keys a core keeps its own stricter value without a pin, see [A core's own minimum](#a-cores-own-minimum); it pins one to keep a laxer value than the store's, such as a limiter at 0 or the second factor off). A write of a pinned key through that core answers `403 platform-config-pinned`; write it through another core. Removing the row stays possible through any core, the pinning one included: it gives no added power, and the pin still protects what that core reads. A removal sends the other cores back to their own files, which may be laxer than the removed value.
 - The list route of a core answers its switch (`configStore`), and per key `pinnedLocal` and, for a stored value it does not apply, `notApplied` (why).
+
+## The boot cache
+
+From open-pryv.io 2.0.0-rc.108 the master process of each core keeps a copy of the platform store values the core applied, platform rows and its own per-core rows, in a file: its **boot cache**. Every process of the core (master, API and HFS workers, previews worker) reads it when it starts, before the platform store answers, and drops it from memory once the store has answered. It serves two purposes:
+
+- **The keys read before the store answers** can take a row: the [integrity switches](#integrity-switches-and-account-limits) and the [log levels](#the-per-core-keys) (`early: true` in the lists). Such a row applies at the next start of the processes that read it.
+- **A core restarted while the platform store does not answer** runs on the configuration it last applied, instead of its files alone, and logs one warning: `[platform-config-cache] the platform store did not answer: running on the configuration cached at revision N`, with the file's age. It keeps it until the store answers. There is **no maximum age**: however old the file, it holds the last configuration this core applied.
+
+**What the file is.** JSON, written by the master with mode 600 (to a temporary file of a random name, then renamed; a leftover temporary file is removed at the master's next start), holding the core id, the release, the store revision, when it was written and the values. Never a secret, nor a key marked sensitive. It is signed with an HMAC keyed from `auth.adminAccessKey` and the core id: the signature detects an edited, truncated or copied file. **It is not a security boundary**: whoever holds the admin key can write a file the core accepts, and whoever can write as the service's user can change the core's files anyway.
+
+**Where it lives.** By default `platform-config-cache.json` beside the user data root, in the parent folder of `storages.engines.sqlite.path` (`var-pryv/` on a checkout). Keep it with the data volume. To put it elsewhere, or to turn it off, set `platform.configStore.cacheFile` in the core's own files:
+
+| `platform.configStore.cacheFile` | Effect |
+|---|---|
+| unset | the default file above |
+| an absolute path | that file (a relative path is a boot problem: the core does not start) |
+| `false` | no boot cache: the keys read before the store answers take no row on this core (listed as `notApplied`), and a restart while the store does not answer starts on the files |
+
+**When it is written.** After each load of the store: after the boot load, before any worker is forked; before a [restart of the workers](#restarting-the-workers-of-a-core); after each later reload. Unchanged content is not written again. Nothing is written at upgrade: the first file appears at the first load of a store that holds a row. A store that holds no row nor revision (restored or reset) removes the file at the next load.
+
+**Each value is judged again at each start**, as a row is at load: the key's schema, the pins of `platform.configStore`, the floor against the files as they are now, the key's local check. A file line tightened since wins, and the cache never gives a value a row could not.
+
+**A cached value never stops a boot.** When a boot check refuses the configuration while the cache gives values, the cached keys under the refused path are left out, then the whole cache if needed, before the boot fails on the files' own problems; the core logs `[platform-config-cache-dropped]`. A master started while the store does not answer writes the file again without what its boot checks left out, before it forks, so every process of the core runs the same values. A file that is not usable is ignored with one warning, `[platform-config-cache-invalid]`, and the processes start on their files: a symbolic link or not a regular file, owned by another user, writable by other users, larger than 4 MB, not a cache file of this release, written for another core, or whose signature does not match (edited, truncated, written by another core or platform, or the admin key changed since).
+
+**Changing `auth.adminAccessKey`.** The file signed with the previous key is ignored until the next load of the store rewrites it (normally at the first start after the change, once the store answers). A core started meanwhile while the store does not answer runs on its files: it then needs the lines the boot requires (below).
+
+**Values the boot requires.** From this release a core whose files do not hold `service.*`, `auth.trustedApps` or the password-reset and verification pages takes them from its boot cache, else from the store's load (see [the override rule](#the-override-rule)). A value the cache gave is checked again once the store answered.
+
+**A key read early that changed while the core was down.** The master starts on the cached value, then loads the new one: it logs `[platform-config-early]` and the core is listed in `hostRestartPending`: restart the service on its host once more. When the master cannot write the file, it logs an error (`[platform-config-cache] the boot cache could not be written ...`) and its workers stay listed in `restartPending`.
+
+**Containers.** In the Docker image, a boot warning says when the cache's folder is on the container's own filesystem (not a mounted volume): the file is then lost at each re-creation of the container, and the core starts on its files until the store answers. Mount the data folder, or point `platform.configStore.cacheFile` at a mounted volume. `PRYV_EPHEMERAL_DATA_OK=true` silences it for a throwaway container.
+
+**Never copy it to another core**: it is refused there (written for another core). It is not in the backup of `bin/backup.js` either, and need not be: it is rebuilt at the next load.
+
+**From a core's shell**, as the operating-system user the service runs as:
+
+```
+node bin/platform-config.js cache show
+node bin/platform-config.js cache clear
+```
+
+- `cache show` prints the file's path, revision, age and release, then each value with its family (`platform` or `this core`); a key this release does not know is listed without its value. It works while the store is down (it does not start the storages). Run as another user than the file's owner, it says so and does not judge the file.
+- `cache clear` removes the file: the processes started next take their files' values until the store answers, and the master writes a new file at its next load. It names the values the boot requires that this core's files do not hold: a start while the store does not answer fails until it does.
+- `unset` and `core unset` also remove the key from this core's cache (signed again), so that a start while the store is down does not bring it back; when the file cannot be changed (for example it belongs to another user), they say so.
+- `platform.configStore.ignore: true` removes the file at the master's start.
+
+**Over HTTP**, [`GET /system/admin/core-config/{coreId}`](/reference-admin/#list-a-cores-configuration-rows) answers `bootCache`, without any value: `enabled`, `present`, `rev`, `writtenAt`, `problem` (why the file there is not used), and what the process answering did at its start: `usedAtBoot`, `bootRev`, `dropped`. Once the store answers, the boot revisions the core records (for `restartPending` and `hostRestartPending`) are the cache's revision, 0 when entries of the cache were left out.
+
+**Rolling back** to 2.0.0-rc.107: the earlier release ignores the file (it stays, unread) and the rows of the keys of this release (the core runs on its files). Keep the lines the boot requires in the files of a core you may roll back.
 
 ## Editing over HTTP
 
@@ -617,6 +699,17 @@ Put it in the body, not in the query: while some cores still run an earlier rele
 A row of a key this release does not know (left by a newer release, or stale) is removed with `config:write` and a recent second factor; from 2.0.0-rc.99 it also needs `config:security` (an owner), as a newer release may mark the key owner-only.
 
 Every write and deletion is recorded in the [platform trail](/customer-resources/admin-audit/) of the core that served it, with the key and the values before and after. The reads and the checks with `validateOnly` are not recorded.
+
+### Removing the row of a value the boot requires
+
+From 2.0.0-rc.108, deleting the row of `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `auth.trustedApps`, `auth.passwordResetPageURL` or `auth.emailVerificationPageURL` (`DELETE /system/admin/platform-config/{key}`, and `DELETE /system/admin/core-config/{coreId}/{key}` for such a key that accepts a row of a core: none in this release) answers `409 core-config-boot-required`, with `data.key`: the cores whose files lack the line lose the value at once, and their sign-ins, password resets or service information may break. Check that every core's files hold the line, then repeat with `?force=true`. `force` takes `true` or `false` only (`400 invalid-parameters-format` otherwise). Removing such a key that has no row is not refused.
+
+```bash
+curl -X DELETE -H 'Authorization: AdminSession <token>' \
+  "https://core-a.example.com/system/admin/platform-config/service.terms?force=true"
+```
+
+From a core's shell, `unset`, `core unset` and a `revert` that removes such a row are refused (exit code 1) unless `--force`.
 
 ## History and reverting a change
 
@@ -655,9 +748,11 @@ node bin/platform-config.js unset accountErasure.ledger.retentionDays --shorten-
 node bin/platform-config.js set hostings <value> --allow-orphans   # from 2.0.0-rc.106, also with unset, seed, import, revert
 node bin/platform-config.js core list|get|set|unset|history|prune  # from 2.0.0-rc.107: the rows of one core
 node bin/platform-config.js import <file> --with-core-rows        # from 2.0.0-rc.107
+node bin/platform-config.js cache show|clear                      # from 2.0.0-rc.108: this core's boot cache
+node bin/platform-config.js unset <key> --force                   # from 2.0.0-rc.108: a value the boot requires
 ```
 
-The `core` commands and `--with-core-rows` are described in [Per-core rows: from a core's shell](#from-a-cores-shell).
+The `core` commands and `--with-core-rows` are described in [Per-core rows: from a core's shell](#from-a-cores-shell), the `cache` commands in [The boot cache](#the-boot-cache). From 2.0.0-rc.108 `unset`, `core unset` and a `revert` that removes the row of a value the boot requires are refused (exit code 1) unless `--force` ([Removing the row of a value the boot requires](#removing-the-row-of-a-value-the-boot-requires)), and `unset` and `core unset` also remove the key from this core's boot cache.
 
 `set` takes JSON or a plain string. `unset` deletes the row: each core reads its files again. `seed` copies this core's current local values into the store for the keys that have no row yet (skipping keys without a local value or whose value the schema refuses; from 2.0.0-rc.100 also a value that is the default the release ships; from 2.0.0-rc.101 a key outside the schema given with `--keys` refuses the whole seed before anything is written, where the keys listed before it were written without a revision bump nor a history entry); the API form is [`POST /system/admin/platform-config/seed`](#sign-in-pages-allow-lists-and-the-portals-address). `export` prints the rows as JSON (from 2.0.0-rc.101 the tool's console logs go to stderr, so the output can be piped even with console logs on); `import` sets every key of an export's `entries` (or of a `{ key: value }` file), and reports the keys this release does not know without importing them. `history` prints the last changes; `revert` writes back the values the change of that revision replaced (see [above](#history-and-reverting-a-change)): every key is checked first and nothing is reverted when one cannot be; if another change lands while it runs, it stops and prints what was reverted and what was not. `files-report` is described in [Slimming a core's files](#slimming-a-cores-files). From 2.0.0-rc.99 `set`, `import` and `revert` refuse a value the startup checks of this core refuse, as the API does; `--force` writes it anyway. From 2.0.0-rc.101 they and `unset` refuse to lower or delete the row in force of `accountErasure.ledger.retentionDays`, `--force` or not; `set` and `unset` of that key with `--shorten-ledger-retention` do it, recorded in the core's platform trail ([only lengthens](#the-erasure-ledgers-retention-only-lengthens)). From 2.0.0-rc.103 `import` and `revert` check that rule before their first write: a file or revision that would shorten the retention is refused whole ("nothing imported" / "nothing reverted"); up to 2.0.0-rc.102 they stopped part way, after earlier keys were written. From 2.0.0-rc.106 `set`, `unset`, `seed`, `import` and `revert` run the [in-use guard of the hostings hierarchy](#the-hostings-hierarchy) as the API does: a hierarchy that leaves a core's hosting or an active administrator grant's scope out is refused (`import` and `revert` refuse the whole file or revision), and they print the warnings about OAuth clients and publishers. `--force` does not lift it; `--allow-orphans` does, with these five commands only: the write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when the tool cannot write that record (run it as the operating-system user the server runs as). After a change of a key read at startup, `set` and `revert` say what to restart. Each write (`set`, `unset`, `seed`, `import`, `revert`) leaves one line in the tool's log with the operating-system user and the core id; it is not recorded in the platform trail, except a shortening of the erasure ledger's retention (`admin.cli.platformConfig.ledgerRetentionShortened`) and, from 2.0.0-rc.106, a hostings hierarchy written with `--allow-orphans` (`admin.cli.platformConfig.orphansAllowed`). The stored row says who wrote it (`updatedBy.kind: cli`). `--config <file>` layers a host configuration file, as for `bin/master.js`.
 
@@ -681,6 +776,8 @@ It prints one line per key set in this core's files, environment or command line
 
 From 2.0.0-rc.107 a line of a [per-core key](#the-per-core-keys) is `movable` (to a row of this core: `core set` or the API), `removable` when it equals the row of this core that the core applies, and `floor` when that row is not applied.
 
+From 2.0.0-rc.108 a line of a [value the boot requires](#the-override-rule) (`service.*`, `auth.trustedApps`, the password-reset and verification pages) equal to the row this core applies is `removable`, with a caveat: keep it on a core that may be rolled back to an earlier release, or whose boot cache may be cleared while the store does not answer. A line that differs from the row is `movable`.
+
 Start with the `removable` lines, restart the core, and run the report again. Remove a line only on the core whose report says so: each core has its own files. The same report is in the [effective configuration](/reference-system/#get-the-effective-configuration) of a core, under `files`.
 
 ## Comparing the secrets of the cores
@@ -700,12 +797,12 @@ Other administrators get an empty list: whoever reads a fingerprint can test gue
 | `appliesAt` | When | What to do |
 |---|---|---|
 | `live` | at once on the core that served the write, within `platform.configPollSeconds` on the others | nothing |
-| `restart` | when the workers of a core start (`service.eventTypes`; from 2.0.0-rc.101 `uploads.maxSizeMb`, `uploads.maxFiles`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`; from 2.0.0-rc.103 `services.email.from.name`, `services.email.from.address`, `cmc.memberAccess.defaultTtl`, `minTtl`, `maxTtl`, `allowNameOnly`) | [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending` |
-| `host-restart` (from 2.0.0-rc.99; no platform key, from 2.0.0-rc.107 some [per-core keys](#the-per-core-keys)) | when the master process of a core starts (or, for `eventFiles.previews*`, its previews worker) | restart the service (systemd, Docker, Dokku...) on the host of each core listed in `hostRestartPending` |
+| `restart` | when the workers of a core start (`service.eventTypes`; from 2.0.0-rc.101 `uploads.maxSizeMb`, `uploads.maxFiles`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`; from 2.0.0-rc.103 `services.email.from.name`, `services.email.from.address`, `cmc.memberAccess.defaultTtl`, `minTtl`, `maxTtl`, `allowNameOnly`; from 2.0.0-rc.108 `integrity.isActive.events`, `integrity.isActive.attachments` and the per-core `logs.console.level`, `logs.file.level`, through the [boot cache](#the-boot-cache)) | [restart the workers](#restarting-the-workers-of-a-core) of each core listed in `restartPending` |
+| `host-restart` (from 2.0.0-rc.99; from 2.0.0-rc.107 some [per-core keys](#the-per-core-keys); from 2.0.0-rc.108 the platform key `integrity.isActive.accesses`) | when the master process of a core starts (or, for `eventFiles.previews*`, its previews worker) | restart the service (systemd, Docker, Dokku...) on the host of each core listed in `hostRestartPending` |
 
-From 2.0.0-rc.99 the master process of a core loads the store's values too, right after it reaches the store (before, only the workers did). What it reads before that, how to reach the store and the core's identity, stays in the files. From 2.0.0-rc.103 it also acts on each reload: a change of the [Let's Encrypt keys](#lets-encrypt) starts, stops or rebuilds its certificate orchestrator, without a restart.
+From 2.0.0-rc.99 the master process of a core loads the store's values too, right after it reaches the store (before, only the workers did). What it reads before that, how to reach the store and the core's identity, stays in the files; from 2.0.0-rc.108 the keys read before the store answers take their row from the core's [boot cache](#the-boot-cache). From 2.0.0-rc.103 it also acts on each reload: a change of the [Let's Encrypt keys](#lets-encrypt) starts, stops or rebuilds its certificate orchestrator, without a restart.
 
-`restartPending` and `hostRestartPending`, in the answer of [`GET /system/admin/platform-config`](/reference-admin/#list-the-platform-configuration), name the cores that started before the last change of such a key. A core leaves the list once it has restarted. A core that started while the platform store did not answer ran on its files' values, so it is listed as soon as such a change exists; so is a core of an earlier release, which records nothing: upgrade it.
+`restartPending` and `hostRestartPending`, in the answer of [`GET /system/admin/platform-config`](/reference-admin/#list-the-platform-configuration), name the cores that started before the last change of such a key. A core leaves the list once it has restarted. A core that started while the platform store did not answer ran on its files' values, so it is listed as soon as such a change exists; so is a core of an earlier release, which records nothing: upgrade it. From 2.0.0-rc.108 such a core ran on its [boot cache](#the-boot-cache) and records the cache's revision once the store answers (0, so listed, when entries of the cache were left out); a key read before the store answers (`early: true`) that changed while a core was down lists it in `hostRestartPending` once more.
 
 ## Restarting the workers of a core
 
@@ -823,7 +920,7 @@ Ready to copy from `config/lockdown-profiles/` of the release into a core's `ove
 | Profile | Assumes | Locks |
 |---|---|---|
 | `dokku` | a PaaS terminates TLS and renews certificates, DNS is managed by the PaaS and the DNS provider, a single core deployed from an image | `certs`, `dns`, `bootstrap` hidden |
-| `gitops` | every core's files come from a repository and a pipeline, which also adds cores; platform-wide settings keep coming from the files | `bootstrap` hidden; from 2.0.0-rc.107 `coreConfig` read-only (each core's own values stay in its files); every key the platform store can hold read-only (from 2.0.0-rc.106 `hostings` included); the permissions `dns:zone` and, from 2.0.0-rc.106, `cores:availability` refused (each core's `core.available` decides; the restart of a core's workers stays allowed) |
+| `gitops` | every core's files come from a repository and a pipeline, which also adds cores; platform-wide settings keep coming from the files | `bootstrap` hidden; from 2.0.0-rc.107 `coreConfig` read-only (each core's own values stay in its files); every key the platform store can hold read-only (from 2.0.0-rc.106 `hostings` included, from 2.0.0-rc.108 the [integrity switches and account limits](#integrity-switches-and-account-limits)); the permissions `dns:zone` and, from 2.0.0-rc.106, `cores:availability` refused (each core's `core.available` decides; the restart of a core's workers stays allowed) |
 | `behind-cloudflare` | a front proxy or CDN terminates TLS with its own certificates and the DNS zone is at its provider | `certs`, `dns` hidden |
 | `air-gap` | no outbound connection, cores installed from the operator's own media | `observability`, `bootstrap` hidden |
 
