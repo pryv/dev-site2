@@ -1416,6 +1416,8 @@ module.exports = exports =
                      An attachment deleted while it is downloaded (PostgreSQL file storage, `storages.file.engine: postgresql`) fails the download from open-pryv.io 2.0.0-rc.103: `404 unknown-resource` when no byte was sent yet, otherwise a response cut before its `Content-Length`. Before, the server could end the response as if the file were complete. Check the `Digest` header against what you received.
 
                      The file is always sent with `Content-Disposition: attachment`. Since open-pryv.io 2.0.0-rc.34, a file whose content type a browser executes or renders as a document (HTML, XHTML, SVG, XML, XSL, any `+xml` type, `multipart/x-mixed-replace`, JavaScript) is also sent with `Content-Security-Policy: sandbox; default-src 'none'`: opened on the API's origin, it cannot run scripts, load resources or call the API with the viewer's session. To display such a file, fetch its content and render it in your app's own sandbox. An SVG used as an `<img src>` is not affected.
+
+                     From the release after 2.0.0-rc.109, an attachment of an event in the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`) answers `404 unknown-resource`, as for a missing event, to every access, the personal one included (an app or shared access got `403` before).
                      """
     ,
 
@@ -1428,6 +1430,8 @@ module.exports = exports =
                    Gets a JPEG preview of a `picture/attached` event's image, resized from its first attachment. Previews are generated on first request and cached until the event is modified. Authenticate with the [access token](##{dataStructure.getDocId("access")}) in the `Authorization` header or the `auth` query parameter; the access needs read permission on one of the event's streams.
 
                    Previews are served by the core's previews worker (on by default). Since open-pryv.io 2.0.0-rc.36 this URL is answered on the API's public port, like every other API call; before, it was reachable only through a reverse proxy routing it to the worker.
+
+                   From the release after 2.0.0-rc.109, the preview of an event in the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`) answers `404 unknown-resource`, as for a missing event, to every access, the personal one included.
                    """
       params:
         properties: [
@@ -1571,6 +1575,8 @@ module.exports = exports =
   title: "HF events"
   description: """
                 Methods to manipulate high-frequency data through HF events and [HF series](##{dataStructure.getDocId("high-frequency-series")}).
+
+                From the release after 2.0.0-rc.109, reading or adding the series data points of an event in the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`) answers `404 unknown-resource`, as for a missing event, to every access, the personal one included.
                """
   sections: [
       id: "hfs.create"
@@ -1824,7 +1830,7 @@ module.exports = exports =
           type: "[identifier](##{dataStructure.getDocId("identifier")})"
           optional: true
           description: """
-                       The id of the parent stream from which to retrieve streams. Default: `null` (returns all accessible streams from the root level). The root level does not list the [managed store](/customer-resources/managed-storage/): ask for its tree with `parentId: ':_managed:'`.
+                       The id of the parent stream from which to retrieve streams. Default: `null` (returns all accessible streams from the root level). The root level does not list the [managed store](/customer-resources/managed-storage/): ask for its tree with `parentId: ':_managed:'`. From the release after 2.0.0-rc.109, a `parentId` inside the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`) answers `unknown-referenced-resource`, whether the stream exists or not: these streams are never listed, to any access.
                        """
         ,
           key: "state"
@@ -1838,7 +1844,7 @@ module.exports = exports =
           type: "[timestamp](##{dataStructure.getDocId("timestamp")})"
           optional: true
           description: """
-                       Whether to include stream deletions since that time for sync purposes.
+                       Whether to include stream deletions since that time for sync purposes. From the release after 2.0.0-rc.109, the deletion records of the internal streams of cross-account messaging and account delegation are not listed, to any access.
                        """
         ]
       result:
@@ -1873,6 +1879,8 @@ module.exports = exports =
       http: "POST /streams"
       description: """
                    Creates a new stream.
+
+                   From the release after 2.0.0-rc.109, no access, the personal one included, creates a stream under the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), whether account delegation is turned on or off. Where the plugin's own refusal applies it is unchanged (`cmc-reserved-stream`, and `delegation-reserved-stream` while account delegation is turned on); otherwise the call answers `unknown-referenced-resource`, as for a missing parent. Creating a stream with one of their ids under another parent answers `invalid-item-id`.
                    """
       params:
         description: """
@@ -1923,6 +1931,8 @@ module.exports = exports =
                    Modifies the stream.
 
                    Moving a stream (a new `parentId`) by an access other than a personal one needs a `manage` permission on the stream, on every stream below it (trashed ones included), and on the new parent stream (or on `*` to move it to the root); otherwise the call answers `403 forbidden` and nothing moves. The new parent cannot be the stream itself or one of its descendants (`400 invalid-operation`).
+
+                   From the release after 2.0.0-rc.109, no access, the personal one included, renames or moves a stream of the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), whether account delegation is turned on or off. Where the plugin's own refusal applies it is unchanged (`cmc-reserved-stream`, and `delegation-reserved-stream` while account delegation is turned on); otherwise the call answers `unknown-resource`, as for a missing stream. Moving a stream into them answers `unknown-referenced-resource`, as for a missing parent, and the namespace root holding them cannot be moved (`403 forbidden`).
                    """
       params:
         properties: [
@@ -1989,6 +1999,8 @@ module.exports = exports =
                    Since the deletion removes the whole subtree, an access other than a personal one needs a `manage` permission on every stream of the subtree (the stream and all its descendants), not only on the stream itself; with `mergeEventsWithParent=true` it also needs the right to create events on the parent stream, which receives them (`create-only`, `contribute` or `manage`). Otherwise the call answers `403 forbidden` and nothing is deleted.
 
                    From open-pryv.io 2.0.0-rc.106 the final deletion notifies the account's [scoped listeners](#scoped-subscriptions-websockets) of the events it moves to the parent stream, detaches from the deleted streams or deletes (before, it sent the coarse `eventsChanged` only); above 100 events, the rest are announced by one stream-level notification per covering scope. A deletion without merge also lowers the account's `storageUsed.attachedFiles` by the files of the deleted events, as [delete event](##{_getDocId("events", "events.delete")}) does.
+
+                   From the release after 2.0.0-rc.109, no access, the personal one included, trashes or deletes a stream of the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`), whether account delegation is turned on or off. Where the plugin's own refusal applies it is unchanged (`cmc-reserved-stream-undeletable`, and `delegation-reserved-stream` while account delegation is turned on); otherwise the call answers `unknown-resource`, as for a missing stream. The namespace root holding them cannot be trashed nor deleted (`403 forbidden`).
                    """
       params:
         properties: [
@@ -2264,6 +2276,12 @@ module.exports = exports =
         description: """
                      From 2.0.0-rc.100: the account reached its quota of app and shared accesses (`data: { quota: 'accesses', limit }`). Expired accesses count until they are deleted. See [Account quotas](/customer-resources/rate-limiting/#account-quotas).
                      """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     A permission names an internal stream of cross-account messaging (`data.id: 'cmc-protected-stream-grant'`) or of account delegation (`data.id: 'delegation-protected-stream-grant'`), whether the stream exists or not. For every access from the release after 2.0.0-rc.109, the personal one included (app and shared accesses only, and the messaging streams only, before).
+                     """
       ]
       examples: [
         params: _.pick(examples.accesses.sharedNew, "name", "permissions")
@@ -2352,7 +2370,7 @@ module.exports = exports =
         key: "forbidden"
         http: "403"
         description: """
-                     Caller is not allowed to update the target (personal access, self-update, app-trying-to-update-a-non-managed-access, or shared caller). From open-pryv.io 2.0.0-rc.102 also when `permissions` holds a `forcedStreams` entry the access does not hold as sent (see [access](##{dataStructure.getDocId("access")})): send it back as read, or leave it out.
+                     Caller is not allowed to update the target (personal access, self-update, app-trying-to-update-a-non-managed-access, or shared caller). From open-pryv.io 2.0.0-rc.102 also when `permissions` holds a `forcedStreams` entry the access does not hold as sent (see [access](##{dataStructure.getDocId("access")})): send it back as read, or leave it out. Also when `permissions` names an internal stream of cross-account messaging (`data.id: 'cmc-protected-stream-grant'`) or of account delegation (`data.id: 'delegation-protected-stream-grant'`), as for [create access](##{_getDocId("accesses", "accesses.create")}): for every caller from the release after 2.0.0-rc.109, the personal one included.
                      """
       ,
         key: "item-already-exists"
@@ -2495,6 +2513,12 @@ module.exports = exports =
         http: "400"
         description: """
                      A requested `streamId` is the name of an account field without its prefix and no stream with that id exists (`account-field-name-collision`, `data.param` and `data.accountStreamId` as for [create access](##{_getDocId("accesses", "accesses.create")})). Reported here, before the consent screen, since 2.0.0-rc.90.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     From the release after 2.0.0-rc.109: a requested permission names an internal stream of cross-account messaging (`data.id: 'cmc-protected-stream-grant'`) or of account delegation (`data.id: 'delegation-protected-stream-grant'`), whether the stream exists or not, as [create access](##{_getDocId("accesses", "accesses.create")}) would refuse it. Before, the call answered `200` and named the stream in `checkedPermissions`.
                      """
       ]
       examples: []
