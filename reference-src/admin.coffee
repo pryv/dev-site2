@@ -29,6 +29,10 @@ since104 = "From open-pryv.io 2.0.0-rc.104."
 since106 = "From open-pryv.io 2.0.0-rc.106."
 since107 = "From open-pryv.io 2.0.0-rc.107."
 since108 = "From open-pryv.io 2.0.0-rc.108."
+sinceAfter108 = "From the open-pryv.io release after 2.0.0-rc.108."
+
+# What the views of a secret key answer instead of a value (secrets in the platform store).
+secretView = "#{sinceAfter108} For a **secret** key (`secret: true`), never a value: `set` (a row exists), `fingerprint` (8 hex characters, computed with the sealing key: compare it with `local.fingerprint` of the same answer), `opensHere` (this core holds the key that opens it), `effective` (`{ set, fingerprint, source }`: what this core uses), `local` (`{ set, fingerprint }`, when this core's files hold a value), `boundTo` (the destination keys it is bound to), and with a row `updatedAt`, `updatedBy` and, when this core does not apply it, `notApplied` with `notAppliedReason`: `secret-key` (no key to open it, or sealed under another), `secret-damaged`, `secret-destination` (this core's destination is not the one it was entered for), `secrets-off` (`platform.configStore.secrets: false`); the core then keeps its files' value. See [Secrets in the platform store](/customer-resources/platform-configuration/#secrets-in-the-platform-store)."
 
 # The templates that carry a one-time secret (2.0.0-rc.100).
 secretTemplates = "From open-pryv.io 2.0.0-rc.100, a template that carries a one-time secret (the password reset, address verification, welcome and registration code mails, under their configured and default names, and any type whose source or a stored row prints a secret variable: `*_TOKEN`, `*_CODE`, `*_LINK`, `*_SECRET`, `*_KEY`, `CODE`) also needs `config:security` from a grant at scope `platform` (role `owner`) and a recent second factor ([step-up](#step-up)). See [Templates that carry a one-time secret](/customer-resources/emails-setup/#templates-that-carry-a-one-time-secret)."
@@ -961,7 +965,11 @@ module.exports = exports =
 
                  #{since108} **Hosted sites and adapter routes**, `ownerOnly` with a recent second factor, `appliesAt: restart`: `hostedSites` (`{ <name>: { proxy, headers?, frameAncestors?, hsts?, forwardQuery? } }`, 1 to 20 proxied sites to a public `https://` host, no `static`; `headers` limited to `cache-control`, `content-security-policy`, `cross-origin-embedder-policy`, `cross-origin-opener-policy`, `cross-origin-resource-policy`, `permissions-policy`, `x-robots-tag`; `frameAncestors` `'self'`, `'none'` alone or `https://` origins without wildcard; `hsts` `auto` or `always`) and `adapterRoutes` (`{ <name>: { paths } }`, 1 to 50 routes; `upstream`, `maxBodyBytes` and `idleTimeoutMs` stay in each core's files). Each row merges by name with each core's files and only adds: a core whose files hold a site of one of the row's names does not apply the `hostedSites` row (`notApplied`; a write through it answers `400 platform-config-cross-check`), a route without an upstream in a core's files is not served there, and an `adapterRoutes` row none of whose routes has one there is not applied there. A site name already held by an account, a core id, a name a core answers itself or a DNS record answers `409 hosted-site-name-in-use`. A row site a core's boot checks refuse is left out there, never stopping the boot. See [Hosted sites and adapter routes](/customer-resources/platform-configuration/#hosted-sites-and-adapter-routes).
 
-                 **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` (#{since108} except `integrity.isActive.*`, above) and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys`, `extensionOptions`, `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).
+                 #{sinceAfter108} **The second factor by SMS**, `ownerOnly` with a recent second factor, `appliesAt: live`: `services.mfa.defaultMethod` (`totp`, `sms`), `services.mfa.methods.sms.active`, `.mode` (`single`, `challenge-verify`), `.contentKeys` (up to 20 names), `.codeLength` (6 to 10, higher is stricter), `.codeTtlSeconds` (30 to 3600, lower is stricter), `.sendLimits.minIntervalSeconds` (1 to 3600, higher is stricter), `.sendLimits.perUserPerHour` (1 to 1000), `.perCorePerHour` (1 to 1000000), `.perDestinationPerDay` (1 to 1000) (lower is stricter; 0, off, stays a line of the files); a core's own stricter value stays for those with an order (`floor`, `clampedBy`), the others replace the files' value. Checked as at boot (`400 platform-config-cross-check`). And the **secret** `services.mfa.methods.sms.endpoints` (`{ single }` or `{ challenge, verify }`, per endpoint `url` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `[::1]`, without credentials), `method` (`POST`, `GET`), `body` (a text), `headers` (up to 30), and `verify.success`), which replaces the files' endpoints whole and accepts a row of one core too (`perCore: true`). The legacy `services.mfa.sms.*` and `services.mfa.mode` stay in the files. See [Second factor by SMS](/customer-resources/platform-configuration/#second-factor-by-sms).
+
+                 #{sinceAfter108} **Secrets** (`secret: true` in the list): stored **sealed** (AES-256-GCM, the row named in the authenticated data, padded), never answered by any route: the views give a fingerprint instead (see the list below). A secret of the whole platform is sealed under a key derived from `auth.keyRoot` (written only while `auth.keyRoot` is set on the core written through, else `409 platform-config-key-root-unset`); a row of one core under that core's `core.secretsKey`. Writes and removals are owner only (`config:security`, `coreConfig:security` for a row of one core) with a recent second factor; a core with `platform.configStore.secrets: false` applies none, caches none and refuses those written through it (`403 platform-config-secrets-off`). The history keeps fingerprints and never reverts a secret; the seed never copies one (skipped with the reason; `bin/platform-config.js seed --with-secrets` on the core's shell does). Writing the same value again seals it again (new revision, same fingerprint): it repairs a row reported `secret-key` or `secret-damaged`. The platform trail records `secret: true` and `before` / `after` as `{ set, fingerprint }`, never a value. See [Secrets in the platform store](/customer-resources/platform-configuration/#secrets-in-the-platform-store).
+
+                 **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` (#{since108} except `integrity.isActive.*`, above) and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`; #{sinceAfter108} `smtp.host`, `smtp.port`, `smtp.secure`, `smtp.auth`, `url` and `key` take a [row of one core](#per-core-configuration), never a platform row), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys`, `extensionOptions`, `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. #{sinceAfter108} Whatever the key, never: what opens or reaches the store (`storages.engines.rqlite.auth.*`, `.tls.*`, `platform.piiHmacKey`), the database and object-store credentials, `auth.keyRoot`, `auth.adminAccessKey`, `core.secretsKey`, the at-rest and ledger keys, `cluster.peerKey`, `auth.filesReadTokenSecret`, `oauth.stateKey`, `sso.stateKey`, and the settings that run code or name a path. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).
 
                  **Only lengthens** (#{since101}): a write that lowers the row in force of `accountErasure.ledger.retentionDays` (0 is forever, so 0 to a number of days is a lowering), or deletes it, answers `409 platform-config-lengthen-only`; only `bin/platform-config.js --shorten-ledger-retention`, from a core's shell, lowers or removes it, recorded in that core's platform trail. See [The erasure ledger's retention only lengthens](/customer-resources/platform-configuration/#the-erasure-ledgers-retention-only-lengthens).
 
@@ -1002,6 +1010,8 @@ module.exports = exports =
                        #{since107} For a key that also accepts a row of one core: `perCore: true`, and `coreOverride` (`{ value }`) when the row of the core answering hides the platform row there (`effective` is then that value). See [Per-core configuration](#per-core-configuration).
 
                        #{since108} `early` (boolean): the key is read when each process of a core starts, before the platform store answers; its row reaches the processes through the core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache), at their next start (`notApplied` on a core without a boot cache).
+
+                       #{secretView} For `services.mfa.methods.sms.endpoints`, `coreOverride` is `{ set, fingerprint }` of this core's row.
                        """
         ,
           key: "coresBehind"
@@ -1025,7 +1035,7 @@ module.exports = exports =
           key: "configStore"
           type: "object"
           description: """
-                       From 2.0.0-rc.93: this core's own switch (`platform.configStore` in its files): `ignore` (`true`: it applies no stored value) and `localOnly` (the keys or key prefixes it takes from its files).
+                       From 2.0.0-rc.93: this core's own switch (`platform.configStore` in its files): `ignore` (`true`: it applies no stored value) and `localOnly` (the keys or key prefixes it takes from its files); from the release after 2.0.0-rc.108 also `secrets` (`false`: this core applies, caches and writes no secret from the store).
                        """
         ]
     ,
@@ -1048,7 +1058,7 @@ module.exports = exports =
           description: """
                        One entry per change: `rev` (the revision the change made), `at` (milliseconds since the epoch), `updatedBy` (`{ kind: session | admin-key | setup | cli, userId?, coreId }`) and `changes`, one item per key changed (several for one `seed` of the shell tool): `{ key, before, after, revertible, notRevertible? }`.
 
-                       `before` and `after` are `{ value }`, `{ set: true, fingerprint? }` for a sensitive key and for a key this release does not know (the value is not kept), or `null` when no value was stored. `revertible` is `false` with the reason in `notRevertible`: a sensitive value, a key this release does not know, or a key changed again since.
+                       `before` and `after` are `{ value }`, `{ set: true, fingerprint? }` for a sensitive key and for a key this release does not know (the value is not kept), or `null` when no value was stored. `revertible` is `false` with the reason in `notRevertible`: a sensitive value, a key this release does not know, or a key changed again since. #{sinceAfter108} A secret is a sensitive value: `{ set: true, fingerprint }`, never revertible.
                        """
         ]
     ,
@@ -1096,6 +1106,8 @@ module.exports = exports =
                    **Checking a value without writing it** (from 2.0.0-rc.99): with `validateOnly: true` in the body, every check of the write runs (schema, permissions, lockdown, pin, `ifRev`, and the startup checks of the key's area with the value applied), nothing is written and no second factor is asked; the call is not recorded in the trail. **Send it in the body.** `?validateOnly=true` in the query works too (and wins over the body), but a core of an earlier release ignores an unknown query parameter and writes the value, while it refuses an unknown body parameter (`400 invalid-parameters-format`).
 
                    #{credential("config:write", false)} For a key with `stepUp: true` (`service.eventTypes`, `service.assets.definitions`, every `oauth.clientRegistration.*` key, every `ownerOnly` key, and from 2.0.0-rc.101 `account.emailVerification.requireAtRegistration` and the limits of the unauthenticated mail paths; from 2.0.0-rc.103 every OAuth key, the mail switches and `maxPerHour`, `letsEncrypt.email` and `renewBeforeDays`, `cmc.memberAccess.minTtl`, `maxTtl` and `allowNameOnly`, `delegation.accountCreation.maxPerDay` and `sharedSecrets.maxTtl`), a session needs a recent second factor ([step-up](#step-up)). A key of capability `oauthClients` also needs `oauthClients:write` from a grant at scope `platform`, and, from 2.0.0-rc.99, a key marked `ownerOnly` also needs `config:security`.
+
+                   #{sinceAfter108} **A secret key** (`services.mfa.methods.sms.endpoints`): the value is checked on its clear form (schema, the key's checks), then sealed under a key derived from `auth.keyRoot` and written; it is never answered. The answer adds `secret: true`, `set`, `fingerprint`, `updatedAt` and `updatedBy`, and its `entry` is the secret view (see [List the platform configuration](#list-the-platform-configuration)). The same value written again is sealed again (new revision, same fingerprint; the audit record says `changed: false`). Prefer the portal or `bin/platform-config.js set --secret` (the value from stdin) to a command line that keeps the value in a shell history.
                    """
       params:
         properties: [
@@ -1168,12 +1180,19 @@ module.exports = exports =
           description: """
                        #{since104} Non-blocking warnings, with or without `validateOnly`: for `auth.trustedApps`, the sign-in pages of this core (`service.account`, `access.defaultAuthUrl`, `auth.passwordResetPageURL`) whose origin no entry trusts, and one per wildcard entry accepted ("the entry of `<appId>` trusts every host under `<domain>`"); for `services.mfa.active: true` written by a session without a second factor (the exception of `would-lock-out` below), a reminder to enrol one before the next sign-in. #{since106} For `hostings`: how many OAuth clients and publishers are restricted to a region the new hierarchy drops (no core of that region serves such a client any more, and only a reviewer at scope `platform` reaches them: change their regions).
                        """
+        ,
+          key: "secret"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{sinceAfter108} `true` for a secret key (also with `validateOnly`). After a write the answer then also carries `key`, `set` (`true`), `fingerprint`, `updatedAt` and `updatedBy`; never the value.
+                       """
         ]
       errors: [
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     The body is not `{ "value": ... }` (with an optional `ifRev` and, from 2.0.0-rc.99, `validateOnly`), or the value does not match the key's schema (`data.errors`; from 2.0.0-rc.106 also a `hostings` value listing a zone key in two regions or a hosting key in two zones). #{since108} A value the key's own check refuses (the trusted proxies, the trusted applications, the hostings hierarchy, the hosted sites and adapter routes) gives its reason in the message, `The value of "<key>" is refused: <reason>.`; a schema refusal keeps `The value of "<key>" does not match its schema.`
+                     The body is not `{ "value": ... }` (with an optional `ifRev` and, from 2.0.0-rc.99, `validateOnly`), or the value does not match the key's schema (`data.errors`; from 2.0.0-rc.106 also a `hostings` value listing a zone key in two regions or a hosting key in two zones). #{since108} A value the key's own check refuses (the trusted proxies, the trusted applications, the hostings hierarchy, the hosted sites and adapter routes) gives its reason in the message, `The value of "<key>" is refused: <reason>.`; a schema refusal keeps `The value of "<key>" does not match its schema.` #{sinceAfter108} For a secret key, never the value nor the validator's errors: `data: { key, secret: true, paths }`, the places refused (cut at the first name the schema does not declare), and the message says the value is not quoted.
                      """
       ,
         key: "platform-config-cross-check"
@@ -1198,6 +1217,12 @@ module.exports = exports =
         http: "403"
         description: """
                      From 2.0.0-rc.93: this core takes the key from its own files (`platform.configStore.localOnly`, `data.key`): write it through another core.
+                     """
+      ,
+        key: "platform-config-secrets-off"
+        http: "403"
+        description: """
+                     #{sinceAfter108} A secret key written through a core whose files say `platform.configStore.secrets: false` (`data.key`): write it through another core, or set it in this core's files.
                      """
       ,
         key: "unknown-resource"
@@ -1237,6 +1262,12 @@ module.exports = exports =
         description: """
                      #{since108} A `hostedSites` value (also with `validateOnly`) naming a site whose name the platform already uses: `data: { key, names: [{ name, heldBy }] }`, `heldBy` one of `account` (an account or one of its aliases), `core` (a core id), `dns-name` (a name a core answers itself, such as a `dns.staticEntries` name or its OAuth issuer label, or a DNS record of the platform store). Nothing is written. Pick another site name, or rename the account first. `bin/platform-config.js set` and `import` refuse it too; their `--force` writes it anyway (a core's boot then leaves such a site out).
                      """
+      ,
+        key: "platform-config-key-root-unset"
+        http: "409"
+        description: """
+                     #{sinceAfter108} A secret key written through a core without `auth.keyRoot` (`data.key`): a secret of the whole platform is sealed under a key derived from the key root, never from the admin key, which is also sent as a credential. Set `auth.keyRoot` on every core (on an existing platform, to the current value of `auth.adminAccessKey`), restart, then repeat. Nothing is written.
+                     """
       ]
     ,
       id: "platform-config-delete"
@@ -1247,6 +1278,8 @@ module.exports = exports =
                    Removes the stored value: each core reads its configuration files again. A key this release does not know (a row left by a newer release) can be deleted too, and is treated as needing a second factor and, from 2.0.0-rc.99, `config:security` (a later release may mark it owner-only). A key this core pins can be removed through it (from 2.0.0-rc.93): it gives no added power, and the pin still protects what this core reads; the other cores then read their own files, which may be laxer than the removed value.
 
                    #{since108} **A value the boot requires** (`service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `auth.trustedApps`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`): removing its row answers `409 core-config-boot-required` unless `force=true`. The cores whose files lack the line lose the value at once, and their sign-ins, password resets or service information may break. Removing such a key that has no row is not refused. The check comes after the lockdown, the permissions and the lengthen-only rule, before the second factor. A removal asked with `force=true` (any key, whether or not the check would have refused it) has `force: true` in its platform-trail record, beside `key`, `before`, `after` and `changed`; a removal not forced has no such field.
+
+                   #{sinceAfter108} Removing a secret's row is answered and recorded without any value (`before` as `{ set, fingerprint }`); each core then uses its files' value again.
 
                    #{credential("config:write", false)} The same step-up, capability and `ownerOnly` rules as for a write.
                    """
@@ -1369,7 +1402,7 @@ module.exports = exports =
       description: """
                    #{since100} Copies the local values of the named keys on the core that answers (its files, environment and command line) into the platform store, for each key that has no row yet: the API form of `node bin/platform-config.js seed`, with the refusals of the API. Each key meets the refusals of a write of that key (lockdown, capability permission, `ownerOnly`, pin): when one key is refused, nothing is written. The checks across keys and the lockout guard of the portal's origins are not run: what this core reads does not change, but what the other cores read can. #{since104} The two guards that speak for the other cores are run on what the seed would write: the value of `auth.trustedApps` must trust the portal calling, and a session without a second factor may not seed `admin.session.requireMfa` or `services.mfa.active` (`409 would-lock-out`, nothing written). #{since106} So is the in-use guard of `hostings` (`409 platform-config-in-use`). Recorded in the platform trail as `system.platformConfig.seed`, with the values.
 
-                   Skipped (listed in `skipped`, also by the command): a key that already has a row, a key whose local value is null or empty, or is the default the release ships (as a row it would replace what another core's files set), or does not match the key's schema (from 2.0.0-rc.104 also a sign-in policy value a row cannot hold: a limiter laxer than the shipped default, the second factor off, a trusted-apps entry trusting every origin or near any).
+                   Skipped (listed in `skipped`, also by the command): a key that already has a row, a key whose local value is null or empty, or is the default the release ships (as a row it would replace what another core's files set), or does not match the key's schema (from 2.0.0-rc.104 also a sign-in policy value a row cannot hold: a limiter laxer than the shipped default, the second factor off, a trusted-apps entry trusting every origin or near any). #{sinceAfter108} A secret key is always skipped (`reason`: set it again, or seed it from this core's shell with `bin/platform-config.js seed --with-secrets`): the API never copies a credential out of a core's files.
 
                    #{credential("config:write", false)} Always with a recent second factor for a session, whatever the keys ([step-up](#step-up)).
                    """
@@ -1467,7 +1500,9 @@ module.exports = exports =
 
                  **Served by the core concerned only.** `{coreId}` must be the id of the core that answers: any other answers `409 core-config-wrong-core` with `data.coreId`, the id of the core that answered, and nothing is read nor written. Send each call to the core's own address.
 
-                 **Keys** (`appliesAt` in brackets; S: a recent second factor; O: `ownerOnly`, also needs `coreConfig:security`): `core.hosting` [live, S; see below]; `caching.isActive`, `caching.accessMaxAgeSeconds` (1 to 300) [restart]; `limits.batch.maxTotalItems`, `limits.requests.maxInflightPerUser`, `.maxInflightPerAccess`, `limits.json.maxDepth` (8 to 1000), `.maxObjectKeys` (100 to 1000000), `limits.streams.maxDepth`, `.maxPerAccount`, `limits.audit.maxConcurrentReadsPerAccess`, `.maxReadWaitMs`, `limits.routing.unknownNamesPerClientPerMinute` [live]; `socketIO.maxConnectionsPerAccess`, `.maxConnectionsPerUser`, `.maxInflightCallsPerConnection`, `.maxScopesPerConnection` [live], `socketIO.maxMessageBytes` [restart]; `access.maxLiveRequestsPerIp`, `access.unopenedRequestTtl` [live], `access.openedOnlyByAuthPage` (`true` only), `access.requesterDisplay` (`off` only) [live, S]; `accesses.maxAliasesPerAccount` [live]; `accesses.deletionRecords.retentionDays` [host-restart, O, S; lengthen only, below]; `dns.defaultTTL` [host-restart], `dns.responseRateLimit.perSecond`, `.missesPerSecond`, `.slip` [host-restart, S]; `cluster.apiWorkers`, `cluster.hfsWorkers`, `cluster.previewsWorker` [host-restart, S]; `cluster.userCoreCache.positiveTtlMs`, `.negativeTtlMs` [live]; `http.trustedProxies` [restart, O, S; an entry the boot refuses, or a list trusting every client, is refused], `http.responseIdleTimeoutMs` [restart]; `storages.platform.integrityCheckIntervalMs` (60000 to 86400000) [host-restart]; `auth.passwordCheckConcurrency` (1 to 64), `auth.passwordCheckQueue` [restart, S]; `eventFiles.previewsMaxInputPixels`, `.previewsRenderConcurrency` [host-restart]; `oauth.audienceBoundSessions` (`true` only) [live, O, S]; #{since108} `logs.console.level`, `logs.file.level` (`warn`, `info`, `debug`: a row never hides warnings, `error` stays a line of the files and a write of it answers `400 invalid-parameters-format` with the reason; a stored or cached `error` row is not applied) [restart, S; `early`: read when each process sets up its logger, before the platform store answers, so a row applies through the core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache), and is `notApplied` on a core without one; the master's own logs at a restart of the service]. A limit, a DNS rate limit, `auth.passwordCheckConcurrency` and the platform integrity check cannot be turned off by a row (0 stays a file line). The platform keys `services.email.from.name` and `services.email.from.address` also accept a row of a core, with the key's schema and guards [restart, O, S]. The bounds of each key: [The per-core keys](/customer-resources/platform-configuration/#the-per-core-keys).
+                 **Keys** (`appliesAt` in brackets; S: a recent second factor; O: `ownerOnly`, also needs `coreConfig:security`): `core.hosting` [live, S; see below]; `caching.isActive`, `caching.accessMaxAgeSeconds` (1 to 300) [restart]; `limits.batch.maxTotalItems`, `limits.requests.maxInflightPerUser`, `.maxInflightPerAccess`, `limits.json.maxDepth` (8 to 1000), `.maxObjectKeys` (100 to 1000000), `limits.streams.maxDepth`, `.maxPerAccount`, `limits.audit.maxConcurrentReadsPerAccess`, `.maxReadWaitMs`, `limits.routing.unknownNamesPerClientPerMinute` [live]; `socketIO.maxConnectionsPerAccess`, `.maxConnectionsPerUser`, `.maxInflightCallsPerConnection`, `.maxScopesPerConnection` [live], `socketIO.maxMessageBytes` [restart]; `access.maxLiveRequestsPerIp`, `access.unopenedRequestTtl` [live], `access.openedOnlyByAuthPage` (`true` only), `access.requesterDisplay` (`off` only) [live, S]; `accesses.maxAliasesPerAccount` [live]; `accesses.deletionRecords.retentionDays` [host-restart, O, S; lengthen only, below]; `dns.defaultTTL` [host-restart], `dns.responseRateLimit.perSecond`, `.missesPerSecond`, `.slip` [host-restart, S]; `cluster.apiWorkers`, `cluster.hfsWorkers`, `cluster.previewsWorker` [host-restart, S]; `cluster.userCoreCache.positiveTtlMs`, `.negativeTtlMs` [live]; `http.trustedProxies` [restart, O, S; an entry the boot refuses, or a list trusting every client, is refused], `http.responseIdleTimeoutMs` [restart]; `storages.platform.integrityCheckIntervalMs` (60000 to 86400000) [host-restart]; `auth.passwordCheckConcurrency` (1 to 64), `auth.passwordCheckQueue` [restart, S]; `eventFiles.previewsMaxInputPixels`, `.previewsRenderConcurrency` [host-restart]; `oauth.audienceBoundSessions` (`true` only) [live, O, S]; #{since108} `logs.console.level`, `logs.file.level` (`warn`, `info`, `debug`: a row never hides warnings, `error` stays a line of the files and a write of it answers `400 invalid-parameters-format` with the reason; a stored or cached `error` row is not applied) [restart, S; `early`: read when each process sets up its logger, before the platform store answers, so a row applies through the core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache), and is `notApplied` on a core without one; the master's own logs at a restart of the service]. A limit, a DNS rate limit, `auth.passwordCheckConcurrency` and the platform integrity check cannot be turned off by a row (0 stays a file line). The platform keys `services.email.from.name` and `services.email.from.address` also accept a row of a core, with the key's schema and guards [restart, O, S]. #{sinceAfter108} The mail transport of the core: `services.email.smtp.host` (a host name or a bracketed IP address), `.port` (1 to 65535), `.secure` (boolean), `services.email.url` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `[::1]`, without credentials) [live, O, S: they decide where the credential is sent], and the **secrets** `services.email.smtp.auth` (`{ user, pass }`, one object, bound to `smtp.host`, `smtp.port` and `smtp.secure`) and `services.email.key` (bound to `services.email.url`) [live, O, S]; the platform key `services.mfa.methods.sms.endpoints` also accepts a row of a core (a secret) [live, O, S]. The bounds of each key: [The per-core keys](/customer-resources/platform-configuration/#the-per-core-keys).
+
+                 #{sinceAfter108} **Secrets of a core** are sealed under that core's `core.secretsKey` (a core without it answers `409 core-secrets-key-missing` to a secret write): the other cores replicate a value they cannot open. They are answered as the secret views of [List the platform configuration](#list-the-platform-configuration), never by value. **A credential is bound to its destination**: it applies only on a core whose destination is the one it was entered for (`notAppliedReason: secret-destination` otherwise, the files' value staying), and a write or removal that would change this core's destination under a stored credential answers `409 platform-config-secret-bound` unless `clearSecrets` is `true`, which removes the bound credentials in the same call. See [Secrets in the platform store](/customer-resources/platform-configuration/#secrets-in-the-platform-store).
 
                  **Permissions.** Reads: `config:read`. Writes: `coreConfig:write` (roles `owner` and `operator`), a key marked `ownerOnly` also `coreConfig:security` (role `owner`). Neither is a platform-wide write: a grant scoped to the core, its hosting, zone or region, or a local grant, gives them on that core (`admin.localPolicy.requireLocalScope` withholds them). An owner scoped to a core can so set the mail sender of that core, where the platform row needs `config:security` at scope `platform`. **`core.hosting`** (which `hosting:`, `zone:` and `region:` grants cover the core) needs `config:security` from a grant at scope `platform` and a recent second factor, whatever else the caller holds, also to remove or seed it; it must name a hosting of the hierarchy the core reads (`409 core-hosting-unknown`). Applied at once: the grants follow, and the core's master writes its entry in the platform store again with the new hosting. The admin key in scope `full` passes every permission check.
 
@@ -1520,6 +1555,8 @@ module.exports = exports =
           type: "array of objects"
           description: """
                        Per key: `key`, `family` (`core`: a per-core key; `platform`: a platform key that also accepts a row of a core), `effective` (what this core reads), `source` (`core-db`: this core's row; `platform-db`: the platform row; `local`: the files), `appliesAt`, `sensitive`, `stepUp`, `capability`, `ownerOnly` (a write also needs `coreConfig:security`), `platformScope` (`core.hosting`: a write needs `config:security` at scope `platform`), `locked` (this core's lockdown refuses its writes), `pinnedLocal`; `platformRow` (`{ value }`) when a platform row applies; with a row of this core also `value`, `updatedAt`, `updatedBy`, and either `notApplied` (why this core does not apply its row; `clampedBy` beside it when a floor holds it back) or `localOverride` (`{ value }`, the local value the row hides). #{since108} `early` (boolean): the key is read when each process starts, before the platform store answers; its row applies through the boot cache, at the next start of those processes.
+
+                       #{secretView} For `services.mfa.methods.sms.endpoints` read from the platform row, `effective` and `local` are fingerprinted under the platform's key, so they compare with each other.
                        """
         ,
           key: "restartPending"
@@ -1537,7 +1574,7 @@ module.exports = exports =
           key: "configStore"
           type: "object"
           description: """
-                       This core's switch (`platform.configStore` in its files): `ignore` and `localOnly`.
+                       This core's switch (`platform.configStore` in its files): `ignore`, `localOnly` and, from the release after 2.0.0-rc.108, `secrets`.
                        """
         ,
           key: "bootCache"
@@ -1671,6 +1708,8 @@ module.exports = exports =
 
                    The checks, in order: the key (404), the core (409 `core-config-wrong-core`), the lockdown, the permissions (`coreConfig:security` for an `ownerOnly` key, `config:security` at scope `platform` for `core.hosting`), the pin of this core's files, the schema and the key's checks on this core's configuration with the platform rows applied, the hosting of `core.hosting`, the retention of `accesses.deletionRecords.retentionDays`, then the second factor. **Checking a value without writing it:** `validateOnly: true` in the body (method `system.coreConfig.validate`) runs every check but the second factor, writes nothing and is not recorded; the permission checks included.
 
+                   #{sinceAfter108} **A secret key** (`services.email.smtp.auth`, `services.email.key`, a row of `services.mfa.methods.sms.endpoints`): checked on its clear form, then sealed under this core's `core.secretsKey`, with the destination the store gives when it is written; never answered. **A destination key** (`services.email.smtp.host`, `.port`, `.secure`, `services.email.url`) whose change would move this core's destination under a stored credential bound to it answers `409 platform-config-secret-bound` unless `clearSecrets: true`: the bound credentials are then removed in the same call (`clearedSecrets`), recorded beside the write (`clearSecrets`), and the answered `rev` is the revision after the removals.
+
                    #{credential("coreConfig:write", false)} A recent second factor for a key with `stepUp: true` and for `core.hosting` ([step-up](#step-up)).
                    """
       params:
@@ -1710,6 +1749,13 @@ module.exports = exports =
           description: """
                        `true`: run every check and write nothing.
                        """
+        ,
+          key: "clearSecrets"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{sinceAfter108} `true`: for a destination key, remove in the same call the stored credentials bound to it that the change would leave sealed for another destination (else `409 platform-config-secret-bound`). `true` or `false` only (default `false`).
+                       """
         ]
       result:
         http: "200 OK"
@@ -1729,21 +1775,42 @@ module.exports = exports =
           key: "rev"
           type: "number"
           description: """
-                       The new revision (unchanged when the row already held the value). Absent with `validateOnly: true`.
+                       The new revision (unchanged when the row already held the value). Absent with `validateOnly: true`. #{sinceAfter108} After `clearSecrets` removed credentials, the revision after those removals.
                        """
         ,
           key: "valid"
           type: "boolean"
           optional: true
           description: """
-                       With `validateOnly: true` only: `true`. The answer is then `{ valid, key, coreId, appliesAt, stepUp, wouldApplyHere }` (`stepUp`: whether the write will need a recent second factor), with `notApplied` (and `clampedBy`) when `wouldApplyHere` is `false`.
+                       With `validateOnly: true` only: `true`. The answer is then `{ valid, key, coreId, appliesAt, stepUp, wouldApplyHere }` (`stepUp`: whether the write will need a recent second factor), with `notApplied` (and `clampedBy`) when `wouldApplyHere` is `false`. #{sinceAfter108} Also `secret: true` for a secret key, and `wouldClearSecrets` (the credentials `clearSecrets` would remove) for a destination key.
+                       """
+        ,
+          key: "secret"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{sinceAfter108} `true` for a secret key. After a write the answer then also carries `key`, `set` (`true`), `fingerprint`, `updatedAt` and `updatedBy`; never the value.
+                       """
+        ,
+          key: "clearedSecrets"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{sinceAfter108} The credentials `clearSecrets` removed.
+                       """
+        ,
+          key: "notClearedSecrets"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{sinceAfter108} The credentials `clearSecrets` failed to remove: their rows stay, not applied on this core (`secret-destination`). Remove them again.
                        """
         ]
       errors: [
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     The body is not `{ "value": ... }` (with an optional `ifRev` and `validateOnly`), or the value does not match the key's schema (`data.errors`). #{since108} A value the key's own check refuses (`http.trustedProxies`, a log level at `error`: a row never hides warnings) gives its reason in the message, `The value of "<key>" is refused: <reason>.`; a schema refusal keeps `The value of "<key>" does not match its schema.`
+                     The body is not `{ "value": ... }` (with an optional `ifRev` and `validateOnly`), or the value does not match the key's schema (`data.errors`). #{since108} A value the key's own check refuses (`http.trustedProxies`, a log level at `error`: a row never hides warnings) gives its reason in the message, `The value of "<key>" is refused: <reason>.`; a schema refusal keeps `The value of "<key>" does not match its schema.` #{sinceAfter108} `clearSecrets` is neither `true` nor `false`; for a secret key, never the value nor the validator's errors: `data: { key, secret: true, paths }`, the places refused.
                      """
       ,
         key: "invalid-operation"
@@ -1782,6 +1849,12 @@ module.exports = exports =
                      This core takes the key from its own files (`platform.configStore.localOnly`, `data.key`).
                      """
       ,
+        key: "platform-config-secrets-off"
+        http: "403"
+        description: """
+                     #{sinceAfter108} A secret key on a core whose files say `platform.configStore.secrets: false` (`data.key`): this core takes no secret from the store; set it in its files.
+                     """
+      ,
         key: "unknown-resource"
         http: "404"
         description: """
@@ -1811,6 +1884,18 @@ module.exports = exports =
         description: """
                      The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat.
                      """
+      ,
+        key: "core-secrets-key-missing"
+        http: "409"
+        description: """
+                     #{sinceAfter108} A secret key on a core without a usable `core.secretsKey` (at least 32 characters, `data.key`): its own secrets cannot be sealed. Add the line to the core's files (a random value, e.g. `openssl rand -base64 48`), restart it, then repeat. Nothing is written.
+                     """
+      ,
+        key: "platform-config-secret-bound"
+        http: "409"
+        description: """
+                     #{sinceAfter108} A destination key (also with `validateOnly`) whose new value would change where a stored credential of this core is sent (`data: { key, secrets }`, the credentials bound to it). Nothing is written. Repeat with `clearSecrets: true` (the bound credentials are removed in the same call), then set the credential for the new destination.
+                     """
       ]
     ,
       id: "core-config-delete"
@@ -1821,6 +1906,8 @@ module.exports = exports =
                    #{since107} Removes this core's row of the key: the core reads the platform row, else its files, again. The row of a key this release does not know (left by a newer release, or stale) can be removed too, as a sensitive, owner-only key (`coreConfig:security` and a recent second factor).
 
                    #{since108} Removing the row of a value the boot requires answers `409 core-config-boot-required` unless `force=true`, as for a [platform row](#delete-a-platform-configuration-key), and only when no platform row this core applies (not ignored, not pinned to its files, not refused by its checks) would give it a value once the row is gone; no key a row of a core may hold is such a value in this release. A removal asked with `force=true` has `force: true` in its platform-trail record, beside `key`, `before`, `after`, `changed` and `target.coreId`.
+
+                   #{sinceAfter108} Removing the row of a destination key (`services.email.smtp.host`, `.port`, `.secure`, `services.email.url`) that would move this core's destination under a stored credential answers `409 platform-config-secret-bound` unless `clearSecrets=true`, as for a [write](#set-a-cores-configuration-row). Removing a secret's row is answered and recorded without any value.
 
                    #{credential("coreConfig:write", false)} The same lockdown, permission and step-up rules as for a write.
                    """
@@ -1859,6 +1946,15 @@ module.exports = exports =
           description: """
                        #{since108} `true`: remove the row of a value the boot requires anyway (else `409 core-config-boot-required`); the removal's platform-trail record then says `force: true`. `true` or `false` only (default `false`).
                        """
+        ,
+          key: "clearSecrets"
+          type: "boolean"
+          optional: true
+          http:
+            text: "query parameter"
+          description: """
+                       #{sinceAfter108} `true`: for a destination key, remove in the same call the stored credentials bound to it (else `409 platform-config-secret-bound`). `true` or `false` only (default `false`).
+                       """
         ]
       result:
         http: "200 OK"
@@ -1890,14 +1986,28 @@ module.exports = exports =
           key: "rev"
           type: "number"
           description: """
-                       The revision.
+                       The revision; from the release after 2.0.0-rc.108, the revision after the removals of `clearSecrets` too.
+                       """
+        ,
+          key: "clearedSecrets"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{sinceAfter108} The credentials `clearSecrets` removed.
+                       """
+        ,
+          key: "notClearedSecrets"
+          type: "array of strings"
+          optional: true
+          description: """
+                       #{sinceAfter108} The credentials `clearSecrets` failed to remove: their rows stay, not applied on this core.
                        """
         ]
       errors: [
         key: "invalid-parameters-format"
         http: "400"
         description: """
-                     `ifRev` is not a revision, or (#{since108}) `force` is neither `true` nor `false`.
+                     `ifRev` is not a revision, or (#{since108}) `force` is neither `true` nor `false`, or (from the release after 2.0.0-rc.108) `clearSecrets` is neither.
                      """
       ,
         key: "invalid-operation"
@@ -1947,6 +2057,12 @@ module.exports = exports =
         description: """
                      #{since108} The key holds a value the boot requires, this core has a row of it (`data.key`) and no platform row this core applies would give it a value. Nothing is removed. Repeat with `force=true` to remove it anyway.
                      """
+      ,
+        key: "platform-config-secret-bound"
+        http: "409"
+        description: """
+                     #{sinceAfter108} Removing the row of a destination key would change where a stored credential of this core is sent (`data: { key, secrets }`). Nothing is removed. Repeat with `clearSecrets=true`, then set the credential for the new destination.
+                     """
       ]
     ,
       id: "core-config-seed"
@@ -1954,7 +2070,7 @@ module.exports = exports =
       title: "Seed a core's configuration rows from its files"
       http: "POST /system/admin/core-config/{coreId}/seed"
       description: """
-                   #{since107} Copies the local values of the named keys on this core (its files, environment and command line) into rows of this core, for each key that has no row yet. Each key meets the refusals of a write of that key (lockdown, permissions, pin; `core.hosting` must name a hosting of the hierarchy): when one key is refused, nothing is written. Skipped, and listed in `skipped`: a key that already has a row of this core, or whose local value cannot be a row. Recorded in the platform trail as `system.coreConfig.seed`, with `target.coreId` and the values.
+                   #{since107} Copies the local values of the named keys on this core (its files, environment and command line) into rows of this core, for each key that has no row yet. Each key meets the refusals of a write of that key (lockdown, permissions, pin; `core.hosting` must name a hosting of the hierarchy): when one key is refused, nothing is written. Skipped, and listed in `skipped`: a key that already has a row of this core, or whose local value cannot be a row; #{sinceAfter108} a secret key, always (set it again, or seed it from this core's shell with `bin/platform-config.js seed --with-secrets`). Recorded in the platform trail as `system.coreConfig.seed`, with `target.coreId` and the values.
 
                    #{credential("coreConfig:write", false)} Always with a recent second factor for a session, whatever the keys ([step-up](#step-up)).
                    """
@@ -2935,6 +3051,8 @@ module.exports = exports =
                        #{since106} Also why a core is closed to new accounts, and where it sits in the hierarchy: `closed` (an administrator closed it with [Open or close a core to new accounts](#open-or-close-a-core-to-new-accounts); then `closedAt`, milliseconds since the epoch, and `closedBy`, the administrator's account id, or `admin-key` or `setup`), `closedInFiles` (`core.available: false` in the core's own files), `joined` (the core started and joined the platform; a pre-registered core has not), `place` (`{ region, zone }` of the core's hosting in the `hostings` hierarchy the answering core reads, or `null`) and `hierarchy` (whether there is a hierarchy at all, so that a hosting the hierarchy does not list is told from no hierarchy).
 
                        `secretFingerprints` maps the platform-wide secrets of the core's own files to 8 hex characters computed from the secret: two cores that show the same fingerprint hold the same value, a core that differs holds another one. No value leaves a core. Keys: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey`, `storages.engines.rqlite.auth.password`. A key is absent when the secret is not set on that core, or is too weak to fingerprint (shorter than 16 characters, a placeholder, or a value published for development). Answered to the holders of `config:security` at scope `platform` (the admin key included); `{}` for anyone else, and for a core of an earlier release. See [Comparing the secrets of the cores](/customer-resources/platform-configuration/#comparing-the-secrets-of-the-cores).
+
+                       #{sinceAfter108} `secretsKey` (boolean, to everyone): whether the core has a usable `core.secretsKey`, so that its own [secrets](/customer-resources/platform-configuration/#secrets-in-the-platform-store) can be written; `false` for a core of an earlier release. `secretsKeySharedWith` (array of core ids): the other cores that publish the same check of their `core.secretsKey` (a configuration file copied between cores: each would open the other's secrets); always empty on a sound platform. Answered to the holders of `config:security` at scope `platform`, `[]` for anyone else. The check itself (8 hex characters, never the key) is not answered.
                        """
         ]
     ,
@@ -4375,7 +4493,7 @@ module.exports = exports =
                  The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:
 
                  - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99), `audit prune-users` (from the release after 2.0.0-rc.108: the [retention of the accounts' trails](/customer-resources/audit-setup/#retention-of-the-accounts-trails) run by hand). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
-                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. From 2.0.0-rc.106, `set`, `unset`, `seed`, `import` and `revert` refuse a `hostings` hierarchy that leaves a core's hosting or an active administrator grant's scope out, as the API does, unless `--allow-orphans` (`--force` does not lift it): such a write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when that record cannot be written. #{since107} `core list`, `core get <key>`, `core set <key> <value>`, `core unset <key>` and `core history` act on the per-core rows of the core whose shell runs the tool (`core set` refuses what the API refuses unless `--force`; recorded in the core's platform trail as `admin.cli.coreConfig.set` / `.unset`, exit code 3 when the record cannot be written, the row being written anyway); `core prune <coreId>` removes the rows of a core that left the platform (`admin.cli.coreConfig.prune`); `export` adds the rows of every core (`cores`), `import --with-core-rows` writes those of the core it runs on. #{since108} `cache show` and `cache clear` read or remove this core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache) (they work while the platform store is down); `unset` and `core unset` also remove the key from this core's boot cache; `unset`, `core unset` and a `revert` that removes the row of a value the boot requires are refused (exit code 1) unless `--force` (`core unset --force` puts `force: true` in its platform-trail record, `unset` and `revert` name `--force` in the tool's log line); `set` and `import` refuse a `hostedSites` value naming a site whose name the platform already uses, as the API does (`hosted-site-name-in-use`), unless `--force`. See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs) and [Per-core rows](/customer-resources/platform-configuration/#from-a-cores-shell).
+                 - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. From 2.0.0-rc.106, `set`, `unset`, `seed`, `import` and `revert` refuse a `hostings` hierarchy that leaves a core's hosting or an active administrator grant's scope out, as the API does, unless `--allow-orphans` (`--force` does not lift it): such a write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when that record cannot be written. #{since107} `core list`, `core get <key>`, `core set <key> <value>`, `core unset <key>` and `core history` act on the per-core rows of the core whose shell runs the tool (`core set` refuses what the API refuses unless `--force`; recorded in the core's platform trail as `admin.cli.coreConfig.set` / `.unset`, exit code 3 when the record cannot be written, the row being written anyway); `core prune <coreId>` removes the rows of a core that left the platform (`admin.cli.coreConfig.prune`); `export` adds the rows of every core (`cores`), `import --with-core-rows` writes those of the core it runs on. #{since108} `cache show` and `cache clear` read or remove this core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache) (they work while the platform store is down); `unset` and `core unset` also remove the key from this core's boot cache; `unset`, `core unset` and a `revert` that removes the row of a value the boot requires are refused (exit code 1) unless `--force` (`core unset --force` puts `force: true` in its platform-trail record, `unset` and `revert` name `--force` in the tool's log line); `set` and `import` refuse a `hostedSites` value naming a site whose name the platform already uses, as the API does (`hosted-site-name-in-use`), unless `--force`. #{sinceAfter108} `set --secret <key>` and `core set --secret <key>` write a [secret](/customer-resources/platform-configuration/#secrets-from-a-cores-shell), read from stdin (a prompt without echo, or a pipe) or `--value-file <file>` (refused when other users may read it), never from an argument; `secrets status` lists every secret row (opens here, destination, file line by fingerprint, a `core.secretsKey` shared with another core); `seed --with-secrets` seals this core's file secrets where no row exists; `export` writes secrets sealed, `--no-secrets` leaves them out; `import` writes a sealed value as it is, refuses a clear one, needs `--force` for one this core cannot open; `get`, `list` and `cache show` print fingerprints; each secret write is recorded in the platform trail (`admin.cli.platformConfig.set` / `.unset`, `admin.cli.coreConfig.set` / `.unset`). See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs) and [Per-core rows](/customer-resources/platform-configuration/#from-a-cores-shell).
                  - **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).
                  - **admin.js cmc audit-peers**, from 2.0.0-rc.100: the consent relationships whose counterparty does not verify against its host, or is outside `cmc.allowedPeerHosts` (read-only, run it on every core, recorded in the platform trail). See [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers).
                  - **admin.js delegation audit-delegates**, from 2.0.0-rc.107: the active delegation relationships of a core's accounts with a verdict on each delegate account (`ok`, `gone`, `unknown`); report only by default, `--apply` retires the relationships whose delegate is gone and tells the running core (run it on every core once every core runs 2.0.0-rc.107, recorded in the platform trail). See [Delegation relationships](/customer-resources/administrators/#delegation-relationships-delegation-audit-delegates).

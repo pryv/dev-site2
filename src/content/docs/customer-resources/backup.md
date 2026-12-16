@@ -203,7 +203,7 @@ These keyed hashes depend on the platform pepper: a backup taken before a [peppe
 
 A restore writes the rows of the accounts it restores and leaves those of the others as they are; it adds the missing external-id namespaces and keeps a live one whose salt differs (reported); the ledger is merged, nothing is removed from it. A backup of a single account (`--user`) carries no platform rows: its restore derives them from the account.
 
-It does **not** export: sessions and password-reset tokens (the `--include-ephemeral` option never exported them; from open-pryv.io 2.0.0-rc.101 it is ignored with a warning, and a later release will refuse it), the rest of the platform database (certificates and ACME account, DNS records before 2.0.0-rc.99, mail templates, the [platform configuration](/customer-resources/platform-configuration/) held in the store (`node bin/platform-config.js export` writes it as JSON), the list of cores, invitation tokens, OAuth clients, observability settings: see [What to back up](#what-to-back-up)), user-level webhooks' ephemeral queue, or your YAML configuration files.
+It does **not** export: sessions and password-reset tokens (the `--include-ephemeral` option never exported them; from open-pryv.io 2.0.0-rc.101 it is ignored with a warning, and a later release will refuse it), the rest of the platform database (certificates and ACME account, DNS records before 2.0.0-rc.99, mail templates, the [platform configuration](/customer-resources/platform-configuration/) held in the store (`node bin/platform-config.js export` writes it as JSON; from the release after 2.0.0-rc.108 its [secrets](/customer-resources/platform-configuration/#secrets-in-the-platform-store) stay sealed in it, and open again only on a platform with the same `auth.keyRoot` and, for a core's own secrets, the same `core.secretsKey`: keep those keys with the export), the list of cores, invitation tokens, OAuth clients, observability settings: see [What to back up](#what-to-back-up)), user-level webhooks' ephemeral queue, or your YAML configuration files.
 
 ### DNS records in the backup
 
@@ -348,7 +348,7 @@ Use this path when you need full block-level or native-DB snapshots — for exam
 3. **Series engine data** — if using InfluxDB for HFS, back up InfluxDB. If using PostgreSQL for HFS, it is already covered by step 1.
 4. **Previews** (`data/previews/`) — optional; previews can be regenerated from attachments.
 5. **Platform DB** (`data/rqlite-data/`) — rqlite Raft log and snapshot. In single-core mode a snapshot is enough; in multi-core mode this is rebuilt from peer state when a core is reinstalled, so snapshotting is optional.
-6. **Your override YAML(s)** — the override-config file(s) passed to `bin/master.js`.
+6. **Your override YAML(s)**: the override-config file(s) passed to `bin/master.js`. They hold the keys that open the platform store's sealed [secrets](/customer-resources/platform-configuration/#secrets-in-the-platform-store) (from the release after 2.0.0-rc.108): `auth.keyRoot`, and each core's own `core.secretsKey` (also in its `bootstrap-config.yml` for a joined core). Keep them apart from the data dumps, as any secret.
 
 Stop the core (or the specific user's activity) before dumping to avoid half-written events between step 1 and step 2.
 

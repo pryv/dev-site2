@@ -77,7 +77,7 @@ In **single** mode, Pryv.io generates a secret code, sends it to your communicat
 
 In **challenge-verify** mode, Pryv.io makes an HTTP request to your communication service to generate and send a code then forwards it during verification.
 
-The templates are set in `override-config.yml` under `services.mfa.methods.sms.endpoints.*` (or the legacy `services.mfa.sms.endpoints.*`).
+The templates are set in `override-config.yml` under `services.mfa.methods.sms.endpoints.*` (or the legacy `services.mfa.sms.endpoints.*`), or from the release after open-pryv.io 2.0.0-rc.108 in a sealed row of the platform store ([SMS settings in the platform store](#sms-settings-in-the-platform-store)).
 
 
 ## Authenticator app (TOTP)
@@ -145,7 +145,7 @@ The two methods are built into the core; adding a third one (WebAuthn, for examp
 
 ## Configuration
 
-From open-pryv.io 2.0.0-rc.104, `services.mfa.active`, `services.mfa.methods.totp.active`, `services.mfa.allowLoginWhenMethodInactive` and the `services.mfa.attempts.*` limits can also be held once for the whole platform in the platform store, by an owner: a store value can only turn the second factor on (never off) and never makes a limiter laxer than its default, and a core keeps its own stricter value. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum). The other `services.mfa.*` settings stay in each core's files.
+From open-pryv.io 2.0.0-rc.104, `services.mfa.active`, `services.mfa.methods.totp.active`, `services.mfa.allowLoginWhenMethodInactive` and the `services.mfa.attempts.*` limits can also be held once for the whole platform in the platform store, by an owner: a store value can only turn the second factor on (never off) and never makes a limiter laxer than its default, and a core keeps its own stricter value. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum). The other `services.mfa.*` settings stay in each core's files, except, from the release after 2.0.0-rc.108, the [SMS settings](#sms-settings-in-the-platform-store).
 
 ### Enabling MFA
 
@@ -195,6 +195,18 @@ services:
 The legacy shape (`services.mfa.mode: single | challenge-verify` with `services.mfa.sms.endpoints`) is still honoured; it reads `codeLength`, `codeTtlSeconds` and `sendLimits` from the legacy `services.mfa.sms` block first, then from `methods.sms`. `contentKeys` is read from `methods.sms`, else from the legacy `services.mfa.sms` block. Out-of-range values (a `codeLength` outside 4 to 10, a negative limit, a reserved content key, a malformed `success`) stop the core at boot with the key named.
 
 With `services.mfa.active: false` the MFA API methods return a "not enabled" error, for deployments that don't want two-factor authentication at all. (The legacy `mode: disabled` reaches the same off state.)
+
+### SMS settings in the platform store
+
+From the open-pryv.io release after 2.0.0-rc.108 the SMS settings can also be held once for the whole platform in the platform store (the portal's "Second factor by SMS", or `bin/platform-config.js`), by an owner with a recent second factor: `services.mfa.defaultMethod`, `services.mfa.methods.sms.active`, `mode`, `contentKeys`, `codeLength` (6 to 10), `codeTtlSeconds` (30 to 3600), the four `sendLimits` (from 1: a limit off, 0, stays a line of the files) and the endpoints. Applied at once: the SMS method of each worker is built again with the new settings.
+
+- **A core's own stricter value stays** for the keys with an order (a longer code, a shorter code lifetime, a longer interval between sends, lower send limits); the others replace the files' value, and a core that keeps its own pins the key (`platform.configStore.localOnly`).
+- **`services.mfa.methods.sms.endpoints` is a secret**: its URLs and headers carry the provider's credentials, so the row is stored sealed under the platform's key root (`auth.keyRoot` must be set on the core it is written through), never shown back (a fingerprint instead), and replaces the files' endpoints whole. In a row each URL is `https://`, or `http://` to `localhost`, `127.0.0.1` or `[::1]` only, without credentials in it; a `body` is a text (an object body stays a line of the files); `method` is `POST` or `GET`. A region with its own SMS provider writes a row of each of its cores, sealed under that core's `core.secretsKey`, which replaces the platform row there.
+- **A value the boot checks would refuse** (SMS on without the endpoints of its mode, a reserved content key, a malformed `success` rule) is refused at the write (`400 platform-config-cross-check`).
+- **Stay in the files:** the legacy `services.mfa.mode` and `services.mfa.sms.*`; with no row and no file value for `methods.sms.endpoints`, the legacy endpoints are read as before.
+- **No test SMS route:** check a change by enrolling a test account.
+
+See [Second factor by SMS](/customer-resources/platform-configuration/#second-factor-by-sms) and [Secrets in the platform store](/customer-resources/platform-configuration/#secrets-in-the-platform-store).
 
 ### Endpoint shape
 
