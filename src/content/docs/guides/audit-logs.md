@@ -16,9 +16,10 @@ It describes what Audit Logs are, why to use them and how they were designed on 
   3. [The creation of the account](#the-creation-of-the-account)
   4. [The deletion of the account](#the-deletion-of-the-account)
   5. [The restore of the account](#the-restore-of-the-account)
-  6. [Who is allowed to audit what?](#who-is-allowed-to-audit-what) 
-  7. [How to filter audit queries?](#how-to-filter-audit-queries)
-  8. [How to retrieve Audit Logs in Pryv.io](#how-to-retrieve-audit-logs-in-pryvio)
+  6. [The retention of the trail](#the-retention-of-the-trail)
+  7. [Who is allowed to audit what?](#who-is-allowed-to-audit-what) 
+  8. [How to filter audit queries?](#how-to-filter-audit-queries)
+  9. [How to retrieve Audit Logs in Pryv.io](#how-to-retrieve-audit-logs-in-pryvio)
 3. [Tamper evidence: the audit chain](#tamper-evidence-the-audit-chain)
 4. [Why using Audit Logs on Pryv.io](#why-using-audit-logs-on-pryvio)
 
@@ -194,6 +195,37 @@ From open-pryv.io 2.0.0-rc.91, `bin/backup.js --restore` writes an `account.rest
 
 Nothing else: no username, backup path, run id or operator. The record is written under the id the account is restored under. With `audit.onUserDelete: keep`, a restore keeps the trail it finds (see [Backup and restore](/customer-resources/backup/#restore)), so the kept trail of an erased account, once restored, reads `account.deleted`, then `account.restored`. A record that cannot be written does not fail the restore. A subject's own restore through the API ([Subject Account Backup](/customer-resources/subject-account-backup/)) is a series of calls, each audited as a call: it writes no `account.restored`.
 
+### The retention of the trail
+
+An account's trail is kept by default. From the release after open-pryv.io 2.0.0-rc.108 the operator of a core may set a retention for the accounts' trails ([Retention of the accounts' trails](/customer-resources/audit-setup/#retention-of-the-accounts-trails)): the records older than that are then removed, oldest first, and each removal first writes an `account.auditPruned` record of type `audit-log/account` in the trail it cuts. So a trail may start later than the account, with the records of its cuts.
+
+```json
+{
+  "streamIds": [":_audit:action-account.auditPruned"],
+  "type": "audit-log/account",
+  "content": {
+    "action": "account.auditPruned",
+    "source": { "name": "system" },
+    "record": {
+      "diff": { "retentionDays": 2190 },
+      "result": { "cutoffTime": 1576000000, "removed": 1200, "unchained": 0, "first": { "time": 1570000000, "id": "..." }, "last": { "time": 1575990000, "id": "..." }, "capped": false, "trigger": "pass", "anchor": { "...": "..." } }
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `record.diff.retentionDays` | the retention applied, in days; `before` (seconds) too for a removal run by hand |
+| `record.result.cutoffTime` | the records older than this time (seconds) were the ones to remove |
+| `record.result.removed` | how many records went; `unchained`: how many of them were outside the [audit chain](#tamper-evidence-the-audit-chain) |
+| `record.result.first`, `record.result.last` | the time and id of the oldest and the newest record removed |
+| `record.result.capped` | `true` when the removal stopped at its limit and a later one goes on |
+| `record.result.trigger` | `pass` (the core's daily pass) or `cli` (an operator's run by hand) |
+| `record.result.anchor` | with the audit chain on, the prune anchor at the cut: the checkpoint from which the rest of the trail is verified |
+
+It holds ids, times, counts, a hash and a signature: no username, address or text. The removed records are gone from the core; nothing in the trail says what they held. When everything else of an idle trail is gone, the record of the last cut ages and is cut in turn, which writes a new one: such a record is not activity on the account.
+
 ### Who is allowed to audit what?
 
 The logs you are allowed to query depend on the access you are using.
@@ -256,6 +288,7 @@ From open-pryv.io 2.0.0-rc.108, each record stored in the audit storage, in an a
 - **Records written before the chain started** (history before the upgrade) are counted, not protected: one more than counted is found, one fewer is not (the report only shows a lower count), nor one removed and one inserted.
 - **Records suppressed before they are written** (a patched server) are out of its reach. Records stored by a process that does not chain are listed as records outside the chain: a failure once the trail has a chain, or with `--chain-since` (below).
 - **Clocks are not checked.** A record's `time` is data like any other field; the order is carried by the links.
+- **What a retention removed is gone:** a prune anchor proves that the range verified when it was cut and how many records went, not what they said.
 - **Restored records** (origin `restore`) are history the core did not witness: a signed checkpoint after a restore says these records were there after the restore, not that they are what was first recorded. The check lists where they are in each trail.
 
 ### Checking a trail offline
@@ -273,9 +306,11 @@ node bin/audit-chain.js verify --config verify.yml \
 - **`--anchors`**: the anchor copy, read line by line (a very large one is verified per `--user`, or split by period).
 - **`--chain-since`**: the time, with its zone, from which every process of the platform chained (the upgrade). Any record outside the chain with a later time, or with none, is then a failure. It reads the record's own `time`, which whoever can write the store chooses: it finds the records of a process that did not chain, not a record inserted with an earlier time into a trail that has no chain.
 - **`--user <id>`** (repeatable): these trails only (the platform trail is `platform-trail`). **`--json`**: the report as JSON.
+- **`--no-account-cuts`** (from the release after 2.0.0-rc.108), for a platform whose policy is to keep the accounts' trails: a prune anchor stored on an account's trail is a failure (`unexpected-cut`) and that trail is verified from its first position.
+- **A trail cut by a retention** (the platform trail's, or from the release after 2.0.0-rc.108 an account's) is verified from its latest prune anchor (with keys given, the latest one they signed): `verified from the prune anchor at seq N`, and in the summary `trails verified from a prune anchor`. **Give the keys:** without `--pubkey`, a deletion of an account's oldest records dressed as a cut (a planted unsigned anchor and its record) reads as the warning `unsigned-cut`, where releases up to 2.0.0-rc.108 read a failure. On a core without a checkpoint key every true cut reads `unsigned-cut` too: there a cut and a deletion dressed as one cannot be told apart. A warning leaves the exit code of a pass, so the auditor of a core that keeps its accounts' trails verifies with `--no-account-cuts`, `--pubkey` and `--anchors`, or treats any `unsigned-cut` on an account's trail as a finding. A verifier of an earlier release reads an account's trail cut by a later one as `seq-gap`: verify a store with the release that wrote it, or a newer one.
 - **The result.** Exit 0: nothing failed; 1: a failure was found; 2: nothing failed but the run is incomplete, or it could not run. `PASS` needs at least one chained trail verified and none failed; `NOTHING VERIFIED` (exit 0) means no trail is chained, never a pass; a trail with no chain reads `NOT CHAINED: n rows, none protected`.
-- **Failures** (each to be treated as an incident or explained): `row-mismatch` (a record changed), `row-missing` (a record deleted), `link-broken`, `seq-gap` (records and chain rows deleted), `genesis-mismatch`, `genesis-unverifiable`, `head-mismatch` (a cut tail, the head moved), `restart`, `unchained-row` (records outside the chain that cannot be excused), `checkpoint-mismatch`, `checkpoint-bad-signature`, `anchor-mismatch`. **Warnings:** `no-chain`, `row-hidden`, `unsigned-cut`, `unsigned-checkpoint`, `unknown-key`, `no-checkpoint`, `tail-unsigned`, `below-cut`, `anchored-trail-absent` (an erased account: match it with the [erasure ledger](/customer-resources/backup/#proof-of-erasure-the-erasure-ledger)). **Information** changes no result: the records before the chain, the restored records and where they are (`restoreRanges`), the checkpoints and anchor lines checked.
-- **Findings that stay, explained once by the operator:** a `restart` (a signed checkpoint taken before it still proves the records up to its position), `genesis-unverifiable`, a platform trail whose oldest chained records were removed without a prune anchor (by hand, or by a build that predates prune anchors; no release does this: a `seq-gap` at its start), a prune anchor no key given vouches for, and the earlier anchor lines of a trail after an overwrite restore (`anchor-mismatch`, explained by the `account.restored` record).
+- **Failures** (each to be treated as an incident or explained): `row-mismatch` (a record changed), `row-missing` (a record deleted), `link-broken`, `seq-gap` (records and chain rows deleted), `genesis-mismatch`, `genesis-unverifiable`, `head-mismatch` (a cut tail, the head moved), `restart`, `unchained-row` (records outside the chain that cannot be excused), `checkpoint-mismatch`, `checkpoint-bad-signature`, `anchor-mismatch`, `unexpected-cut` (with `--no-account-cuts` only). **Warnings:** `no-chain`, `row-hidden`, `unsigned-cut`, `unsigned-checkpoint`, `unknown-key`, `no-checkpoint`, `tail-unsigned`, `below-cut`, `anchored-trail-absent` (an erased account: match it with the [erasure ledger](/customer-resources/backup/#proof-of-erasure-the-erasure-ledger)). **Information** changes no result: the records before the chain, the restored records and where they are (`restoreRanges`), the checkpoints and anchor lines checked.
+- **Findings that stay, explained once by the operator:** a `restart` (a signed checkpoint taken before it still proves the records up to its position), `genesis-unverifiable`, a trail whose chained records were removed without a prune anchor (by hand, by SQL, by a script, or on the platform trail by a build that predates prune anchors; no release does this: a `seq-gap`, and an account's trail in that state is never cut by the retention again), a prune anchor no key given vouches for, and the earlier anchor lines of a trail after an overwrite restore (`anchor-mismatch`, explained by the `account.restored` record).
 
 ## Why using Audit Logs on Pryv.io
 

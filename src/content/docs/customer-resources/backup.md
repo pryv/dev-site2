@@ -172,6 +172,12 @@ From open-pryv.io 2.0.0-rc.108, with the [audit chain](/customer-resources/audit
 - **Run `bin/backup.js --restore` with the core's configuration**, checkpoint key and anchor settings included: without the key the `restore` checkpoint is unsigned (the warning `unsigned-checkpoint`). The restore waits for the anchor copy of its checkpoints before it exits, and prints a `WARNING` with the count of lines that could not be written; then run `node bin/audit-chain.js checkpoint --reanchor`.
 - **A failure of the chain step never fails the restore.** A batch whose chain step failed is written outside the chain (never lost): on a trail that already had a chain these records are reported as `unchained-row` (a failure, to be explained); on a new trail whose first batches fell back, the chain that starts later counts them as records before the chain (information only). `linked` tells which happened.
 
+From the release after open-pryv.io 2.0.0-rc.108, with a [retention of the accounts' trails](/customer-resources/audit-setup/#retention-of-the-accounts-trails) set on a core:
+
+- **A backup holds the records present when it was taken.** One taken before a cut still holds what the cut removed: the retention of your backups is yours, and a retention on the core does not reach them. Keep backups as long as your retention policy asks.
+- **A backup older than a cut, restored into a trail that was kept:** the records the cut removed are imported again as `restore` records and leave again by the retention, at the latest `retentionDays + 7` days after the restore (plus one daily pass per 20,000 records, or one run of `bin/admin.js audit prune-users`). Restored records are chained after the trail's own, so each waits for the records chained before it: one can stay up to one retention period longer than its own age says. The prune anchors and the records of the cuts stay in the trail; the chain stays whole.
+- **The order of a backup.** `bin/backup.js` lists an account's audit records in the order they are stored (on SQLite the order they were written; on PostgreSQL the same, or a few runs of it once the space of removed records was reused), and a restore imports them in that order. A backup reordered by another tool, restored on SQLite, gives a trail whose daily removal waits for the disk inside the API process: cut it with `prune-users --user <id>`.
+
 ### What's in the backup
 
 `bin/backup.js` exports, per user:

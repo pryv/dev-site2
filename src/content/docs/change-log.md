@@ -4,6 +4,12 @@ description: Release notes for the Pryv.io API, tracking breaking changes, new w
 ---
 
 
+## Release after 2.0.0-rc.108 (not released yet)
+
+These items are on open-pryv.io master for the release after 2.0.0-rc.108.
+
+- **Audit: an opt-in retention of the accounts' trails**. New setting `audit.accountTrails.retentionDays`, per core, in the configuration files only, default `null`: kept, as before; nothing is removed on an upgrade. Else 30 to 36500 days (the boot refuses anything else and warns under 365, when nothing could be removed, and with `audit.onUserDelete: keep`, whose kept trails are cut too). Once a day per core, after the platform trail's pass, every account trail whose oldest record is older than the retention plus 7 days is cut down to the retention: an `account.auditPruned` record is written first in the account's own trail (readable by the holder), with the audit chain a prune anchor at the cut, then the oldest records go; at most 20,000 records per trail and per pass. New command `node bin/admin.js audit prune-users (--before <when> | --days <n>) [--user <id>]... [--max-minutes <n>] [--json] --dry-run | --yes` for a first backlog. A trail whose chained records were removed by other means (by hand, by SQL, by a script calling the audit storage's removal methods without the seq ceiling `0`) is never cut and keeps growing. `bin/audit-chain.js verify` reads an account's trail from its prune anchor, and **`--no-account-cuts`** makes any cut of an account's trail a failure (`unexpected-cut`) for a platform that keeps them. **Upgrade notice:** a verification without `--pubkey` now reads a deletion of an account's oldest records dressed as a cut as the warning `unsigned-cut`, where earlier releases read a failure: give the keys. A verifier of an earlier release reads a cut account trail as `seq-gap`. On SQLite the audit files keep their size: the `VACUUM` procedure (core stopped) is in docs/audit-chain.md. See [Retention of the accounts' trails](/customer-resources/audit-setup/#retention-of-the-accounts-trails), [The retention of the trail](/guides/audit-logs/#the-retention-of-the-trail) and [Checking a trail offline](/guides/audit-logs/#checking-a-trail-offline).
+
 ## Next release (not released yet)
 
 These items are on open-pryv.io master for the release after 2.0.0-rc.107; the summary is completed at the release.
