@@ -44,6 +44,16 @@ Unknown keys are refused. `bin/check-config.js` and the boot validation report e
 
 At boot each route logs one line (`adapter route <name>: <upstream> paths <list>`). There is no probe of the upstream: a sidecar may start after the core.
 
+### Route names and paths from the platform store
+
+From open-pryv.io 2.0.0-rc.108 the names and `paths` can be held once for every core, in the `adapterRoutes` row of the [platform configuration](/customer-resources/platform-configuration/#hosted-sites-and-adapter-routes) (owner, with a recent second factor; at most 50 routes):
+
+```bash
+node bin/platform-config.js set adapterRoutes '{"calendar":{"paths":["/adapter/calendar/"]}}'
+```
+
+The row never holds `upstream`, `maxBodyBytes` nor `idleTimeoutMs`: they stay in each core's files, since the sidecar is an address of the core's own network. The row merges by name with each core's routes: a route it names whose upstream a core's files do not give is not served on that core (a boot warning), and a row none of whose routes has an upstream there is listed as not applied there (`notApplied`). It applies at a [restart of the workers](/customer-resources/platform-configuration/#restarting-the-workers-of-a-core).
+
 ## What is forwarded
 
 Matching is on the path only, on every host the core serves, before hosted sites, HF series, previews and the API. The path is normalised first (dot segments resolved); the query is forwarded unchanged.
