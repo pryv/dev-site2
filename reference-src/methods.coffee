@@ -2388,7 +2388,7 @@ module.exports = exports =
 
                    Deleting the data grant of a [cross-account messaging](/guides/cross-account-messaging/#revoking) consent withdraws that consent, and the requester is sent `consent/revoke-cmc` (best-effort). The person's `consent/accept-cmc` event then records the withdrawal, `content.withdrawal = { at, by: 'accesses.delete', accessId }`, shortly after this call answers. Requires open-pryv.io 2.0.0-rc.36 or later for the withdrawal record.
 
-                   **v2 behaviour change** (Pryv.io ≥ 2.0.0-pre.X): the `{id}` is composite-aware, pass the composite `<base>:<serial>` you last observed via [Get accesses](##{_getDocId("accesses", "accesses.get")}) or [Get one access](##{_getDocId("accesses", "accesses.getOne")}). A stale composite returns `409 stale-resource` with `data: { provided, currentSerial }`; refetch and retry. Bare `<base>` is only valid on a never-updated access.
+                   **v2 behaviour change** (Pryv.io ≥ 2.0.0-pre.X): the `{id}` is composite-aware, pass the composite `<base>:<serial>` you last observed via [Get accesses](##{_getDocId("accesses", "accesses.get")}) or [Get one access](##{_getDocId("accesses", "accesses.getOne")}). A stale composite returns `409 stale-resource` with `data: { provided, currentSerial }`; refetch and retry. Bare `<base>` is only valid on a never-updated access, except for a self-delete: from open-pryv.io 2.0.0-rc.108 an access deleting itself may name its bare base id even when it was updated in place (deleting another access by a stale id is still refused).
                    """
       params:
         properties: [
@@ -3093,6 +3093,8 @@ module.exports = exports =
             The current [Access properties](##{dataStructure.getDocId("access")}), as well as the properties below.
 
             Since 2.0.0-rc.90 the access's `clientData` comes back with the user part (the token) of every URL in it removed (scheme, host, path and query kept): it can hold endpoints written there by another account, such as a cross-account messaging counterparty's back-channel, whose tokens are not the holder's to read. The access's own `token` and `apiEndpoint` are still returned. Keep credentials out of `clientData`: an app reading back a URL it stored there gets it without them.
+
+            From open-pryv.io 2.0.0-rc.108 `id`, `createdBy` and `modifiedBy` have the form [Get accesses](##{_getDocId("accesses", "accesses.get")}) returns: `<base>:<serial>` once the access was updated in place (unchanged for an access never updated). Earlier releases returned the bare base id, which [Delete access](##{_getDocId("accesses", "accesses.delete")}) refused; a client comparing these ids with base ids it stored compares the part before `:`.
             """
       properties: [
         key: "calls"
