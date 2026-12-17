@@ -93,6 +93,7 @@ publish:
     env -u SITE_BASE astro build
     npm run gate:openapi:dist
     npm run gate:anchors
+    bash scripts/gate-unreleased.sh dist
     # 2. ensure a clean checkout of the pages repo at origin/master
     if [ ! -d "$work/.git" ]; then rm -rf "$work"; git clone "$pages_repo" "$work"; fi
     git -C "$work" fetch origin
