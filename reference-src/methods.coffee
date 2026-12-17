@@ -1016,6 +1016,8 @@ module.exports = exports =
                        By default, all accessible events are returned regardless of their stream, except those of the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams, where the platform runs one), which are returned only when `streams` names them (or the store root `:_managed:`).
 
                        A streams query item names streams of ONE store (`["A", "B"]`, or `[":_audit:action-events.get"]`). To read several stores in one call, use one item per store, e.g. `[{"any": ["A"]}, {"any": [":_audit:action-events.get"]}]` (an array of stream ids is grouped per store for you). From open-pryv.io 2.0.0-rc.104, the events of all stores come back as one list, see `sortAscending`, `skip` and `limit`.
+
+                       From the release after 2.0.0-rc.109, a stream id of another access's shared secrets (`:_shared-secrets:<access id>`) answers `403 forbidden` whether it exists or not.
                        """
         ,
           key: "tags"
@@ -1830,7 +1832,7 @@ module.exports = exports =
           type: "[identifier](##{dataStructure.getDocId("identifier")})"
           optional: true
           description: """
-                       The id of the parent stream from which to retrieve streams. Default: `null` (returns all accessible streams from the root level). The root level does not list the [managed store](/customer-resources/managed-storage/): ask for its tree with `parentId: ':_managed:'`. From the release after 2.0.0-rc.109, a `parentId` inside the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`) answers `unknown-referenced-resource`, whether the stream exists or not: these streams are never listed, to any access.
+                       The id of the parent stream from which to retrieve streams. Default: `null` (returns all accessible streams from the root level). The root level does not list the [managed store](/customer-resources/managed-storage/): ask for its tree with `parentId: ':_managed:'`. From the release after 2.0.0-rc.109, a `parentId` inside the internal streams of cross-account messaging or account delegation (`:_cmc:_internal…`, `:_delegation:_internal…`) answers `unknown-referenced-resource`, whether the stream exists or not: these streams are never listed, to any access. From the release after 2.0.0-rc.109, the emails container (`:_emails:`) as `parentId` answers `403 forbidden` to every access but the personal one, whatever its permissions, and the root listing no longer shows it to them; a shared-secrets substream spelled with the local-store prefix (`:local::_shared-secrets:<id>`) answers as its plain spelling (`403 forbidden` for another access's substream; the listing of the access's own, also before its first shared secret).
                        """
         ,
           key: "state"
