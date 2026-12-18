@@ -181,6 +181,8 @@ Send the bundle file and the passphrase **on different channels**:
 
 The bundle is encrypted with AES-256-GCM keyed off the passphrase via scrypt, but the passphrase is the only thing standing between an attacker who steals the file and full cluster admin access. Don't put both in the same email.
 
+The bundle does not carry the keys pinned with [`bin/keys.js pin`](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) (`services.mfa.methods.totp.secretsKey`, `account.autoDeletion.transfer.identitySecretsKey`; from the release after 2.0.0-rc.109): when the platform has pinned them, copy them into the new core's configuration before its first start.
+
 
 ## Step 5 — Boot the new core in `--bootstrap` mode
 
