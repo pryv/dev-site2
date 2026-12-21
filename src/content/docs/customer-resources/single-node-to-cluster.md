@@ -181,7 +181,7 @@ Send the bundle file and the passphrase **on different channels**:
 
 The bundle is encrypted with AES-256-GCM keyed off the passphrase via scrypt, but the passphrase is the only thing standing between an attacker who steals the file and full cluster admin access. Don't put both in the same email.
 
-The bundle does not carry the keys pinned with [`bin/keys.js pin`](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) (`services.mfa.methods.totp.secretsKey`, `account.autoDeletion.transfer.identitySecretsKey`; from the release after 2.0.0-rc.109): when the platform has pinned them, copy them into the new core's configuration before its first start.
+From the release after 2.0.0-rc.109 the bundle also carries the keys pinned with [`bin/keys.js pin`](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) and `auth.keyRootPrevious`, when the issuing core has them: the TOTP key `services.mfa.methods.totp.secretsKey`, and the transfer-identity key `account.autoDeletion.transfer.identitySecretsKey`. Such a bundle is version 7, which a joining core of an earlier release refuses: upgrade the joiner first. Without them the bundle stays version 6.
 
 
 ## Step 5 — Boot the new core in `--bootstrap` mode
