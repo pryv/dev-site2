@@ -504,7 +504,7 @@ Delegation is fully attributable:
 
 ## The internal streams of account delegation
 
-The plugin keeps its own records in the internal streams of account delegation (`:_delegation:_internal…`) of each account. From the release after 2.0.0-rc.109:
+The plugin keeps its own records in the internal streams of account delegation (`:_delegation:_internal…`) of each account. From 2.0.0-rc.110:
 
 - **Never listed nor returned**, to any access, the personal one included, whether delegation is turned on or off (`delegation:active`). An attachment, a preview or a series of an event there answers `404 unknown-resource`, as for a missing event.
 - **Never granted.** A permission on one of them is refused on `accesses.create`, `accesses.update` and `accesses.checkApp` with `403 forbidden` and `error.data.id: 'delegation-protected-stream-grant'`, for every access; an access that already holds such a permission reads nothing through it. A cross-account consent offer, scope request or scope update naming one is refused too.

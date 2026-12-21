@@ -86,7 +86,7 @@ nothing else.
 
 ### From the platform store, per core
 
-From the release after 2.0.0-rc.109, `sso.enabled`, `sso.landingPageURL`,
+From 2.0.0-rc.110, `sso.enabled`, `sso.landingPageURL`,
 `sso.callbackBaseURL` and the providers can be rows of a core in the platform
 store instead of lines of its files, set by an owner with a recent second
 factor from the administration portal (0.15.0) or the admin API, one provider
