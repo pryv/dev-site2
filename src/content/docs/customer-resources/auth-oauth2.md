@@ -225,6 +225,21 @@ Operators: registration and rotation are done with the `bin/oauth-client.js` CLI
 
 **Validation level.** From open-pryv.io 2.0.0-rc.91 every registry client has a validation level the core decides (`appValidated` for a client the operator registered, `publisherValidated` or `nonValidated` otherwise), answered to the consent screen in `client.validation` of `POST /oauth2/authorize/offer` and shown as a badge; the operator can restrict what a client of each level may do. An account app lists the current level of the apps an account granted with [`POST /oauth2/clients/validation`](/reference/#methods-accesses-oauth2-clientsValidation) (from 2.0.0-rc.92). Operators: [OAuth control levels and app review](/customer-resources/oauth-app-review/).
 
+## Launch context
+
+From open-pryv.io 2.0.0-rc.110, a **registry client** can start an authorization from a context its platform knows (an app opened from another system, for one record or one person): it adds `launch` (an opaque string of 1 to 2048 bytes) to `/oauth2/authorize`. The parameter is read only when the platform's OAuth extension implements the `verifyLaunch` hook; without it, `launch` is ignored as before. No configuration key.
+
+The hook verifies the value and answers the launch's **context** (any JSON value, at most 2048 bytes), a **one-use key** (`burnId`), an **expiry** (`exp`, at most 24 hours ahead), and optionally a **subject binding**, a **reach** id and **display texts**. A refusal sends the app back to its `redirect_uri` with `invalid_request` and the hook's description.
+
+- **Sealed in the state.** The verified launch travels to the consent steps encrypted inside the signed `state` (AES-256-GCM, bound to the client and the PKCE challenge): the app and the browser carry it but cannot read it.
+- **One consent per launch.** `/authorize` refuses a launch already used (`invalid_request`, "launch already used"); `/oauth2/authorize/accept` burns it just before the consent is written, so of two concurrent consents one wins and the other gets `launch-used`. A used launch stays used for at least 24 hours, whatever `exp` the hook answered. Past its `exp`, `/offer` and `/accept` answer `launch-expired`.
+- **Bound to one account.** With `subjectBinding`, only that account may consent: `{ salt, digest }` (a salted SHA-256 of the account's internal id, compared in constant time; the extension never learns who signed in) or `{ account }` (a name of the account's address: its username or an alias, resolved by the core at each consent step). Any other signed-in account is refused at `/offer` and `/accept` with `403 access_denied`, `reason: "launch-wrong-account"`, before anything is written; the launch stays usable by the right account.
+- **What the consent screen shows.** Signed in, a bound account gets the launch's display texts (`launch: { display }`) from `/oauth2/authorize/offer`. Signed out, nothing of the launch is answered, but the offer the extension's grammar derives from it is: whoever holds the `state` can read it. Put subject-specific text in the display texts, and keep the subject's name out of the permissions.
+- **Where it is kept.** The session the consent creates records the context in `clientData.oauth.launch` (written by the server only), and so does every session minted from it: refresh, token exchange, and any access a session creates. The extension's hooks get it at each step and decide what to say of it; no core member of a token or introspection answer carries it. On the wire it is shown to the account's personal access only: `access-info`, `accesses.get` and the create, update and `checkApp` answers give any other caller (the session, an access it created) the access without it.
+- **Audit.** Consent rows record `launch: true` and `launchId` (the first 16 hex characters of SHA-256 of `burnId`); refusals record `launch-refused`, `launch-used`, `launch-expired` or `launch-wrong-account`. Never the context nor `burnId`.
+
+The full contract of the hook is in open-pryv.io's `components/oauth2/IMPLEMENTERS-GUIDE.md` and `docs/oauth2.md` (section "Launch context").
+
 ## Using lib-js
 
 The [`pryv` JavaScript library](https://github.com/pryv/lib-js) ships an `OAuth2Client` that wraps the whole browser flow — discovery, PKCE, redirect, callback handling, refresh — and returns a ready `pryv.Connection`:
