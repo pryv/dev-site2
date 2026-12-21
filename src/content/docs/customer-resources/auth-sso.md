@@ -84,6 +84,18 @@ configure the trusted-app session cookie. They share the letters "sso" and
 nothing else.
 :::
 
+### From the platform store, per core
+
+From the release after 2.0.0-rc.109, `sso.enabled`, `sso.landingPageURL`,
+`sso.callbackBaseURL` and the providers can be rows of a core in the platform
+store instead of lines of its files, set by an owner with a recent second
+factor from the administration portal (0.15.0) or the admin API, one provider
+at a time; the client secrets are stored sealed and never shown back.
+`sso.stateKey` stays a line of each core's files. A change applies at the next
+start of the core's workers, and the providers' view gives the callback URL to
+register at each provider. See
+[Third-party sign-in providers of a core](/customer-resources/platform-configuration/#third-party-sign-in-providers-of-a-core).
+
 ## The flow
 
 1. The auth app fetches `GET /auth/sso/providers` (public: id + label only, no

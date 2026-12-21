@@ -158,7 +158,7 @@ To undo the rotation, put the former value back in `auth.adminAccessKey`: the ro
 - `services.mfa.methods.totp.secretsKey`: the enrolled secrets no longer open, so those users sign in with their recovery codes and enrol again;
 - `account.autoDeletion.transfer.identitySecretsKey`: stored beneficiary names and dates of birth read as absent, and claim and decline links already mailed stop working until the next re-send;
 - `accountErasure.ledger.hmacKey`: earlier ledger records stay listed but are no longer matched by an id or a name (see [the erasure ledger key](/customer-resources/backup/#configuration));
-- the telemetry credential: rotate it at the backend and store it again (`bin/observability.js set-header`, see [Observability](/customer-resources/observability/#rotating-credentials));
+- the telemetry credential: rotate it at the backend and store it again (`bin/observability.js set-header`, or from the release after 2.0.0-rc.109 the portal; see [Observability](/customer-resources/observability/#rotating-credentials)): sealed under the root, the stored headers open to whoever holds it and a copy of the store;
 - from 2.0.0-rc.109, the platform's [secrets in the store](/customer-resources/platform-configuration/#secrets-in-the-platform-store) (the SMS provider's endpoints): sealed under the root, they open to whoever holds it and a copy of the store: rotate the credential at its provider, and while the root may be known keep the new one in each core's files (remove the row) rather than in the store.
 
 `bin/keys.js pin` is not a remedy here: a pinned key is derived from the exposed root.
