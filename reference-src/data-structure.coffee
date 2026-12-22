@@ -347,7 +347,7 @@ module.exports = exports =
                      """
       ,
         key: [ "feature"]
-        type: "`selfRevoke`|`secretSharing`|`webhooks`|`accessCreation`|`selfAudit`"
+        type: "`selfRevoke`|`secretSharing`|`webhooks`|`accessCreation`|`selfAudit`|`relationshipReach`"
         description: """
                      To be used only with `setting` property.
                      - `selfRevoke`: with `forbidden`, the access cannot call `accesses.delete {id}` on itself (self revocation).
@@ -355,6 +355,7 @@ module.exports = exports =
                      - `webhooks`: with `forbidden`, the access cannot create, update or test webhooks, and the webhooks it owns do not fire.
                      - `accessCreation`: with `forbidden`, the access cannot create accesses nor webhooks; it still manages the accesses it created.
                      - `selfAudit`: with `forbidden`, the access has no read permission on its own audit stream (`:_audit:access-{id}`). From open-pryv.io 2.0.0-rc.101 an app access carrying `selfAudit: allowed` may create a child with `selfAudit: forbidden` (it only narrows the child), as an app access without a `selfAudit` setting already could; it was refused `403`.
+                     - `relationshipReach` (from open-pryv.io 2.0.0-rc.111): the one feature denied by default. Only `allowed` gives it (the personal access holds it implicitly): the access may then list and reach the relationships its `:_cmc:apps:` entries cover, with the [relationship reach](/guides/cross-account-messaging/#relationship-reach) methods. An access gives `allowed` to an access it creates only when it holds it itself; `forbidden` is always accepted. A consent offer, scope request or scope update cannot grant it to a counterparty.
 
                      The set of names is closed. Since 2.0.0-rc.90, any other name is refused where permissions are submitted ([create access](#methods-accesses-accesses-create), [update access](#methods-accesses-accesses-update), [check app authorization](#methods-accesses-accesses-checkApp), with `400 invalid-parameters-format`); an access that already holds such a name keeps it and works as before.
 

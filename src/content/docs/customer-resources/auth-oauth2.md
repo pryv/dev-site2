@@ -20,6 +20,8 @@ Neither flow is deprecated. Pick per app using the decision matrix below.
 | Third-party SDK / integration built on a generic OAuth2 client library | **OAuth2** — any RFC 6749-compliant library works against the discovery document |
 | Device or CLI without a browser | **Access-request polling** (display the URL / QR, poll for approval) |
 | Server-to-server access under an application identity (no end user in the loop) | **OAuth2 `client_credentials`** grant |
+| A backend that reads one account, which authorized it once, without the user present | **`client_credentials` for a [client bound to one account](#client-credentials-for-a-client-bound-to-one-account)** (registry clients) |
+| A service that holds a user's shared access and hands a resource server a read-only session | **[Exchanging a shared access](#exchanging-a-shared-access)** (registry clients) |
 
 Both flows end in the same thing: a Pryv.io **app access** whose token authenticates API calls. The difference is how the token is obtained and how its lifetime is managed.
 
@@ -161,6 +163,86 @@ From 2.0.0-rc.75 the resource server may also send `subject_token_resource`, the
 - **A change of a resource server's role (`canExchange`) or allowed audiences, or of the subject client's role,** reaches a core that is not the leader after the replication delay (milliseconds; at most `localReadFreshnessMs`). It does not end a session already exchanged: that session lasts until its expiry, at most the resource server's access-token lifetime. To cut a resource server off at once, revoke or suspend it.
 - **A secret rotation not yet replicated** to the answering core: the new secret is checked against the leader's record before the exchange is refused, so a correct secret is not answered `invalid_client`.
 
+## Exchanging a shared access
+
+From open-pryv.io 2.0.0-rc.111, a service that holds the token of a user's **shared access** (a link the user created and gave it, with its API endpoint) can trade it for a **read-only session issued for one of its own resources**, then hand that session to its resource server, which introspects it or [exchanges it](#token-exchange-for-resource-servers) like any session issued for it. The shared access itself is not changed. The session is never wider than the access, and it ends with it.
+
+The service is a registry client the operator registers with `--can-exchange-access` (registry field `canExchangeAccess`): confidential (`client_secret_basic` or `private_key_jwt`), with an audience list, never `--any-audience`. It posts to the token endpoint with its own client authentication:
+
+```
+POST /oauth2/token
+grant_type=urn:ietf:params:oauth:grant-type:token-exchange
+&subject_token=<the token of the shared access>
+&subject_token_type=urn:pryv:params:oauth:token-type:access
+&subject_account=<the name the access is used at>
+&resource=<one of the caller's audiences>
+&scope=<in the extension's grammar>
+```
+
+| Parameter | Rule |
+|---|---|
+| `subject_token_type` | `urn:pryv:params:oauth:token-type:access`. With `urn:ietf:params:oauth:token-type:access_token`, the [exchange of a client's token](#token-exchange-for-resource-servers) runs, unchanged. |
+| `subject_account` | Required: the name the access is used at, as in its API endpoint: the account's username (or a former username it still holds), or the access's alias when it has one. A token alone does not name its account. |
+| `resource` | Required, one value: the resource the session is issued for, one of the caller's audiences: an exact entry, or a [per-user entry](#per-user-resource-addresses) whose address is a name the access is used at (its alias for an aliased access, never the username). |
+| `scope` | Required, in the extension's grammar, within the caller's registered scope. No `openid` nor `offline_access` (`invalid_scope`). |
+| `requested_token_type` | Optional; if given, `urn:ietf:params:oauth:token-type:access_token`. |
+| `actor_token`, `actor_token_type`, `audience`, `subject_token_resource` | Refused (`invalid_request`). |
+
+- **What the session holds.** What the scope asks, met with what the access holds through the stream tree, every level capped at `read`. A `create-only` entry of the access gives nothing, nor does a scope token asking for `create-only`. `webhooks`, `secretSharing` and `accessCreation` are always forbidden on it, whatever the caller's `--allow-feature`. Nothing in common: `invalid_scope`.
+- **Which accesses.** A plain shared access only. A personal or app access, an access an OAuth session created, or one carrying a marker a server component owns (cross-account messaging, delegation, managed storage, DPoP) is refused: `invalid_grant`, "this access cannot be exchanged". A `pairwise` caller needs an access with an alias. An unknown, expired or deleted access, an unknown account, an access presented at a name it may not be used at, a suspended account: one answer, `invalid_grant`, "subject token is not active". An account on another core: `421 wrong_core` with `coreUrl`, only once the `resource` check has passed.
+- **Lifetime.** The caller's `accessExchangeTTL` (`--access-exchange-ttl`, in seconds, at most 7776000, that is 90 days), else its access-token lifetime, never past the access's own expiry (nor its managing access's). It is not capped by `oauth.accessTokenTTL`: the session is read-only, issued for one resource, and ends with the access. Under two seconds left: `invalid_grant`.
+- **Reuse.** One session per access, caller, resource and scope: the same request answers **the same token** while it lives (its expiry moved forward, never earlier). Another scope is another session; at most 16 live sessions per access (`invalid_request`, "too many sessions for this access"). An exchange that races a change of the access answers `invalid_grant` and leaves no session.
+- **Response** (`Cache-Control: no-store`): `access_token`, `issued_token_type`, `token_type: Bearer`, `expires_in`, `scope` (the extension's echo over what the session holds) and `api_base` (built on the access's alias when it has one; no credential). No `refresh_token`, `id_token` nor `apiEndpoint`. The extension's hooks see `grantType: 'access-exchange'`.
+- **The session** is an access of the account named `oauth:<caller id>`, issued for the resource: with `oauth.audienceBoundSessions` on (the default), the data API refuses it and it works through the resource server. Introspection answers `client_id` the caller, `aud` the resource, and `sub` the access's alias, else the user's stable id.
+
+**It ends with the access.** The session is deleted with the shared access (and the sessions a resource server derived from it with it), is inactive once the access expires, and is deleted when the owner changes the access's permissions or its expiry, also while it is being minted: exchange again for a session cut to the access as it now stands (renaming the access changes nothing). It is inactive while the caller is revoked, suspended, under review or no longer registered with `--can-exchange-access`. `purge-grants <caller>` deletes the caller's sessions and leaves the shared accesses alone. A session minted for a stream below one the access holds keeps that stream if the stream is later moved elsewhere in the tree, until the next exchange of that scope, an update of the access, or its expiry.
+
+Operators: `--can-exchange-access` and `--access-exchange-ttl` are vetted fields (a change puts an active client under review). Audit events `oauth.token.access_exchanged` and `oauth.token.access_exchange_refused`. No configuration key. Full rules: [OAuth2 operator guide, § 1e, exchanging a shared access](https://github.com/pryv/open-pryv.io/blob/master/docs/oauth2.md#exchanging-a-shared-access).
+
+## Client credentials for a client bound to one account
+
+From open-pryv.io 2.0.0-rc.111, a registry client can serve **one account** and read it without the user present: a backend that the account authorized once. The operator registers it with `--account-binding` (registry field `accountBinding`). With its key, the client then obtains by `grant_type=client_credentials` a session of **at most five minutes** holding what that account's grant holds (or less, by `scope`), issued for the client's single resource server and usable only through that resource server's [token exchange](#token-exchange-for-resource-servers): the data API refuses it. The session hangs on the grant, and ends or narrows with it.
+
+**Registration.** `private_key_jwt` only (no secret), exactly one `--audience` (no `{username}` entry, never `--any-audience`), and the grant types `authorization_code` (the consent that binds) and `client_credentials`. Without the flag, a registry client cannot list `client_credentials`. The flag is a vetted field; withdrawing it stops new sessions, and those issued end within their five minutes.
+
+**The binding.**
+
+- The operator names the account before any consent with `node bin/oauth-client.js bind <clientId> --username <name>`, on the account's home core; the consent then only confirms it.
+- Without that, the first account that consents (`/oauth2/authorize/accept`) is bound. The client id is public: any account that reaches the consent screen may be first. **Bind the account first, or check with `bin/oauth-client.js show` whom the first consent bound, before pointing the backend at the client.**
+- Any other account is refused at `/oauth2/authorize/offer` (signed in) and at `/accept`: `403 access_denied`, `reason: "client-bound-elsewhere"`, nothing written. A consent UI should tell the person that this app serves another account.
+- The binding outlives the grant: when the account deletes its grant, nobody else can take the client, and the account's next consent is served again. A grant given to an earlier registration of the same client id never serves a later one: the account consents again.
+- `node bin/oauth-client.js unbind <clientId>` releases it, on the bound account's home core, refused while that account holds a live grant of the client unless `--force`. Then run `purge-grants <clientId> --yes` on that account's home core when its grant must end too. An erased account leaves its binding in place: release it with `unbind --force`.
+
+**Request.**
+
+```
+POST /oauth2/token
+grant_type=client_credentials
+&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer
+&client_assertion=<the client's private_key_jwt assertion>
+&scope=<optional, in the extension's grammar>
+```
+
+Without `scope`, the session holds everything the grant holds; `openid` and `offline_access` are refused (`invalid_scope`). `resource` / `audience` are optional; when given, they must be the client's one audience (else `invalid_target`). A secret, or no assertion: `401 invalid_client`.
+
+**Response** (`Cache-Control: no-store`): `access_token`, `token_type: Bearer`, `expires_in` (300 at most, or the client's shorter access-token lifetime), `scope` (the extension's echo). No `refresh_token`, `id_token`, `apiEndpoint` nor `api_base`. The same scope again answers **the same token** while it has more than a minute left; with a minute or less, a new session is minted and the old one runs to its own expiry. At most 16 scopes with a live session per grant (`invalid_request`, "too many sessions for this client"). The extension's hooks see `grantType: 'client_credentials'`.
+
+**Refusals.**
+
+| Answer | Cause |
+|---|---|
+| `400 invalid_grant`, "no account is bound to this client" | No account has consented yet and none was named with `bind`, or the operator ran `unbind`. |
+| `400 invalid_grant` | The bound account holds no live grant of the client's current registration (it deleted its grant, or has not consented to a new registration yet), is suspended, or was erased. A request that races a change of the grant also answers it, and leaves no session. |
+| `421 wrong_core`, with `coreUrl` | The bound account lives on another core: send the request there. |
+| `400 unauthorized_client` | The client is not active, or `oauth.audienceBoundSessions` is off on that core (the session would then open the data API directly, which this grant never gives). |
+| `400 invalid_scope` | A scope beyond the client's registered one, or one that leaves no stream of the grant. |
+
+**The session** is an ordinary session of the grant (`clientData.oauth.clientCredentials: true`): the grant deleted or narrowed, the client revoked, suspended or purged, the account suspended, each reaches it at once. Introspection and revocation work as for any session.
+
+**Key sets (`jku`), for every client.** From 2.0.0-rc.111, a `private_key_jwt` assertion whose header names a key set (`jku`) other than the client's registered `jwks_uri` is refused (`invalid_client`); with an inline key set, any `jku` is refused. The keys were and are always read from the registered set. For a bound client, the key is the only credential of an unattended reader of the account: keep it in a `--jwks-uri` the operator can rotate.
+
+Operators: watch `oauth.token.client_credentials_refused` (with its `reason`); `oauth.client.account_bound` and `oauth.client.account_unbound` record the binding, and the issuance row `oauth.token.issued.client_credentials` carries `bound: true`. `client_credentials` of app-account clients is unchanged. No configuration key. Full rules: [OAuth2 operator guide, § 1c, client credentials for a client bound to one account](https://github.com/pryv/open-pryv.io/blob/master/docs/oauth2.md#client-credentials-for-a-client-bound-to-one-account).
+
 ## Per-user resource addresses
 
 From open-pryv.io 2.0.0-rc.75, a resource server (an API facade, an agent gateway, an adapter) can be addressed at each account's own host. An `allowedAudiences` entry of a client (a registry client's `--audience`, or the metadata-document template's `client.allowedAudiences`) may be written `https://{username}.<host>[:port][/path][?query]`: exactly one `{username}`, as the first host label.
@@ -239,6 +321,15 @@ The hook verifies the value and answers the launch's **context** (any JSON value
 - **Audit.** Consent rows record `launch: true` and `launchId` (the first 16 hex characters of SHA-256 of `burnId`); refusals record `launch-refused`, `launch-used`, `launch-expired` or `launch-wrong-account`. Never the context nor `burnId`.
 
 The full contract of the hook is in open-pryv.io's `components/oauth2/IMPLEMENTERS-GUIDE.md` and `docs/oauth2.md` (section "Launch context").
+
+## Registry clients and relationship reach
+
+From open-pryv.io 2.0.0-rc.111, a registry client can list the relationships of the account that authorized it and obtain short-lived read-only accesses on the accounts that accepted them, through [relationship reach](/guides/cross-account-messaging/#relationship-reach) (off by default on every core).
+
+- **Registration.** The operator registers the client with `--allow-feature relationshipReach`. Without it, an offer holding `relationshipReach: allowed` is refused (`invalid_scope`), in a request and in the registered scope alike.
+- **The offer.** It holds `{ "feature": "relationshipReach", "setting": "allowed" }` together with entries at exactly `read` on streams of the account's `:_cmc:apps:` tree (never the tree's root, a `chats` nor a `collectors` segment). For such a client these entries give no read of those streams: they designate the relationships (those whose scope stream is the named stream or below it) the client may list and reach with `cmc.reachRoster` and `cmc.reachAccess`. A consent that drops the feature while keeping such an entry leaves an entry with no use.
+- **Nothing of `:_cmc:` is readable.** An access under a registry client's consent (its grant, its sessions, the sessions derived from them and the accesses they create), and any OAuth session holding `relationshipReach`, reads, lists and writes nothing under `:_cmc:`, whatever its permissions. Sessions of an app-account client are unchanged. Sessions and the accesses they create record their lineage in `clientData.oauth.lineage` (`registry`, `cmc` or `access`), written by the server only and refused on `accesses.create` and `accesses.update`.
+- **One counterparty per launch.** A [launch context](#launch-context) may carry a reach id, which restricts the roster and the reach access to that one counterparty.
 
 ## Using lib-js
 
