@@ -6247,6 +6247,282 @@ module.exports = exports =
         result: {}
       ]
     ]
+  ,
+
+    id: "cmc-reach"
+    title: "Relationship reach"
+    v2Tag: true
+    description: """
+                 From open-pryv.io 2.0.0-rc.111. Methods of the **requesting** account of [cross-account messaging](/guides/cross-account-messaging/) relationships: an application the account authorized lists the relationships it may reach, by ids that carry no identity, and obtains through the consent grant the **accepting** account gave a short-lived read-only access on that account. See [Relationship reach](/guides/cross-account-messaging/#relationship-reach) for the switches (the relationship's `reach` feature, set on both the offer and the accept of a delegable invite; the caller; the cores), what the accepting account sees and when a reach access ends.
+
+                 Both methods need `cmc.reach.enabled: true` on this core (else `400 invalid-operation`, `data.id: cmc-reach-disabled`) and an access that may reach relationships: the personal access, or an access holding `{ "feature": "relationshipReach", "setting": "allowed" }` (see the [access data structure](##{dataStructure.getDocId("access")})); else `403 forbidden`, `data.id: cmc-reach-forbidden`. Such an access reaches the relationships whose scope stream it **anchors**: one of its permission entries at `read` or above names that stream or a stream above it under `:_cmc:apps:`. For an OAuth session, or an access a session created, the consent grant is judged too, read at each call: it must hold the feature and anchor the scope (it is the **principal**, which pays the budgets and owns the reach accesses). A launch context's reach id restricts both methods to one counterparty. Both are available in [batch calls](#methods-callBatch).
+                 """
+    sections: [
+      id: "cmc.reachRoster"
+      type: "method"
+      title: "List reachable relationships"
+      v2Tag: true
+      http: "GET /cmc/reach/roster"
+      description: """
+                   The relationships of this account the caller anchors, as the requesting side, ordered by `since`, in pages. Each call takes one ask token of the principal (`cmc.reach.askRatePerMinute`, `cmc.reach.askBurst`). The ids are derived under a key of the account: the answer never holds an endpoint, a token, a username, a host, an access id or a stream id of the counterparty.
+                   """
+      params:
+        properties: [
+          key: "scope"
+          type: "string"
+          optional: true
+          description: """
+                       A scope id (`g` + 26 characters) from `scopes`: list that scope only. A scope the caller does not anchor answers an empty page.
+                       """
+        ,
+          key: "limit"
+          type: "number"
+          optional: true
+          description: """
+                       Entries per page: an integer from 1 to 1000, default 500.
+                       """
+        ,
+          key: "after"
+          type: "string"
+          optional: true
+          description: """
+                       The opaque `next` of the previous page.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "scopes"
+          type: "array of objects"
+          description: """
+                       The scopes of the relationships the caller anchors, `{ id, name }`: `id` the scope id (`g` + 26 characters), `name` the scope stream's name on this account, or `null`.
+                       """
+        ,
+          key: "entries"
+          type: "array of objects"
+          description: """
+                       One entry per relationship of this page.
+                       """
+          properties: [
+            key: "id"
+            type: "string"
+            description: """
+                         `p` + 26 characters: the counterparty, the same in every scope of this account, meaningless outside it. Pass it to [reach a relationship](##{_getDocId("cmc-reach", "cmc.reachAccess")}).
+                         """
+          ,
+            key: "scope"
+            type: "string"
+            description: """
+                         `g` + 26 characters: the scope stream the relationship lives on (an `id` of `scopes`).
+                         """
+          ,
+            key: "state"
+            type: "string"
+            description: """
+                         `active` (a live relationship record and a completed handshake) or `ended`.
+                         """
+          ,
+            key: "delegable"
+            type: "boolean"
+            description: """
+                         The invite asked `accessType: 'app'`.
+                         """
+          ,
+            key: "reach"
+            type: "boolean"
+            description: """
+                         This side's resolved value of the relationship's `reach` feature.
+                         """
+          ,
+            key: "sameCore"
+            type: "boolean"
+            description: """
+                         The counterparty is hosted on this core (same identity host, and its name resolves on this core).
+                         """
+          ,
+            key: "since"
+            type: "number"
+            description: """
+                         When the relationship was accepted, in Unix seconds.
+                         """
+          ]
+        ,
+          key: "next"
+          type: "string"
+          nullable: true
+          description: """
+                       The cursor of the next page (pass it as `after`), or `null` on the last page.
+                       """
+        ]
+      errors: [
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     `data.id: cmc-reach-disabled`: `cmc.reach.enabled` is off on this core.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     `data.id: cmc-reach-forbidden`: the caller, or its consent grant, may not reach relationships (no `relationshipReach: allowed`).
+                     """
+      ,
+        key: "too-many-requests"
+        http: "429"
+        description: """
+                     `data.id: cmc-reach-rate-limited`: the principal's budget of calls is spent. Retry after the `Retry-After` header (also `data.retryAfterSeconds`).
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A parameter is not of the expected form (an unknown parameter, a `limit` outside 1 to 1000, a `scope` that is not a reach id).
+                     """
+      ]
+      examples: [
+        params:
+          limit: 2
+        result:
+          scopes: [
+            id: "gm4zq2r6t3vx5ka7bc2de4fg6hj"
+            name: "Cohort 2026"
+          ]
+          entries: [
+            id: "pk3vq7m2xr4tn6ab5cd2ef7gh3i"
+            scope: "gm4zq2r6t3vx5ka7bc2de4fg6hj"
+            state: "active"
+            delegable: true
+            reach: true
+            sameCore: true
+            since: 1797000000
+          ]
+          next: null
+      ]
+
+    ,
+
+      id: "cmc.reachAccess"
+      type: "method"
+      title: "Reach a relationship"
+      v2Tag: true
+      http: "POST /cmc/reach/access"
+      description: """
+                   A short-lived read-only access on the accepting account of a relationship, created through its consent grant, within the grant as it stands (read live), `read` only, with `accessCreation`, `webhooks` and `secretSharing` forbidden. The same principal, relationship and permission set get the same access back while it has `cmc.reach.minTtl` left (`reused: true`).
+
+                   Nothing leaves this core before the bound is read. In order: one ask token of the principal; the shape of the request; the launch restriction; the relationship (anchored by the caller and by its principal, handshake completed); this side's copy (`reach` true, invite `accessType: 'app'`); `cmc.reach.sameCoreOnly` (true by default: a counterparty on another core is unavailable); the peer-host policy; the in-flight lock (a second call for the same principal and relationship waits up to `cmc.reach.inFlightWaitMs`); one mint token (`cmc.reach.ratePerMinute`, `cmc.reach.mintBurst`); then the bound, the grant read live through itself. Each outcome is audited (`cmc.reach.minted`, `cmc.reach.reused`; `cmc.reach.refused` on syslog), never with the token, the endpoint or the counterparty's name.
+                   """
+      params:
+        properties: [
+          key: "id"
+          type: "string"
+          description: """
+                       A roster `id` (`p` + 26 characters), from [list reachable relationships](##{_getDocId("cmc-reach", "cmc.reachRoster")}).
+                       """
+        ,
+          key: "scope"
+          type: "string"
+          optional: true
+          description: """
+                       The roster `scope` of the relationship. Required when the counterparty is reached in several scopes.
+                       """
+        ,
+          key: "permissions"
+          type: "array of objects"
+          optional: true
+          description: """
+                       `[{ streamId, level: 'read' }]` (1 to 1000 entries) on named data streams the consent grant reads. Default: every stream the grant reads.
+                       """
+        ,
+          key: "expireAfter"
+          type: "number"
+          optional: true
+          description: """
+                       Seconds, within `cmc.reach.minTtl` and `cmc.reach.maxTtl` of this core (60 and 7200 by default). Default `cmc.reach.defaultTtl` (300). The accepting core admits at most its own `cmc.reach.maxTtl`.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "access"
+          type: "object"
+          description: """
+                       The reach access on the accepting account.
+                       """
+          properties: [
+            key: "id"
+            type: "string"
+            description: """
+                         Its id on the accepting account.
+                         """
+          ,
+            key: "apiEndpoint"
+            type: "string"
+            description: """
+                         Its [API endpoint](#api-endpoint), token included. Answered once, never stored, logged or audited: keep it in memory for the time you read.
+                         """
+          ,
+            key: "expires"
+            type: "number"
+            description: """
+                         Its expiry, in Unix seconds. A reused access keeps its own, which may be later than the `expireAfter` of the call that reuses it.
+                         """
+          ]
+        ,
+          key: "reused"
+          type: "boolean"
+          description: """
+                       `true` when a live access of the same principal, relationship and permission set was answered again.
+                       """
+        ]
+      errors: [
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     `data.id`: `cmc-reach-disabled` (`cmc.reach.enabled` is off on this core); `cmc-reach-unavailable` (this caller cannot reach this entry now: unknown id, not anchored, no reach, not delegable, handshake pending, another core with `sameCoreOnly`, outside the launch restriction; one answer, no detail, on purpose); `cmc-reach-scope-required` (the counterparty is reached in several scopes: name one); `cmc-reach-permissions-not-subset` (a permission that is not `read` on a named data stream, one the grant does not read, or a grant with no readable stream); `cmc-reach-expiry-out-of-range` (`expireAfter` outside `minTtl` and `maxTtl`).
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     `data.id: cmc-reach-forbidden`: the caller, or its consent grant, may not reach relationships (no `relationshipReach: allowed`).
+                     """
+      ,
+        key: "too-many-requests"
+        http: "429"
+        description: """
+                     `data.id`: `cmc-reach-rate-limited` (the principal's budget of calls or of new accesses is spent) or `cmc-reach-in-flight` (another call for the same principal and relationship is running). Retry after the `Retry-After` header (also `data.retryAfterSeconds`).
+                     """
+      ,
+        key: "api-unavailable"
+        http: "502"
+        description: """
+                     `data.id: cmc-reach-peer-rejected`: the accepting core refused the access (`data.peerErrorId`, `data.httpStatus`). A refusal because the relationship's copy there says `reach: false` also turns this side's copy off.
+                     """
+      ,
+        key: "api-unavailable"
+        http: "503"
+        description: """
+                     `data.id: cmc-reach-peer-unreachable`: the accepting core cannot be reached, is not a platform this one exchanges with, or an earlier reach access of the relationship is still being removed or could not be recorded (`Retry-After` when known).
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     A parameter is not of the expected form (no `id`, an unknown parameter, an `id` or `scope` that is not a reach id).
+                     """
+      ]
+      examples: [
+        params:
+          id: "pk3vq7m2xr4tn6ab5cd2ef7gh3i"
+          expireAfter: 600
+        result:
+          access:
+            id: "ckreach0000000000000000001"
+            apiEndpoint: "https://ckreachtoken0000000000000@bob.pryv.me/"
+            expires: 1797000600
+          reused: false
+      ]
+    ]
   ]
 
 # Returns the in-doc id of the given method, for safe linking from other doc sections

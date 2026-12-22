@@ -528,7 +528,7 @@ A consent offer, and the `newPermissions` of a scope request or a scope update, 
 
 ### `cmc.reachRoster`
 
-`GET /{username}/cmc/reach/roster?scope=&limit=&after=`, or `{ method: 'cmc.reachRoster', params }` in a batch call, on the requesting account.
+`GET /{username}/cmc/reach/roster?scope=&limit=&after=`, or `{ method: 'cmc.reachRoster', params }` in a batch call, on the requesting account. API reference: [List reachable relationships](/reference/#methods-cmc-reach-cmc-reachRoster).
 
 | Parameter | Meaning |
 |---|---|
@@ -552,7 +552,7 @@ The ids are derived under a key of the account and carry no identity: the roster
 
 ### `cmc.reachAccess`
 
-`POST /{username}/cmc/reach/access`, or in a batch call, on the requesting account, with `{ id, scope?, permissions?, expireAfter? }`:
+`POST /{username}/cmc/reach/access`, or in a batch call, on the requesting account, with `{ id, scope?, permissions?, expireAfter? }` (API reference: [Reach a relationship](/reference/#methods-cmc-reach-cmc-reachAccess)):
 
 | Parameter | Meaning |
 |---|---|
