@@ -1018,6 +1018,8 @@ module.exports = exports =
                        A streams query item names streams of ONE store (`["A", "B"]`, or `[":_audit:action-events.get"]`). To read several stores in one call, use one item per store, e.g. `[{"any": ["A"]}, {"any": [":_audit:action-events.get"]}]` (an array of stream ids is grouped per store for you). From open-pryv.io 2.0.0-rc.104, the events of all stores come back as one list, see `sortAscending`, `skip` and `limit`.
 
                        From 2.0.0-rc.110, a stream id of another access's shared secrets (`:_shared-secrets:<access id>`) answers `403 forbidden` whether it exists or not.
+
+                       In a GET query string, an array of stream ids (`streams=A&streams=B` or `streams[]=A&streams[]=B`) takes up to 1000 values from open-pryv.io 2.0.0-rc.111; earlier releases refused more than 20 with `400 invalid-request-structure`. The length of a URL is bounded too: for long lists, send the call in a [batch call](#call-batch) or pass a streams query (one parameter).
                        """
         ,
           key: "tags"

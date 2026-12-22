@@ -47,6 +47,8 @@ module.exports = exports =
                    for modifying resources
                  - **DELETE** (parameters: query string)<br>
                    for removing resources; logical deletion (trashing) is supported for some resources such as events and streams
+
+                 In a query string, an array parameter repeats its key (`streams=A&streams=B`) or uses brackets (`streams[]=A&streams[]=B`). From open-pryv.io 2.0.0-rc.111 an array takes up to 1000 values (earlier releases refused more than 20 with `400 invalid-request-structure`), and a query string of more than 1000 parameters, or with an array index of 1000 or more (`a[1000]=x`), is refused with `400 invalid-request-structure` (earlier releases cut it silently at 1000 parameters).
                  """
     examples: [
       title: "Example request"
@@ -1327,7 +1329,7 @@ module.exports = exports =
         key: "invalid-request-structure"
         http: "400"
         description: """
-                     The request's structure is not that expected; for example: invalid JSON syntax, unexpected multipart structure when uploading file attachments.
+                     The request's structure is not that expected; for example: invalid JSON syntax, unexpected multipart structure when uploading file attachments, a query string of more than 1000 parameters or with an array index of 1000 or more (from open-pryv.io 2.0.0-rc.111).
                      """
       ,
         key: "invalid-parameters-format"
