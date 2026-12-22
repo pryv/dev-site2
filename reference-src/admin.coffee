@@ -31,6 +31,7 @@ since107 = "From open-pryv.io 2.0.0-rc.107."
 since108 = "From open-pryv.io 2.0.0-rc.108."
 since109 = "From open-pryv.io 2.0.0-rc.109."
 since110 = "From open-pryv.io 2.0.0-rc.110."
+since111 = "From open-pryv.io 2.0.0-rc.111."
 
 # The generic destination guard of a platform write (secrets in the platform store, 2.0.0-rc.110).
 platformGuard = "#{since110} **A destination of a stored credential** is guarded on the platform rows as on the rows of a core: a write or removal of a destination key that would move where a stored credential bound to it is sent answers `409 platform-config-secret-bound` unless `clearSecrets` is `true`, which removes the platform credential row and this core's own row of it in the same call (`clearedSecrets`). The rows of other cores bound to that destination are never removed: they are answered as `leftSecrets` (`[{ coreId, key }]`; they read `secret-destination` on their core) and recorded. A write that changes or removes the platform row of the destination is guarded even when the answering core keeps its own destination (its own row of it, or a pin). No platform key is bound to a destination in this release: the guard is there for a later one."
@@ -973,7 +974,9 @@ module.exports = exports =
 
                  #{since109} **Secrets** (`secret: true` in the list): stored **sealed** (AES-256-GCM, the row named in the authenticated data, padded), never answered by any route: the views give a fingerprint instead (see the list below). A secret of the whole platform is sealed under a key derived from `auth.keyRoot` (written only while `auth.keyRoot` is set on the core written through, else `409 platform-config-key-root-unset`); a row of one core under that core's `core.secretsKey`. Writes and removals are owner only (`config:security`, `coreConfig:security` for a row of one core) with a recent second factor; a core with `platform.configStore.secrets: false` applies none, caches none and refuses those written through it (`403 platform-config-secrets-off`). The history keeps fingerprints and never reverts a secret; the seed never copies one (skipped with the reason; `bin/platform-config.js seed --with-secrets` on the core's shell does). Writing the same value again seals it again (new revision, same fingerprint): it repairs a row reported `secret-key` or `secret-damaged`. The platform trail records `secret: true` and `before` / `after` as `{ set, fingerprint }`, never a value. See [Secrets in the platform store](/customer-resources/platform-configuration/#secrets-in-the-platform-store).
 
-                 **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` (#{since108} except `integrity.isActive.*`, above) and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`; #{since109} `smtp.host`, `smtp.port`, `smtp.secure`, `smtp.auth`, `url` and `key` take a [row of one core](#per-core-configuration), never a platform row), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys`, `extensionOptions`, `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. #{since109} Whatever the key, never: what opens or reaches the store (`storages.engines.rqlite.auth.*`, `.tls.*`, `platform.piiHmacKey`), the database and object-store credentials, `auth.keyRoot`, `auth.adminAccessKey`, `core.secretsKey`, the at-rest and ledger keys, `cluster.peerKey`, `auth.filesReadTokenSecret`, `oauth.stateKey`, `sso.stateKey`, and the settings that run code or name a path. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).
+                 #{since111} **OpenID Connect signing keys and the OAuth extension's options**, platform secrets of capability `oauthClients`, owner only with a recent second factor: `oauth.signingKeys` (`appliesAt: live`: read at each use, it replaces the list of the files on every core that applies it; the first stored key turns OpenID Connect on there) is written only through the acts of [OpenID Connect signing keys](#openid-connect-signing-keys): a `PUT` of it answers `409 oauth-signing-keys-use-acts` (its `validateOnly` dry run still answers, with a warning), its `DELETE` stays. `oauth.extensionOptions` (`appliesAt: restart`, read early through the [boot cache](/customer-resources/platform-configuration/#the-boot-cache): plain JSON, at most 16 KiB and 8 levels deep, no member named `__proto__`, `constructor` or `prototype` nor holding `:`) replaces the files' options whole at the next start of the workers. A core that keeps its own value pins the key (`platform.configStore.localOnly`). See [OpenID Connect signing keys](/customer-resources/platform-configuration/#openid-connect-signing-keys-one-set-per-platform).
+
+                 **Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` (#{since108} except `integrity.isActive.*`, above) and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`; #{since109} `smtp.host`, `smtp.port`, `smtp.secure`, `smtp.auth`, `url` and `key` take a [row of one core](#per-core-configuration), never a platform row), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys` and `extensionOptions` until 2.0.0-rc.110 (#{since111} both are platform secrets, above), `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. #{since109} Whatever the key, never: what opens or reaches the store (`storages.engines.rqlite.auth.*`, `.tls.*`, `platform.piiHmacKey`), the database and object-store credentials, `auth.keyRoot`, `auth.adminAccessKey`, `core.secretsKey`, the at-rest and ledger keys, `cluster.peerKey`, `auth.filesReadTokenSecret`, `oauth.stateKey`, `sso.stateKey`, and the settings that run code or name a path. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).
 
                  **Only lengthens** (#{since101}): a write that lowers the row in force of `accountErasure.ledger.retentionDays` (0 is forever, so 0 to a number of days is a lowering), or deletes it, answers `409 platform-config-lengthen-only`; only `bin/platform-config.js --shorten-ledger-retention`, from a core's shell, lowers or removes it, recorded in that core's platform trail. See [The erasure ledger's retention only lengthens](/customer-resources/platform-configuration/#the-erasure-ledgers-retention-only-lengthens).
 
@@ -1151,6 +1154,13 @@ module.exports = exports =
           description: """
                        #{since110} `true`: for a destination key, remove in the same call the stored credentials bound to it (the platform row and this core's row) that the change would leave sealed for another destination (else `409 platform-config-secret-bound`). `true` or `false` only (default `false`).
                        """
+        ,
+          key: "force"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{since111} `true`: write a secret key of the whole platform although a change of the key root is declared (else `409 platform-config-key-root-change-declared`); recorded in the platform trail (`force`, `keyRootChangeDeclared`). Default `false`.
+                       """
         ]
       result:
         http: "200 OK"
@@ -1307,6 +1317,18 @@ module.exports = exports =
         http: "409"
         description: """
                      #{since110} A destination key (also with `validateOnly`) whose new value would change where a stored credential is sent (`data: { key, secrets }`, the credentials bound to it, and `leftSecrets` when other cores hold rows of them). Nothing is written. Repeat with `clearSecrets: true`, then set the credential for the new destination.
+                     """
+      ,
+        key: "platform-config-key-root-change-declared"
+        http: "409"
+        description: """
+                     #{since111} A secret key of the whole platform written (also with `validateOnly`) while a change of the key root is declared (`data.key`): the cores still under the other root could not open it until switched. Repeat with `force: true` to write it anyway (recorded), or after `bin/keys.js change-root finish`. The rows of a core are not affected.
+                     """
+      ,
+        key: "oauth-signing-keys-use-acts"
+        http: "409"
+        description: """
+                     #{since111} A write of `oauth.signingKeys` (`data.key`, `data.acts`: the paths of the three acts): the signing keys are generated and rotated by the core, through [OpenID Connect signing keys](#openid-connect-signing-keys); no route takes a private key. Checked after the lockdown, permission and pin refusals; nothing is written. With `validateOnly` the dry run answers, with a warning that the write is refused.
                      """
       ]
     ,
@@ -3386,6 +3408,298 @@ module.exports = exports =
       ]
     ]
   ,
+    id: "openid-connect-signing-keys"
+    title: "OpenID Connect signing keys"
+    description: """
+                 #{since111} The OpenID Connect signing keys of the platform: one sealed row of the platform store, `oauth.signingKeys`, read at each use by every core that applies it (no restart), so that every core publishes the same JWK Set and signs with the same first key. **The first stored key turns OpenID Connect on on every core that applies the row** (the `openid` scope, the discovery document and the JWK Set); a core that keeps its own file keys pins the key (`platform.configStore.localOnly: [oauth.signingKeys]`). A key is generated on the core and sealed under the key root: **no route takes or returns a private key**, the views give the `kid` and the RFC 7638 thumbprint. The generic `PUT` of the key is refused (`409 oauth-signing-keys-use-acts`); its `DELETE` stays. A key that exists already is stored from a core's shell (`node bin/platform-config.js signing-keys adopt`). The same acts from a core's shell: `node bin/platform-config.js signing-keys status | generate | promote <kid> | retire <kid> [--force]`, which works while the API is down. See [OpenID Connect signing keys](/customer-resources/platform-configuration/#openid-connect-signing-keys-one-set-per-platform).
+
+                 The acts (generate, promote, retire) need, in order: the lockdown of `oauthClients` and of the key not set (`403 admin-lockdown-capability`, `admin-lockdown-key`), `config:security` and `oauthClients:write` from a grant at scope `platform` (`403 forbidden`, `data.permission`), the key not pinned on this core (`403 platform-config-pinned`), the refusals of any secret write (`platform-config-secrets-off`, `platform-config-key-root-unset`), and a recent second factor. **The core enforces the waits** (`force: true` lifts every refusal but the full row, and is recorded in the audit and the platform trail, with `overridden`): a promote is refused less than 300 s plus two polls of the platform store after the key was generated, a retire less than `oauth.idTokenTTL` plus two polls plus a minute after the key stopped signing, and both while a core has not loaded the current revision; generate and promote while a core runs a release that does not read the row; the first generate while this core's files hold keys (adopt them first); every act while a change of the key root is declared. Each act answers the view of [Get the signing keys](#get-the-signing-keys), plus `action`, `kid`, `thumbprint`, `rev`, `overridden` when forced, and `warnings` (the first key turns OpenID Connect on; no key left; a forced act during a change of the key root). Recorded under the audit methods `system.oauthSigningKeys.get`, `.generate`, `.promote` and `.retire` (kids and thumbprints only).
+                 """
+    sections: [
+      id: "oauth-signing-keys-get"
+      type: "method"
+      title: "Get the signing keys"
+      http: "GET /system/admin/oauth/signing-keys"
+      description: """
+                   #{since111} The stored keys, the keys this core uses, the waits and each core's readiness. Never a private key.
+
+                   #{credential("config:read", false)}
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "stored"
+          type: "array of objects"
+          description: """
+                       The stored keys, the one that signs first: `{ kid, thumbprint, signing, createdAt, signingSince?, signedUntil? }`; `null` when the row does not open on this core (`storedNotOpened` then says why).
+                       """
+        ,
+          key: "effective"
+          type: "array of objects"
+          description: """
+                       The keys this core uses now: `{ kid, thumbprint, signing, source }`, `source` `store` or `files` (`effectiveProblem` when they do not load).
+                       """
+        ,
+          key: "applied"
+          type: "boolean"
+          description: """
+                       Whether this core applies the stored row; when not, `notApplied` and `notAppliedReason` say why. `pinnedLocal`: this core pins the key.
+                       """
+        ,
+          key: "oidc"
+          type: "boolean"
+          description: """
+                       Whether OpenID Connect is on on this core (it uses at least one key).
+                       """
+        ,
+          key: "waits"
+          type: "object"
+          description: """
+                       `{ publishSeconds, retireSeconds }`, the waits before a promote and a retire, with `idTokenTTL`.
+                       """
+        ,
+          key: "cores"
+          type: "array of objects"
+          description: """
+                       Each core of the platform: `{ coreId, release, readsRow, rev, behind }` (whether its release reads the row, the revision it loaded, whether it is behind the current one).
+                       """
+        ,
+          key: "keyRootChangeDeclared"
+          type: "boolean"
+          description: """
+                       Whether a change of the key root is declared (every act is then refused unless forced).
+                       """
+        ,
+          key: "rev"
+          type: "number"
+          description: """
+                       The current platform revision, for `ifRev`. With a row also `fingerprint`, `updatedAt` and `updatedBy`; and `coreId`, the core that answered.
+                       """
+        ]
+    ,
+      id: "oauth-signing-keys-generate"
+      type: "method"
+      title: "Generate a signing key"
+      http: "POST /system/admin/oauth/signing-keys/generate"
+      description: """
+                   #{since111} A new RSA-3072 key generated on this core, appended to the row: published, not signing (the only key signs at once). At most 4 keys.
+
+                   #{credential("config:write", false)} Also `config:security` and `oauthClients:write` from a grant at scope `platform` (role `owner`). #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "force"
+          type: "boolean"
+          optional: true
+          description: """
+                       `true`: lift the waits and the refusals below but `oauth-signing-keys-full` (recorded).
+                       """
+        ,
+          key: "ifRev"
+          type: "number"
+          optional: true
+          description: """
+                       Act only while the platform revision is this one, else `409 platform-config-rev-moved`.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "kid"
+          type: "string"
+          description: """
+                       The new key's id, with `thumbprint`, and the view of [Get the signing keys](#get-the-signing-keys).
+                       """
+        ]
+      errors: [
+        key: "oauth-signing-keys-full"
+        http: "409"
+        description: """
+                     The row holds 4 keys (`data.max`): retire one first. Not lifted by `force`.
+                     """
+      ,
+        key: "oauth-signing-keys-cores-behind"
+        http: "409"
+        description: """
+                     A core of the platform runs a release that does not read the row (`data.cores`): it would publish a JWK Set without the stored keys. Upgrade it first, or force it.
+                     """
+      ,
+        key: "oauth-signing-keys-files-not-adopted"
+        http: "409"
+        description: """
+                     The first key while this core's files hold some (`data.count`): adopt them first (`signing-keys adopt` on the shell of each core whose files hold keys), or force it.
+                     """
+      ,
+        key: "platform-config-key-root-change-declared"
+        http: "409"
+        description: """
+                     A change of the key root is declared (`data.key`): the row is sealed under the key root. Repeat with `force: true` (warned and recorded), or after the change.
+                     """
+      ,
+        key: "platform-config-secret-unreadable"
+        http: "409"
+        description: """
+                     The stored row does not open on this core (`data.reason`): it is never changed partly. Act through a core that opens it.
+                     """
+      ,
+        key: "platform-config-rev-moved"
+        http: "409"
+        description: """
+                     The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat.
+                     """
+      ]
+    ,
+      id: "oauth-signing-keys-promote"
+      type: "method"
+      title: "Promote a signing key"
+      http: "POST /system/admin/oauth/signing-keys/promote"
+      description: """
+                   #{since111} Moves a key first: it signs from then on; the former one stays published.
+
+                   #{credential("config:write", false)} Also `config:security` and `oauthClients:write` from a grant at scope `platform` (role `owner`). #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "kid"
+          type: "string"
+          description: """
+                       The stored key to promote.
+                       """
+        ,
+          key: "force"
+          type: "boolean"
+          optional: true
+          description: """
+                       `true`: lift the waits and the refusals below (recorded).
+                       """
+        ,
+          key: "ifRev"
+          type: "number"
+          optional: true
+          description: """
+                       Act only while the platform revision is this one, else `409 platform-config-rev-moved`.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "kid"
+          type: "string"
+          description: """
+                       The key promoted, with `thumbprint`, and the view of [Get the signing keys](#get-the-signing-keys).
+                       """
+        ]
+      errors: [
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     The key already signs.
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No stored key has this `kid`.
+                     """
+      ,
+        key: "oauth-signing-key-not-published"
+        http: "409"
+        description: """
+                     Less than 300 s plus two polls of the platform store (`platform.configPollSeconds`) since the key was generated, or a core has not loaded the current revision (`data.secondsLeft`, `data.cores`): relying parties may not hold it yet. Promote it then, or force it.
+                     """
+      ,
+        key: "oauth-signing-keys-cores-behind"
+        http: "409"
+        description: """
+                     A core of the platform runs a release that does not read the row (`data.cores`). Upgrade it first, or force it.
+                     """
+      ,
+        key: "platform-config-key-root-change-declared"
+        http: "409"
+        description: """
+                     A change of the key root is declared (`data.key`). Repeat with `force: true` (warned and recorded), or after the change.
+                     """
+      ,
+        key: "platform-config-rev-moved"
+        http: "409"
+        description: """
+                     The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat.
+                     """
+      ]
+    ,
+      id: "oauth-signing-keys-retire"
+      type: "method"
+      title: "Retire a signing key"
+      http: "POST /system/admin/oauth/signing-keys/retire"
+      description: """
+                   #{since111} Removes a key that does not sign; a key that never signed retires at once. The last key only forced: OpenID Connect is then off on the cores that apply the row, the others use their files' keys again.
+
+                   #{credential("config:write", false)} Also `config:security` and `oauthClients:write` from a grant at scope `platform` (role `owner`). #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "kid"
+          type: "string"
+          description: """
+                       The stored key to retire.
+                       """
+        ,
+          key: "force"
+          type: "boolean"
+          optional: true
+          description: """
+                       `true`: lift the waits and the refusals below (recorded); for a compromised key, retire it now.
+                       """
+        ,
+          key: "ifRev"
+          type: "number"
+          optional: true
+          description: """
+                       Act only while the platform revision is this one, else `409 platform-config-rev-moved`.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "kid"
+          type: "string"
+          description: """
+                       The key retired, with `thumbprint`, and the view of [Get the signing keys](#get-the-signing-keys).
+                       """
+        ]
+      errors: [
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     The key signs while another key is stored: promote another first.
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No stored key has this `kid`.
+                     """
+      ,
+        key: "oauth-signing-key-in-use"
+        http: "409"
+        description: """
+                     Less than `oauth.idTokenTTL` plus two polls plus a minute since the key stopped signing, or a core has not loaded the current revision (it may still sign with it), or the last key (`data.secondsLeft`, `data.last`, `data.cores`). Retire it then, or force it.
+                     """
+      ,
+        key: "platform-config-key-root-change-declared"
+        http: "409"
+        description: """
+                     A change of the key root is declared (`data.key`). Repeat with `force: true` (warned and recorded), or after the change.
+                     """
+      ,
+        key: "platform-config-rev-moved"
+        http: "409"
+        description: """
+                     The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat.
+                     """
+      ]
+    ]
+  ,
     id: "portal"
     title: "Portal"
     description: """
@@ -3990,6 +4304,13 @@ module.exports = exports =
           description: """
                        The whole map, 1 to 16 headers: each name an HTTP token of 1 to 100 characters, each value a text of 1 to 4096 characters without control characters. A refusal quotes neither.
                        """
+        ,
+          key: "force"
+          type: "boolean"
+          optional: true
+          description: """
+                       #{since111} `true`: write the headers although a change of the key root is declared (else `409 platform-config-key-root-change-declared`); recorded in the platform trail. Default `false`.
+                       """
         ]
       result:
         http: "200 OK"
@@ -4029,6 +4350,12 @@ module.exports = exports =
         http: "409"
         description: """
                      This core's configuration files set OTLP headers, which win over a stored value on this core: change them in those files, or write the headers through another core. Nothing is written.
+                     """
+      ,
+        key: "platform-config-key-root-change-declared"
+        http: "409"
+        description: """
+                     #{since111} A change of the key root is declared: the cores still under the other root could not open the headers until switched. Repeat with `force: true`, or after `bin/keys.js change-root finish`. Nothing is written.
                      """
       ]
     ,

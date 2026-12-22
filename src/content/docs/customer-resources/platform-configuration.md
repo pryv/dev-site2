@@ -257,6 +257,7 @@ Each key needs `oauthClients:write` from a grant at scope `platform` and a recen
 
 - The developer settings (terms, limits, audiences) and the metadata documents block, merged with this core's other values, are checked as at boot: a value the check refuses is refused at the write (`400 platform-config-cross-check`).
 - `oauth.clientMetadataDocuments.client.scope` and `client.allowedAudiences` stay in the files (below).
+- From 2.0.0-rc.111 the OpenID Connect signing keys (`oauth.signingKeys`) and the OAuth extension's options (`oauth.extensionOptions`) are sealed platform rows: see [OpenID Connect signing keys](#openid-connect-signing-keys-one-set-per-platform) and [The OAuth extension's options](#the-oauth-extensions-options).
 - What they do: [Token lifetimes and refresh](/customer-resources/auth-oauth2/#token-lifetimes-and-refresh), [What developers may register](/customer-resources/oauth-review/#what-developers-may-register).
 
 #### Cross-account messaging, delegation, shared secrets, setup
@@ -297,7 +298,7 @@ A `PUT` of one of these keys answers `404 unknown-resource`, and a row put strai
 | `oauth.extensionHookTimeoutMs`, `clientMetadataDocuments.client.scope` | read or checked when the routes mount, before the store |
 | `oauth.clientMetadataDocuments.client.allowedAudiences`, `audienceBoundSessions` | per core (the audiences may name each core's own address); from 2.0.0-rc.107 a [per-core row](#per-core-rows-values-of-one-core) may turn `audienceBoundSessions` on for one core |
 | `oauth.grantTypesSupported` | advertised only |
-| `oauth.stateKey`, `signingKeys`, `extensionOptions`; `setup.codeHash`, `setup.printCode` | secrets and per-core settings |
+| `oauth.stateKey`; `setup.codeHash`, `setup.printCode` | secrets and per-core settings (`oauth.signingKeys` and `oauth.extensionOptions` were here until 2.0.0-rc.110: from 2.0.0-rc.111 they are [secrets in the platform store](#openid-connect-signing-keys-one-set-per-platform)) |
 | `cmc.allowedPrivateHosts` | it opens a core's private network to the calls the core makes, as `webhooks.allowedPrivateHosts` |
 | `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs` | each core's scheduling of its loops |
 | `delegation.active` | it wires the guards of the delegation namespace when the workers start: a row would leave a core half switched until a restart |
@@ -757,6 +758,8 @@ From open-pryv.io 2.0.0-rc.109 the platform store can hold some credentials inst
 | `services.mfa.methods.sms.endpoints` | a platform row, and a row of one core that replaces it there | itself: its URLs and headers are sealed together |
 | `sso.providers` (from 2.0.0-rc.110) | a row of one core ([below](#third-party-sign-in-providers-of-a-core)) | itself: each provider's issuer and client secret are sealed together |
 | the telemetry (OTLP) headers (the same) | a row of their own, not a configuration key ([below](#telemetry-headers-bound-to-their-endpoint)) | the stored telemetry endpoint, sealed with them |
+| `oauth.signingKeys` (from 2.0.0-rc.111) | a platform row, written by the core's rotation acts only ([below](#openid-connect-signing-keys-one-set-per-platform)) | itself |
+| `oauth.extensionOptions` (from 2.0.0-rc.111) | a platform row ([below](#the-oauth-extensions-options)) | itself |
 
 What never enters the store, whatever the key: what opens or reaches the store (the rqlite credentials and TLS files, `platform.piiHmacKey`), the database and object-store credentials, the key roots (`auth.keyRoot`, `auth.adminAccessKey`, `core.secretsKey`), the at-rest and ledger keys, the core-to-core and file-token keys, each core's state keys, and the settings that run code or name a path. A write of one answers `404 unknown-resource`.
 
@@ -851,6 +854,39 @@ The [telemetry](/customer-resources/observability/) backend's headers (its crede
 - **Mixed releases: set the headers from the portal or the API only once every core runs this release.** A core of an earlier release cannot open the new form: it logs that it failed to decrypt them and sends no header. After a rollback, run `set-header` from the rolled-back core (it writes the former form, which newer cores still read, unbound).
 - **Headers stored by an earlier release** still apply, unbound: set them again (portal or `set-header`) to bind them.
 - Each core sends them from its next restart, as before.
+
+### OpenID Connect signing keys: one set per platform
+
+From open-pryv.io 2.0.0-rc.111 the [OpenID Connect](/customer-resources/auth-oauth2/) signing keys can be **one sealed row for the whole platform**, `oauth.signingKeys`, generated and rotated by the core. The row is read at each use (discovery, JWK Set, signing, the `openid` gate) and **replaces the list of the files on every core that applies it, without a restart**: every core then publishes the same JWK Set and signs with the same first key, which a relying party needs whenever the core that answers the JWK Set is not the one that signed (a shared `oauth.issuer` in front of several cores, or a per-user issuer whose account moved).
+
+- **The first stored key turns OpenID Connect on on every core that applies the row** (the `openid` scope accepted, the discovery document and the JWK Set served). A platform without signing keys is unchanged until one is generated. A core that keeps its own file keys pins the key (`platform.configStore.localOnly: [oauth.signingKeys]`); a pin with an empty list keeps OpenID Connect off there.
+- **No route takes or returns a private key.** A key is generated on a core (RSA-3072) and sealed under the key root before it is written; the views give the `kid` and the RFC 7638 thumbprint. The generic `PUT /system/admin/platform-config/oauth.signingKeys` is refused (`409 oauth-signing-keys-use-acts`, `data.acts`; its `validateOnly` dry run still answers, with a warning); its `DELETE` stays (its audit record carries the kids and thumbprints removed). A key that exists already is stored from a core's shell only: `signing-keys adopt` (that core's file keys), or `node bin/platform-config.js set --secret oauth.signingKeys` (the whole list; the platform trail records the kids and thumbprints before and after).
+- **Who:** `config:write`, then `config:security` and `oauthClients:write` from a grant at scope `platform` (an owner), a recent second factor; the lockdown of `oauthClients` and of the key refuses the acts. Reading the state needs `config:read`.
+
+The rotation, from the [administration API](/reference-admin/#openid-connect-signing-keys) or a core's shell (`node bin/platform-config.js signing-keys ...`, which works while the API is down); a wizard in the platform portal comes with a later portal release (0.15.0, served by this release, has none):
+
+| Act | API | Does |
+|---|---|---|
+| status | [`GET /system/admin/oauth/signing-keys`](/reference-admin/#get-the-signing-keys) | the stored keys (kid, thumbprint, which signs, times), the keys this core uses and where from, whether it applies the row, the waits, each core's release, whether it reads the row and loaded the current revision, `keyRootChangeDeclared` |
+| generate | [`POST .../generate { force?, ifRev? }`](/reference-admin/#generate-a-signing-key) | a new key appended, published, not signing (the only key signs at once); at most 4 keys (`oauth-signing-keys-full`) |
+| promote | [`POST .../promote { kid, force?, ifRev? }`](/reference-admin/#promote-a-signing-key) | the key moved first: it signs; the former one stays published |
+| retire | [`POST .../retire { kid, force?, ifRev? }`](/reference-admin/#retire-a-signing-key) | a key that does not sign removed; the last one only forced (OpenID Connect off where the row applies, the files' keys again elsewhere) |
+| adopt | shell only: `signing-keys adopt [--force]` | this core's file keys appended, a known kid or key skipped; a key left out because the row is full warns and exits 2 |
+
+**The core enforces the waits.** A promote is refused (`409 oauth-signing-key-not-published`, `data.secondsLeft`, `data.cores`) less than 300 s plus two polls of the platform store (`platform.configPollSeconds`) after the key was generated, or while a core has not loaded the current revision. A retire is refused (`409 oauth-signing-key-in-use`) less than `oauth.idTokenTTL` plus two polls plus a minute after the key stopped signing, or while a core has not loaded the current revision; a key that never signed retires at once. Generate and promote are refused while a core runs a release that does not read the row (`409 oauth-signing-keys-cores-behind`: it would publish a JWK Set without the stored keys), and the first generate while this core's files hold keys (`409 oauth-signing-keys-files-not-adopted`: adopt them first). `force: true` (`--force`) lifts all of these but the full row (a compromised key: retire it now), and is recorded in the audit and the platform trail. A row this core cannot open is never changed partly (`409 platform-config-secret-unreadable`). **While a [change of the key root](/customer-resources/administrators/#changing-the-key-root) is declared, every act (adopt included) is refused** (`409 platform-config-key-root-change-declared`) unless forced, as any write of a platform secret; the forced act is warned and recorded (`keyRootChangeDeclared`).
+
+**Moving file keys into the store:** run `node bin/platform-config.js signing-keys adopt` on the shell of each core whose files hold keys, one after the other, within `oauth.idTokenTTL` (a core not adopted yet signs with the stored first key while the id_tokens it signed itself are no longer published; or pin the key on it until its turn); then generate, promote and retire the adopted keys; remove the file lines one release later. A platform with no key has nothing to move: the first generate turns OpenID Connect on.
+
+**Upgrade and rollback.** Upgrade every core before the first generate (refused otherwise, `oauth-signing-keys-cores-behind`). A core rolled back to an earlier release ignores the row and uses its file keys again (OpenID Connect off on it without any), and its id_tokens are not in the other cores' JWK Set: pin the key on it first. The core-info row of each core lists `features: ['platform-signing-keys']`. Recorded under the audit methods `system.oauthSigningKeys.get`, `.generate`, `.promote`, `.retire` and the platform-trail acts `admin.cli.oauthSigningKeys.generate`, `.promote`, `.retire`, `.adopt` (kids and thumbprints only). Without a row, or on a core that pins the key, the files' list is rotated by hand in three restarts, as before (upstream: [docs/oauth2.md, `signingKeys`](https://github.com/pryv/open-pryv.io/blob/master/docs/oauth2.md#signingkeys-idtokenttl-openid-connect)).
+
+### The OAuth extension's options
+
+From open-pryv.io 2.0.0-rc.111 `oauth.extensionOptions`, handed as is to the [OAuth extension](/customer-resources/auth-oauth2/) of registry clients, can be a sealed platform row too: owner only, a recent second factor, write-only (`config:security` and `oauthClients:write` at scope `platform`). Plain JSON, at most 16 KiB serialised and 8 levels deep, no member named `__proto__`, `constructor` or `prototype`, no member name holding `:` (the configuration's path separator).
+
+- **The row replaces the files' options whole at the next start of the workers** (read when the routes mount, through the [boot cache](#the-boot-cache); [restart the workers](#restarting-the-workers-of-a-core)).
+- **The extension cannot check them at the write**: a value it refuses stops the workers at their next start. Restart one core first.
+- A core whose extension needs other options pins the key (`platform.configStore.localOnly: [oauth.extensionOptions]`).
+- Set with the generic [`PUT /system/admin/platform-config/oauth.extensionOptions`](/reference-admin/#set-a-platform-configuration-key), or a core's shell: `node bin/platform-config.js set --secret oauth.extensionOptions --value-file <file>`, or copied from a core's files with `seed --with-secrets --keys oauth.extensionOptions`.
 
 ### Secrets from a core's shell
 

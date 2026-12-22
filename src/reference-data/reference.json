@@ -13453,7 +13453,7 @@
       {
         "id": "platform-config",
         "title": "Platform configuration",
-        "description": "From open-pryv.io 2.0.0-rc.92. The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.\n\nKeys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97); from 2.0.0-rc.100 the sign-in pages, allow-lists and the portal's address: `service.account`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`, `access.defaultAuthUrl`, `access.trustedAuthUrls`, `access.returnOrigins`, `access.logoHosts`, `oauth.consentUrl`, `oauth.logoHosts` (capability `oauthClients`), `portal.site`, `portal.url`, `portal.cors.allowedOrigins`, `portal.customCapabilities` (all `appliesAt: live`; all but `portal.customCapabilities` `ownerOnly`, with a recent second factor); from 2.0.0-rc.101 the data policy, one key per setting: `versioning.forceKeepHistory`, `versioning.deletionMode`, `uploads.maxSizeMb`, `uploads.maxFiles`, `webhooks.minIntervalMs`, `webhooks.maxRetries`, `webhooks.maxPerAccess`, `webhooks.maxPerUser`, `webhooks.maxScopes`, `webhooks.requestTimeoutMs`, `accessTracking.isActive`, `user-account.delete`, `updates.ignoreProtectedFields`, `auth.usernameChangeLimit`, `account.maxEmails`, the `account.emailVerification.*` settings, `account.storageUsed.intervalHours`, the `account.autoDeletion.*` settings, `managedStorage.onUserDelete` and `managedStorage.retentionDays` (capability `managedStorage`), `accountErasure.ledger.retentionDays`. `ownerOnly` with a recent second factor: `versioning.*`, `accessTracking.isActive`, `user-account.delete`, `auth.usernameChangeLimit`, every `account.autoDeletion.*` key, `managedStorage.*`, `accountErasure.ledger.retentionDays`; a recent second factor only: `account.emailVerification.requireAtRegistration` and the limits of the unauthenticated mail paths (`registrationCodesPerIpPerHour`, `addressesPerAccountPerDay`, `resendCooldownMs`, `registrationCodeResendCooldownMs`, which the store cannot set to 0). `appliesAt: restart`: `uploads.*`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`; the others `live`. See [Data policy](/customer-resources/platform-configuration/#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy).\n\nFrom open-pryv.io 2.0.0-rc.103. The services settings, one key per setting: mail (`services.email.enabled`, the `services.email.send...` switches, `maxPerHour`, the `...Template` names, `templateLinkHosts`, `from.name`, `from.address`), Let's Encrypt (`letsEncrypt.enabled`, `staging`, `email`, `renewBeforeDays`), OAuth (capability `oauthClients`: `oauth.accessTokenTTL`, `refreshTokenTTL`, `refreshReuseGraceSeconds`, `refreshRetireGraceSeconds`, `idTokenTTL`, `developerTerms` as one value `{ url, version }`, `clientRegistration.limits.appsPerAccount`, `clientRegistration.limits.creationsPerDay`, `clientRegistration.audiences`, each `clientMetadataDocuments` setting but `client.scope` and `client.allowedAudiences`), cross-account messaging (`cmc.trustedPeers`, `cmc.allowedPeerHosts`, the `cmc.memberAccess` budgets and lifetimes, `allowNameOnly`), delegation (`delegation.maxPendingInvitesReceived`, `maxPendingInvitesSent`, `accountCreation.followRegistrationPolicy`, `accountCreation.maxPerDay`), shared secrets (`sharedSecrets.enabled`, `maxSizeBytes`, `maxTtl`) and setup (`setup.codeTtlHours`, `setup.registrationWhilePending`). `ownerOnly` with a recent second factor: the template names, `templateLinkHosts`, `from.*`, `letsEncrypt.enabled` and `staging`, `oauth.accessTokenTTL`, `refreshTokenTTL`, `clientRegistration.audiences`, every `clientMetadataDocuments` key, `cmc.trustedPeers`, `cmc.allowedPeerHosts`, `delegation.accountCreation.followRegistrationPolicy`, `sharedSecrets.enabled`, `setup.*`; a recent second factor only: the mail switches, `maxPerHour` (at least 1), `letsEncrypt.email`, `renewBeforeDays` (7 to 60), the other OAuth keys, `cmc.memberAccess.minTtl`, `maxTtl`, `allowNameOnly`, `delegation.accountCreation.maxPerDay`, `sharedSecrets.maxTtl`. `appliesAt: restart`: `services.email.from.*`, `cmc.memberAccess.defaultTtl`, `minTtl`, `maxTtl`, `allowNameOnly`; the others `live` (the master applies the Let's Encrypt keys at its next check of the store, without a restart). The files are a floor for `letsEncrypt.enabled`: a row `true` is not applied on a core without a usable `letsEncrypt.atRestKey`, a row `false` on a core whose files say `true` (`notApplied`). See [Services](/customer-resources/platform-configuration/#services-mail-certificates-oauth-messaging-delegation-shared-secrets-setup).\n\nFrom open-pryv.io 2.0.0-rc.104. The sign-in policy, 25 keys, every one `ownerOnly` with a recent second factor, `appliesAt: live`, shown in clear: `auth.passwordComplexityMinLength` (0 to 64), `auth.passwordComplexityMinCharCategories` (0 to 4), `auth.passwordPreventReuseHistoryLength` (0 to 50), `auth.passwordAgeMinDays` (0 to 365), `auth.passwordAgeMaxDays` (0, or 30 to 3650); `auth.passwordAttempts.freeFailures` (0 to 5), `.baseSeconds` (2 to 300), `.maxSeconds` (300 to 86400), `.windowSeconds` (900 to 86400), `.perIp.maxFailures` (3 to 30), `.perIp.windowSeconds` (900 to 86400); `auth.sessionMaxAge` (5 minutes to 365 days, ms), `auth.passwordResetRequestMaxAge` (5 minutes to 7 days, ms); `auth.trustedApps`; `admin.session.ttlMinutes` (5 to 1440), `admin.session.stepUpMinutes` (1 to 60), `admin.session.requireMfa` (`true` only); `services.mfa.active`, `services.mfa.methods.totp.active` (`true` only), `services.mfa.allowLoginWhenMethodInactive` (`false` only), `services.mfa.attempts.perSession` (1 to 5), `.perAccountWindowSeconds` (900 to 86400), `.backoff.freeFailures` (0 to 3), `.backoff.baseSeconds` (2 to 300), `.backoff.maxSeconds` (300 to 86400). **A core's own minimum:** every key but `auth.trustedApps` has an order (`floor` in the entry); a row laxer than the value this core's operator set (any layer but the store and the shipped defaults) is not applied here (`notApplied`, `clampedBy`), and a write is never refused for it. A row cannot hold a limiter laxer than the shipped default, the second factor off, an expiry within 30 days, nor a trusted-apps entry trusting every origin or near any (`*.com`, `*.co.uk`, `*.github.io`, ...). `auth.trustedApps` replaces each core's list whole (a core that keeps its own pins it); its line stays in each core's files. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum).\n\nFrom open-pryv.io 2.0.0-rc.106. `hostings`, the regions > zones > hostings hierarchy that [Get hostings](/reference-system/#get-hostings) lists and that the `region:`, `zone:` and `hosting:` scopes of administrator grants and the regions of OAuth clients and publishers are matched against: one row, `ownerOnly` with a recent second factor, `appliesAt: live`. The stored value **replaces** the files' whole `hostings` value on every core, it is never merged with it (a region the row leaves out is gone); removing the row gives each core its files' value back. Value: `{ regions: { <region>: { name?, localizedName?, zones: { <zone>: { name?, localizedName?, hostings: { <hosting>: { name?, description?, localizedDescription?, url? } } } } } } }`, 1 to 32 regions, 0 to 32 zones and hostings per node, keys of 1 to 64 of `A-Z a-z 0-9 . _ -` starting with a letter or a digit, texts of 1 to 200 characters, localized texts by language code (at most 20); `available` and `availableCore` are accepted and ignored. A zone key listed in two regions, or a hosting key in two zones, is refused with the schema errors (`400 invalid-parameters-format`, `data.errors`). **In-use guard:** a write (also with `validateOnly`), the removal of the row or a seed that would leave a core's hosting (`core.hosting`, `default` when unset) or an active administrator grant's scope out of the hierarchy answers `409 platform-config-in-use`; OAuth clients and publishers restricted to a region the new hierarchy drops are not refused, the answer's `warnings` counts them. `core.hosting` stays each core's own setting (in its files, or From open-pryv.io 2.0.0-rc.107. a per-core row of that core). See [The hostings hierarchy](/customer-resources/platform-configuration/#the-hostings-hierarchy).\n\nFrom open-pryv.io 2.0.0-rc.107. **Values of one core:** the per-core keys (`core.hosting`, the limits, processes, DNS server and caches of a core) are not platform keys: they are held as rows of one core, through [Per-core configuration](#per-core-configuration), and a write of one here answers `404 unknown-resource`. `services.email.from.name` and `services.email.from.address` accept both a platform row and a row of one core (`perCore: true` in the list).\n\nFrom open-pryv.io 2.0.0-rc.108. **Keys read before the store answers** (`early: true` in the list): `integrity.isActive.events`, `integrity.isActive.attachments` [restart] and `integrity.isActive.accesses` [host-restart], `true` only (turning a check off stays a file line), `ownerOnly` with a recent second factor. Each process of a core reads them when it starts, before the platform store answers: a row applies through that core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache), at the next start of the processes that read it; a core without a boot cache (`platform.configStore.cacheFile: false`) lists the row as `notApplied`. **Account limits**, a recent second factor, `appliesAt: live`: `limits.account.maxEvents` (0 to 1000000000), `limits.account.maxAttachmentBytes` (0 to 10^15), `limits.account.maxAccesses` (0 to 10000000; 0 is off, as shipped), `limits.fields.maxClientDataBytes` (1024 to 100000000), `limits.fields.maxDescriptionBytes` (256 to 100000000), `limits.accesses.maxPermissions` (10 to 100000), `limits.events.maxAttachments` (1 to 10000), `limits.events.maxContentBytes` (1024 to 10^10); a quota of events or attachment bytes is not applied on a core whose data store cannot count it, or that runs a data store of its own (`notApplied`). **Values the boot requires** (`service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `auth.trustedApps`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`): removing the row of one answers `409 core-config-boot-required` unless `force=true` (see [Delete a platform configuration key](#delete-a-platform-configuration-key)).\n\nFrom open-pryv.io 2.0.0-rc.108. **Hosted sites and adapter routes**, `ownerOnly` with a recent second factor, `appliesAt: restart`: `hostedSites` (`{ <name>: { proxy, headers?, frameAncestors?, hsts?, forwardQuery? } }`, 1 to 20 proxied sites to a public `https://` host, no `static`; `headers` limited to `cache-control`, `content-security-policy`, `cross-origin-embedder-policy`, `cross-origin-opener-policy`, `cross-origin-resource-policy`, `permissions-policy`, `x-robots-tag`; `frameAncestors` `'self'`, `'none'` alone or `https://` origins without wildcard; `hsts` `auto` or `always`) and `adapterRoutes` (`{ <name>: { paths } }`, 1 to 50 routes; `upstream`, `maxBodyBytes` and `idleTimeoutMs` stay in each core's files). Each row merges by name with each core's files and only adds: a core whose files hold a site of one of the row's names does not apply the `hostedSites` row (`notApplied`; a write through it answers `400 platform-config-cross-check`), a route without an upstream in a core's files is not served there, and an `adapterRoutes` row none of whose routes has one there is not applied there. A site name already held by an account, a core id, a name a core answers itself or a DNS record answers `409 hosted-site-name-in-use`. A row site a core's boot checks refuse is left out there, never stopping the boot. See [Hosted sites and adapter routes](/customer-resources/platform-configuration/#hosted-sites-and-adapter-routes).\n\nFrom open-pryv.io 2.0.0-rc.109. **The second factor by SMS**, `ownerOnly` with a recent second factor, `appliesAt: live`: `services.mfa.defaultMethod` (`totp`, `sms`), `services.mfa.methods.sms.active`, `.mode` (`single`, `challenge-verify`), `.contentKeys` (up to 20 names), `.codeLength` (6 to 10, higher is stricter), `.codeTtlSeconds` (30 to 3600, lower is stricter), `.sendLimits.minIntervalSeconds` (1 to 3600, higher is stricter), `.sendLimits.perUserPerHour` (1 to 1000), `.perCorePerHour` (1 to 1000000), `.perDestinationPerDay` (1 to 1000) (lower is stricter; 0, off, stays a line of the files); a core's own stricter value stays for those with an order (`floor`, `clampedBy`), the others replace the files' value. Checked as at boot (`400 platform-config-cross-check`). And the **secret** `services.mfa.methods.sms.endpoints` (`{ single }` or `{ challenge, verify }`, per endpoint `url` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `[::1]`, without credentials), `method` (`POST`, `GET`), `body` (a text), `headers` (up to 30), and `verify.success`), which replaces the files' endpoints whole and accepts a row of one core too (`perCore: true`). The legacy `services.mfa.sms.*` and `services.mfa.mode` stay in the files. See [Second factor by SMS](/customer-resources/platform-configuration/#second-factor-by-sms).\n\nFrom open-pryv.io 2.0.0-rc.109. **Secrets** (`secret: true` in the list): stored **sealed** (AES-256-GCM, the row named in the authenticated data, padded), never answered by any route: the views give a fingerprint instead (see the list below). A secret of the whole platform is sealed under a key derived from `auth.keyRoot` (written only while `auth.keyRoot` is set on the core written through, else `409 platform-config-key-root-unset`); a row of one core under that core's `core.secretsKey`. Writes and removals are owner only (`config:security`, `coreConfig:security` for a row of one core) with a recent second factor; a core with `platform.configStore.secrets: false` applies none, caches none and refuses those written through it (`403 platform-config-secrets-off`). The history keeps fingerprints and never reverts a secret; the seed never copies one (skipped with the reason; `bin/platform-config.js seed --with-secrets` on the core's shell does). Writing the same value again seals it again (new revision, same fingerprint): it repairs a row reported `secret-key` or `secret-damaged`. The platform trail records `secret: true` and `before` / `after` as `{ set, fingerprint }`, never a value. See [Secrets in the platform store](/customer-resources/platform-configuration/#secrets-in-the-platform-store).\n\n**Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` (From open-pryv.io 2.0.0-rc.108. except `integrity.isActive.*`, above) and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`; From open-pryv.io 2.0.0-rc.109. `smtp.host`, `smtp.port`, `smtp.secure`, `smtp.auth`, `url` and `key` take a [row of one core](#per-core-configuration), never a platform row), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys`, `extensionOptions`, `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. From open-pryv.io 2.0.0-rc.109. Whatever the key, never: what opens or reaches the store (`storages.engines.rqlite.auth.*`, `.tls.*`, `platform.piiHmacKey`), the database and object-store credentials, `auth.keyRoot`, `auth.adminAccessKey`, `core.secretsKey`, the at-rest and ledger keys, `cluster.peerKey`, `auth.filesReadTokenSecret`, `oauth.stateKey`, `sso.stateKey`, and the settings that run code or name a path. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).\n\n**Only lengthens** (From open-pryv.io 2.0.0-rc.101.): a write that lowers the row in force of `accountErasure.ledger.retentionDays` (0 is forever, so 0 to a number of days is a lowering), or deletes it, answers `409 platform-config-lengthen-only`; only `bin/platform-config.js --shorten-ledger-retention`, from a core's shell, lowers or removes it, recorded in that core's platform trail. See [The erasure ledger's retention only lengthens](/customer-resources/platform-configuration/#the-erasure-ledgers-retention-only-lengthens).\n\n**Lockout guard** (from open-pryv.io 2.0.0-rc.100): a write (also with `validateOnly`) or a deletion of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` after which the core that answers would no longer accept the request's own `Origin` is refused, `409 would-lock-out`. Not for the admin key, a request without `Origin`, nor a page of the core's own origin. It speaks for the core that answers: another core accepts by its own files and rows. From open-pryv.io 2.0.0-rc.104. Two more cases, also at the seed: a value of `auth.trustedApps` that no longer trusts the portal (`pryv-platform-portal`) from the request's origin (an administrator or setup session; the removal is checked against this core's own files), and a write of `admin.session.requireMfa` or `services.mfa.active` by an administrator session whose sign-in did not pass a second factor (except `services.mfa.active: true` through the session's home core where the second factor is off). They keep administrators from locking themselves out; the owner permission, the second factor, the audit and the history are the controls.\n\n**When a change applies** (`appliesAt`): `live`, at once; `restart`, read by the workers when they start ([Restart a core's workers](#restart-a-cores-workers) applies it, from 2.0.0-rc.99); `host-restart` (from 2.0.0-rc.99), read by the master process when it starts: restart the service on the host. No key of 2.0.0-rc.99 is `host-restart`. From 2.0.0-rc.99 the master process loads the platform store's values too, right after it reaches the store.\n\nFrom 2.0.0-rc.99: a key marked `ownerOnly` also needs `config:security` from a grant at scope `platform` (role `owner`; no key of 2.0.0-rc.99 is marked, the keys of 2.0.0-rc.100 above are); a write of the value the row already holds changes nothing (same revision, no history entry, no restart asked); the last 100 changes are kept ([List the platform configuration history](#list-the-platform-configuration-history)).\n\nFrom 2.0.0-rc.93: a write of a key of another capability than `config` also needs that capability's `:write` permission from a grant at scope `platform` (`oauthClients:write`: in practice an owner); a key this core pins to its own files (`platform.configStore.localOnly`) is not written through this core; `ifRev` makes a write conditional on the platform revision.",
+        "description": "From open-pryv.io 2.0.0-rc.92. The platform-wide settings held in the platform store: a stored value replaces the files' value on every core; deleting it gives each core its local value back. See [Platform configuration](/customer-resources/platform-configuration/). Answers carry `Cache-Control: no-store`. The writes are recorded in the platform trail with the values before and after; the reads are not audited.\n\nKeys: `service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `service.assets.definitions` (from 2.0.0-rc.92); `oauth.clientRegistration.mode`, `oauth.clientRegistration.whoMayRegister`, `oauth.clientRegistration.levels.<nonValidated|publisherValidated|appValidated>.<consent|scopeTemplate|maxGrants>` (capability `oauthClients`), `portal.spaces`, `portal.modules.disabled`, `portal.modules.order` (from 2.0.0-rc.93); `managedStorage.userAccess.permissions` (capability `managedStorage`, from 2.0.0-rc.97); from 2.0.0-rc.100 the sign-in pages, allow-lists and the portal's address: `service.account`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`, `access.defaultAuthUrl`, `access.trustedAuthUrls`, `access.returnOrigins`, `access.logoHosts`, `oauth.consentUrl`, `oauth.logoHosts` (capability `oauthClients`), `portal.site`, `portal.url`, `portal.cors.allowedOrigins`, `portal.customCapabilities` (all `appliesAt: live`; all but `portal.customCapabilities` `ownerOnly`, with a recent second factor); from 2.0.0-rc.101 the data policy, one key per setting: `versioning.forceKeepHistory`, `versioning.deletionMode`, `uploads.maxSizeMb`, `uploads.maxFiles`, `webhooks.minIntervalMs`, `webhooks.maxRetries`, `webhooks.maxPerAccess`, `webhooks.maxPerUser`, `webhooks.maxScopes`, `webhooks.requestTimeoutMs`, `accessTracking.isActive`, `user-account.delete`, `updates.ignoreProtectedFields`, `auth.usernameChangeLimit`, `account.maxEmails`, the `account.emailVerification.*` settings, `account.storageUsed.intervalHours`, the `account.autoDeletion.*` settings, `managedStorage.onUserDelete` and `managedStorage.retentionDays` (capability `managedStorage`), `accountErasure.ledger.retentionDays`. `ownerOnly` with a recent second factor: `versioning.*`, `accessTracking.isActive`, `user-account.delete`, `auth.usernameChangeLimit`, every `account.autoDeletion.*` key, `managedStorage.*`, `accountErasure.ledger.retentionDays`; a recent second factor only: `account.emailVerification.requireAtRegistration` and the limits of the unauthenticated mail paths (`registrationCodesPerIpPerHour`, `addressesPerAccountPerDay`, `resendCooldownMs`, `registrationCodeResendCooldownMs`, which the store cannot set to 0). `appliesAt: restart`: `uploads.*`, `accessTracking.isActive`, `account.storageUsed.intervalHours`, `account.autoDeletion.sweepIntervalMs`; the others `live`. See [Data policy](/customer-resources/platform-configuration/#data-policy-what-is-kept-uploads-webhooks-and-the-account-policy).\n\nFrom open-pryv.io 2.0.0-rc.103. The services settings, one key per setting: mail (`services.email.enabled`, the `services.email.send...` switches, `maxPerHour`, the `...Template` names, `templateLinkHosts`, `from.name`, `from.address`), Let's Encrypt (`letsEncrypt.enabled`, `staging`, `email`, `renewBeforeDays`), OAuth (capability `oauthClients`: `oauth.accessTokenTTL`, `refreshTokenTTL`, `refreshReuseGraceSeconds`, `refreshRetireGraceSeconds`, `idTokenTTL`, `developerTerms` as one value `{ url, version }`, `clientRegistration.limits.appsPerAccount`, `clientRegistration.limits.creationsPerDay`, `clientRegistration.audiences`, each `clientMetadataDocuments` setting but `client.scope` and `client.allowedAudiences`), cross-account messaging (`cmc.trustedPeers`, `cmc.allowedPeerHosts`, the `cmc.memberAccess` budgets and lifetimes, `allowNameOnly`), delegation (`delegation.maxPendingInvitesReceived`, `maxPendingInvitesSent`, `accountCreation.followRegistrationPolicy`, `accountCreation.maxPerDay`), shared secrets (`sharedSecrets.enabled`, `maxSizeBytes`, `maxTtl`) and setup (`setup.codeTtlHours`, `setup.registrationWhilePending`). `ownerOnly` with a recent second factor: the template names, `templateLinkHosts`, `from.*`, `letsEncrypt.enabled` and `staging`, `oauth.accessTokenTTL`, `refreshTokenTTL`, `clientRegistration.audiences`, every `clientMetadataDocuments` key, `cmc.trustedPeers`, `cmc.allowedPeerHosts`, `delegation.accountCreation.followRegistrationPolicy`, `sharedSecrets.enabled`, `setup.*`; a recent second factor only: the mail switches, `maxPerHour` (at least 1), `letsEncrypt.email`, `renewBeforeDays` (7 to 60), the other OAuth keys, `cmc.memberAccess.minTtl`, `maxTtl`, `allowNameOnly`, `delegation.accountCreation.maxPerDay`, `sharedSecrets.maxTtl`. `appliesAt: restart`: `services.email.from.*`, `cmc.memberAccess.defaultTtl`, `minTtl`, `maxTtl`, `allowNameOnly`; the others `live` (the master applies the Let's Encrypt keys at its next check of the store, without a restart). The files are a floor for `letsEncrypt.enabled`: a row `true` is not applied on a core without a usable `letsEncrypt.atRestKey`, a row `false` on a core whose files say `true` (`notApplied`). See [Services](/customer-resources/platform-configuration/#services-mail-certificates-oauth-messaging-delegation-shared-secrets-setup).\n\nFrom open-pryv.io 2.0.0-rc.104. The sign-in policy, 25 keys, every one `ownerOnly` with a recent second factor, `appliesAt: live`, shown in clear: `auth.passwordComplexityMinLength` (0 to 64), `auth.passwordComplexityMinCharCategories` (0 to 4), `auth.passwordPreventReuseHistoryLength` (0 to 50), `auth.passwordAgeMinDays` (0 to 365), `auth.passwordAgeMaxDays` (0, or 30 to 3650); `auth.passwordAttempts.freeFailures` (0 to 5), `.baseSeconds` (2 to 300), `.maxSeconds` (300 to 86400), `.windowSeconds` (900 to 86400), `.perIp.maxFailures` (3 to 30), `.perIp.windowSeconds` (900 to 86400); `auth.sessionMaxAge` (5 minutes to 365 days, ms), `auth.passwordResetRequestMaxAge` (5 minutes to 7 days, ms); `auth.trustedApps`; `admin.session.ttlMinutes` (5 to 1440), `admin.session.stepUpMinutes` (1 to 60), `admin.session.requireMfa` (`true` only); `services.mfa.active`, `services.mfa.methods.totp.active` (`true` only), `services.mfa.allowLoginWhenMethodInactive` (`false` only), `services.mfa.attempts.perSession` (1 to 5), `.perAccountWindowSeconds` (900 to 86400), `.backoff.freeFailures` (0 to 3), `.backoff.baseSeconds` (2 to 300), `.backoff.maxSeconds` (300 to 86400). **A core's own minimum:** every key but `auth.trustedApps` has an order (`floor` in the entry); a row laxer than the value this core's operator set (any layer but the store and the shipped defaults) is not applied here (`notApplied`, `clampedBy`), and a write is never refused for it. A row cannot hold a limiter laxer than the shipped default, the second factor off, an expiry within 30 days, nor a trusted-apps entry trusting every origin or near any (`*.com`, `*.co.uk`, `*.github.io`, ...). `auth.trustedApps` replaces each core's list whole (a core that keeps its own pins it); its line stays in each core's files. See [Sign-in policy and a core's own minimum](/customer-resources/platform-configuration/#sign-in-policy-and-a-cores-own-minimum).\n\nFrom open-pryv.io 2.0.0-rc.106. `hostings`, the regions > zones > hostings hierarchy that [Get hostings](/reference-system/#get-hostings) lists and that the `region:`, `zone:` and `hosting:` scopes of administrator grants and the regions of OAuth clients and publishers are matched against: one row, `ownerOnly` with a recent second factor, `appliesAt: live`. The stored value **replaces** the files' whole `hostings` value on every core, it is never merged with it (a region the row leaves out is gone); removing the row gives each core its files' value back. Value: `{ regions: { <region>: { name?, localizedName?, zones: { <zone>: { name?, localizedName?, hostings: { <hosting>: { name?, description?, localizedDescription?, url? } } } } } } }`, 1 to 32 regions, 0 to 32 zones and hostings per node, keys of 1 to 64 of `A-Z a-z 0-9 . _ -` starting with a letter or a digit, texts of 1 to 200 characters, localized texts by language code (at most 20); `available` and `availableCore` are accepted and ignored. A zone key listed in two regions, or a hosting key in two zones, is refused with the schema errors (`400 invalid-parameters-format`, `data.errors`). **In-use guard:** a write (also with `validateOnly`), the removal of the row or a seed that would leave a core's hosting (`core.hosting`, `default` when unset) or an active administrator grant's scope out of the hierarchy answers `409 platform-config-in-use`; OAuth clients and publishers restricted to a region the new hierarchy drops are not refused, the answer's `warnings` counts them. `core.hosting` stays each core's own setting (in its files, or From open-pryv.io 2.0.0-rc.107. a per-core row of that core). See [The hostings hierarchy](/customer-resources/platform-configuration/#the-hostings-hierarchy).\n\nFrom open-pryv.io 2.0.0-rc.107. **Values of one core:** the per-core keys (`core.hosting`, the limits, processes, DNS server and caches of a core) are not platform keys: they are held as rows of one core, through [Per-core configuration](#per-core-configuration), and a write of one here answers `404 unknown-resource`. `services.email.from.name` and `services.email.from.address` accept both a platform row and a row of one core (`perCore: true` in the list).\n\nFrom open-pryv.io 2.0.0-rc.108. **Keys read before the store answers** (`early: true` in the list): `integrity.isActive.events`, `integrity.isActive.attachments` [restart] and `integrity.isActive.accesses` [host-restart], `true` only (turning a check off stays a file line), `ownerOnly` with a recent second factor. Each process of a core reads them when it starts, before the platform store answers: a row applies through that core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache), at the next start of the processes that read it; a core without a boot cache (`platform.configStore.cacheFile: false`) lists the row as `notApplied`. **Account limits**, a recent second factor, `appliesAt: live`: `limits.account.maxEvents` (0 to 1000000000), `limits.account.maxAttachmentBytes` (0 to 10^15), `limits.account.maxAccesses` (0 to 10000000; 0 is off, as shipped), `limits.fields.maxClientDataBytes` (1024 to 100000000), `limits.fields.maxDescriptionBytes` (256 to 100000000), `limits.accesses.maxPermissions` (10 to 100000), `limits.events.maxAttachments` (1 to 10000), `limits.events.maxContentBytes` (1024 to 10^10); a quota of events or attachment bytes is not applied on a core whose data store cannot count it, or that runs a data store of its own (`notApplied`). **Values the boot requires** (`service.name`, `service.home`, `service.support`, `service.terms`, `service.eventTypes`, `auth.trustedApps`, `auth.passwordResetPageURL`, `auth.emailVerificationPageURL`): removing the row of one answers `409 core-config-boot-required` unless `force=true` (see [Delete a platform configuration key](#delete-a-platform-configuration-key)).\n\nFrom open-pryv.io 2.0.0-rc.108. **Hosted sites and adapter routes**, `ownerOnly` with a recent second factor, `appliesAt: restart`: `hostedSites` (`{ <name>: { proxy, headers?, frameAncestors?, hsts?, forwardQuery? } }`, 1 to 20 proxied sites to a public `https://` host, no `static`; `headers` limited to `cache-control`, `content-security-policy`, `cross-origin-embedder-policy`, `cross-origin-opener-policy`, `cross-origin-resource-policy`, `permissions-policy`, `x-robots-tag`; `frameAncestors` `'self'`, `'none'` alone or `https://` origins without wildcard; `hsts` `auto` or `always`) and `adapterRoutes` (`{ <name>: { paths } }`, 1 to 50 routes; `upstream`, `maxBodyBytes` and `idleTimeoutMs` stay in each core's files). Each row merges by name with each core's files and only adds: a core whose files hold a site of one of the row's names does not apply the `hostedSites` row (`notApplied`; a write through it answers `400 platform-config-cross-check`), a route without an upstream in a core's files is not served there, and an `adapterRoutes` row none of whose routes has one there is not applied there. A site name already held by an account, a core id, a name a core answers itself or a DNS record answers `409 hosted-site-name-in-use`. A row site a core's boot checks refuse is left out there, never stopping the boot. See [Hosted sites and adapter routes](/customer-resources/platform-configuration/#hosted-sites-and-adapter-routes).\n\nFrom open-pryv.io 2.0.0-rc.109. **The second factor by SMS**, `ownerOnly` with a recent second factor, `appliesAt: live`: `services.mfa.defaultMethod` (`totp`, `sms`), `services.mfa.methods.sms.active`, `.mode` (`single`, `challenge-verify`), `.contentKeys` (up to 20 names), `.codeLength` (6 to 10, higher is stricter), `.codeTtlSeconds` (30 to 3600, lower is stricter), `.sendLimits.minIntervalSeconds` (1 to 3600, higher is stricter), `.sendLimits.perUserPerHour` (1 to 1000), `.perCorePerHour` (1 to 1000000), `.perDestinationPerDay` (1 to 1000) (lower is stricter; 0, off, stays a line of the files); a core's own stricter value stays for those with an order (`floor`, `clampedBy`), the others replace the files' value. Checked as at boot (`400 platform-config-cross-check`). And the **secret** `services.mfa.methods.sms.endpoints` (`{ single }` or `{ challenge, verify }`, per endpoint `url` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `[::1]`, without credentials), `method` (`POST`, `GET`), `body` (a text), `headers` (up to 30), and `verify.success`), which replaces the files' endpoints whole and accepts a row of one core too (`perCore: true`). The legacy `services.mfa.sms.*` and `services.mfa.mode` stay in the files. See [Second factor by SMS](/customer-resources/platform-configuration/#second-factor-by-sms).\n\nFrom open-pryv.io 2.0.0-rc.109. **Secrets** (`secret: true` in the list): stored **sealed** (AES-256-GCM, the row named in the authenticated data, padded), never answered by any route: the views give a fingerprint instead (see the list below). A secret of the whole platform is sealed under a key derived from `auth.keyRoot` (written only while `auth.keyRoot` is set on the core written through, else `409 platform-config-key-root-unset`); a row of one core under that core's `core.secretsKey`. Writes and removals are owner only (`config:security`, `coreConfig:security` for a row of one core) with a recent second factor; a core with `platform.configStore.secrets: false` applies none, caches none and refuses those written through it (`403 platform-config-secrets-off`). The history keeps fingerprints and never reverts a secret; the seed never copies one (skipped with the reason; `bin/platform-config.js seed --with-secrets` on the core's shell does). Writing the same value again seals it again (new revision, same fingerprint): it repairs a row reported `secret-key` or `secret-damaged`. The platform trail records `secret: true` and `before` / `after` as `{ set, fingerprint }`, never a value. See [Secrets in the platform store](/customer-resources/platform-configuration/#secrets-in-the-platform-store).\n\nFrom open-pryv.io 2.0.0-rc.111. **OpenID Connect signing keys and the OAuth extension's options**, platform secrets of capability `oauthClients`, owner only with a recent second factor: `oauth.signingKeys` (`appliesAt: live`: read at each use, it replaces the list of the files on every core that applies it; the first stored key turns OpenID Connect on there) is written only through the acts of [OpenID Connect signing keys](#openid-connect-signing-keys): a `PUT` of it answers `409 oauth-signing-keys-use-acts` (its `validateOnly` dry run still answers, with a warning), its `DELETE` stays. `oauth.extensionOptions` (`appliesAt: restart`, read early through the [boot cache](/customer-resources/platform-configuration/#the-boot-cache): plain JSON, at most 16 KiB and 8 levels deep, no member named `__proto__`, `constructor` or `prototype` nor holding `:`) replaces the files' options whole at the next start of the workers. A core that keeps its own value pins the key (`platform.configStore.localOnly`). See [OpenID Connect signing keys](/customer-resources/platform-configuration/#openid-connect-signing-keys-one-set-per-platform).\n\n**Never in the store**, by decision: `audit.*`, `accountErasure.ledger.enabled`, `webhooks.allowedPrivateHosts`, `integrity.*` (From open-pryv.io 2.0.0-rc.108. except `integrity.isActive.*`, above) and `storages.contentIndexes`; from 2.0.0-rc.103 also the mail transport and its credentials (`services.email.method`, `url`, `key`, `smtp.*`, `mergeLanguage`; From open-pryv.io 2.0.0-rc.109. `smtp.host`, `smtp.port`, `smtp.secure`, `smtp.auth`, `url` and `key` take a [row of one core](#per-core-configuration), never a platform row), `services.email.defaultLang`, `templatesRootDir`, `letsEncrypt.atRestKey`, `certRenewer`, `tlsDir`, `onRotateScript`, `directoryUrl`, `oauth.issuer`, `perUserIssuer`, `refreshTokenAbsoluteTTL`, `dpop.*`, `clientRevokeCheckSeconds`, `extensionHookTimeoutMs`, `grantTypesSupported`, `audienceBoundSessions`, `stateKey`, `signingKeys` and `extensionOptions` until 2.0.0-rc.110 (From open-pryv.io 2.0.0-rc.111. both are platform secrets, above), `cmc.allowedPrivateHosts`, `cmc.retryLoop.*`, `cmc.memberAccess.maxInFlightPerMembership`, `sweepIntervalMs`, `delegation.active`, `setup.codeHash`, `setup.printCode`. From open-pryv.io 2.0.0-rc.109. Whatever the key, never: what opens or reaches the store (`storages.engines.rqlite.auth.*`, `.tls.*`, `platform.piiHmacKey`), the database and object-store credentials, `auth.keyRoot`, `auth.adminAccessKey`, `core.secretsKey`, the at-rest and ledger keys, `cluster.peerKey`, `auth.filesReadTokenSecret`, `oauth.stateKey`, `sso.stateKey`, and the settings that run code or name a path. A write answers `404 unknown-resource`, and a row of them put straight into the store is not loaded. See [What stays in the files](/customer-resources/platform-configuration/#what-stays-in-the-files-and-why) and [Services settings that stay in the files](/customer-resources/platform-configuration/#services-settings-that-stay-in-the-files).\n\n**Only lengthens** (From open-pryv.io 2.0.0-rc.101.): a write that lowers the row in force of `accountErasure.ledger.retentionDays` (0 is forever, so 0 to a number of days is a lowering), or deletes it, answers `409 platform-config-lengthen-only`; only `bin/platform-config.js --shorten-ledger-retention`, from a core's shell, lowers or removes it, recorded in that core's platform trail. See [The erasure ledger's retention only lengthens](/customer-resources/platform-configuration/#the-erasure-ledgers-retention-only-lengthens).\n\n**Lockout guard** (from open-pryv.io 2.0.0-rc.100): a write (also with `validateOnly`) or a deletion of `portal.site`, `portal.url` or `portal.cors.allowedOrigins` after which the core that answers would no longer accept the request's own `Origin` is refused, `409 would-lock-out`. Not for the admin key, a request without `Origin`, nor a page of the core's own origin. It speaks for the core that answers: another core accepts by its own files and rows. From open-pryv.io 2.0.0-rc.104. Two more cases, also at the seed: a value of `auth.trustedApps` that no longer trusts the portal (`pryv-platform-portal`) from the request's origin (an administrator or setup session; the removal is checked against this core's own files), and a write of `admin.session.requireMfa` or `services.mfa.active` by an administrator session whose sign-in did not pass a second factor (except `services.mfa.active: true` through the session's home core where the second factor is off). They keep administrators from locking themselves out; the owner permission, the second factor, the audit and the history are the controls.\n\n**When a change applies** (`appliesAt`): `live`, at once; `restart`, read by the workers when they start ([Restart a core's workers](#restart-a-cores-workers) applies it, from 2.0.0-rc.99); `host-restart` (from 2.0.0-rc.99), read by the master process when it starts: restart the service on the host. No key of 2.0.0-rc.99 is `host-restart`. From 2.0.0-rc.99 the master process loads the platform store's values too, right after it reaches the store.\n\nFrom 2.0.0-rc.99: a key marked `ownerOnly` also needs `config:security` from a grant at scope `platform` (role `owner`; no key of 2.0.0-rc.99 is marked, the keys of 2.0.0-rc.100 above are); a write of the value the row already holds changes nothing (same revision, no history entry, no restart asked); the last 100 changes are kept ([List the platform configuration history](#list-the-platform-configuration-history)).\n\nFrom 2.0.0-rc.93: a write of a key of another capability than `config` also needs that capability's `:write` permission from a grant at scope `platform` (`oauthClients:write`: in practice an owner); a key this core pins to its own files (`platform.configStore.localOnly`) is not written through this core; `ifRev` makes a write conditional on the platform revision.",
         "sections": [
           {
             "id": "platform-config-list",
@@ -13588,6 +13588,12 @@
                   "type": "boolean",
                   "optional": true,
                   "description": "From open-pryv.io 2.0.0-rc.110. `true`: for a destination key, remove in the same call the stored credentials bound to it (the platform row and this core's row) that the change would leave sealed for another destination (else `409 platform-config-secret-bound`). `true` or `false` only (default `false`)."
+                },
+                {
+                  "key": "force",
+                  "type": "boolean",
+                  "optional": true,
+                  "description": "From open-pryv.io 2.0.0-rc.111. `true`: write a secret key of the whole platform although a change of the key root is declared (else `409 platform-config-key-root-change-declared`); recorded in the platform trail (`force`, `keyRootChangeDeclared`). Default `false`."
                 }
               ]
             },
@@ -13723,6 +13729,16 @@
                 "key": "platform-config-secret-bound",
                 "http": "409",
                 "description": "From open-pryv.io 2.0.0-rc.110. A destination key (also with `validateOnly`) whose new value would change where a stored credential is sent (`data: { key, secrets }`, the credentials bound to it, and `leftSecrets` when other cores hold rows of them). Nothing is written. Repeat with `clearSecrets: true`, then set the credential for the new destination."
+              },
+              {
+                "key": "platform-config-key-root-change-declared",
+                "http": "409",
+                "description": "From open-pryv.io 2.0.0-rc.111. A secret key of the whole platform written (also with `validateOnly`) while a change of the key root is declared (`data.key`): the cores still under the other root could not open it until switched. Repeat with `force: true` to write it anyway (recorded), or after `bin/keys.js change-root finish`. The rows of a core are not affected."
+              },
+              {
+                "key": "oauth-signing-keys-use-acts",
+                "http": "409",
+                "description": "From open-pryv.io 2.0.0-rc.111. A write of `oauth.signingKeys` (`data.key`, `data.acts`: the paths of the three acts): the signing keys are generated and rotated by the core, through [OpenID Connect signing keys](#openid-connect-signing-keys); no route takes a private key. Checked after the lockdown, permission and pin refusals; nothing is written. With `validateOnly` the dry run answers, with a warning that the write is refused."
               }
             ]
           },
@@ -15548,6 +15564,265 @@
         ]
       },
       {
+        "id": "openid-connect-signing-keys",
+        "title": "OpenID Connect signing keys",
+        "description": "From open-pryv.io 2.0.0-rc.111. The OpenID Connect signing keys of the platform: one sealed row of the platform store, `oauth.signingKeys`, read at each use by every core that applies it (no restart), so that every core publishes the same JWK Set and signs with the same first key. **The first stored key turns OpenID Connect on on every core that applies the row** (the `openid` scope, the discovery document and the JWK Set); a core that keeps its own file keys pins the key (`platform.configStore.localOnly: [oauth.signingKeys]`). A key is generated on the core and sealed under the key root: **no route takes or returns a private key**, the views give the `kid` and the RFC 7638 thumbprint. The generic `PUT` of the key is refused (`409 oauth-signing-keys-use-acts`); its `DELETE` stays. A key that exists already is stored from a core's shell (`node bin/platform-config.js signing-keys adopt`). The same acts from a core's shell: `node bin/platform-config.js signing-keys status | generate | promote <kid> | retire <kid> [--force]`, which works while the API is down. See [OpenID Connect signing keys](/customer-resources/platform-configuration/#openid-connect-signing-keys-one-set-per-platform).\n\nThe acts (generate, promote, retire) need, in order: the lockdown of `oauthClients` and of the key not set (`403 admin-lockdown-capability`, `admin-lockdown-key`), `config:security` and `oauthClients:write` from a grant at scope `platform` (`403 forbidden`, `data.permission`), the key not pinned on this core (`403 platform-config-pinned`), the refusals of any secret write (`platform-config-secrets-off`, `platform-config-key-root-unset`), and a recent second factor. **The core enforces the waits** (`force: true` lifts every refusal but the full row, and is recorded in the audit and the platform trail, with `overridden`): a promote is refused less than 300 s plus two polls of the platform store after the key was generated, a retire less than `oauth.idTokenTTL` plus two polls plus a minute after the key stopped signing, and both while a core has not loaded the current revision; generate and promote while a core runs a release that does not read the row; the first generate while this core's files hold keys (adopt them first); every act while a change of the key root is declared. Each act answers the view of [Get the signing keys](#get-the-signing-keys), plus `action`, `kid`, `thumbprint`, `rev`, `overridden` when forced, and `warnings` (the first key turns OpenID Connect on; no key left; a forced act during a change of the key root). Recorded under the audit methods `system.oauthSigningKeys.get`, `.generate`, `.promote` and `.retire` (kids and thumbprints only).",
+        "sections": [
+          {
+            "id": "oauth-signing-keys-get",
+            "type": "method",
+            "title": "Get the signing keys",
+            "http": "GET /system/admin/oauth/signing-keys",
+            "description": "From open-pryv.io 2.0.0-rc.111. The stored keys, the keys this core uses, the waits and each core's readiness. Never a private key.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:read`.",
+            "result": {
+              "http": "200 OK",
+              "properties": [
+                {
+                  "key": "stored",
+                  "type": "array of objects",
+                  "description": "The stored keys, the one that signs first: `{ kid, thumbprint, signing, createdAt, signingSince?, signedUntil? }`; `null` when the row does not open on this core (`storedNotOpened` then says why)."
+                },
+                {
+                  "key": "effective",
+                  "type": "array of objects",
+                  "description": "The keys this core uses now: `{ kid, thumbprint, signing, source }`, `source` `store` or `files` (`effectiveProblem` when they do not load)."
+                },
+                {
+                  "key": "applied",
+                  "type": "boolean",
+                  "description": "Whether this core applies the stored row; when not, `notApplied` and `notAppliedReason` say why. `pinnedLocal`: this core pins the key."
+                },
+                {
+                  "key": "oidc",
+                  "type": "boolean",
+                  "description": "Whether OpenID Connect is on on this core (it uses at least one key)."
+                },
+                {
+                  "key": "waits",
+                  "type": "object",
+                  "description": "`{ publishSeconds, retireSeconds }`, the waits before a promote and a retire, with `idTokenTTL`."
+                },
+                {
+                  "key": "cores",
+                  "type": "array of objects",
+                  "description": "Each core of the platform: `{ coreId, release, readsRow, rev, behind }` (whether its release reads the row, the revision it loaded, whether it is behind the current one)."
+                },
+                {
+                  "key": "keyRootChangeDeclared",
+                  "type": "boolean",
+                  "description": "Whether a change of the key root is declared (every act is then refused unless forced)."
+                },
+                {
+                  "key": "rev",
+                  "type": "number",
+                  "description": "The current platform revision, for `ifRev`. With a row also `fingerprint`, `updatedAt` and `updatedBy`; and `coreId`, the core that answered."
+                }
+              ]
+            }
+          },
+          {
+            "id": "oauth-signing-keys-generate",
+            "type": "method",
+            "title": "Generate a signing key",
+            "http": "POST /system/admin/oauth/signing-keys/generate",
+            "description": "From open-pryv.io 2.0.0-rc.111. A new RSA-3072 key generated on this core, appended to the row: published, not signing (the only key signs at once). At most 4 keys.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:write`. Also `config:security` and `oauthClients:write` from a grant at scope `platform` (role `owner`). A session needs a recent second factor for this act ([step-up](#step-up)): without one the call answers `403 forbidden` with `data.stepUp: true`.",
+            "params": {
+              "properties": [
+                {
+                  "key": "force",
+                  "type": "boolean",
+                  "optional": true,
+                  "description": "`true`: lift the waits and the refusals below but `oauth-signing-keys-full` (recorded)."
+                },
+                {
+                  "key": "ifRev",
+                  "type": "number",
+                  "optional": true,
+                  "description": "Act only while the platform revision is this one, else `409 platform-config-rev-moved`."
+                }
+              ]
+            },
+            "result": {
+              "http": "200 OK",
+              "properties": [
+                {
+                  "key": "kid",
+                  "type": "string",
+                  "description": "The new key's id, with `thumbprint`, and the view of [Get the signing keys](#get-the-signing-keys)."
+                }
+              ]
+            },
+            "errors": [
+              {
+                "key": "oauth-signing-keys-full",
+                "http": "409",
+                "description": "The row holds 4 keys (`data.max`): retire one first. Not lifted by `force`."
+              },
+              {
+                "key": "oauth-signing-keys-cores-behind",
+                "http": "409",
+                "description": "A core of the platform runs a release that does not read the row (`data.cores`): it would publish a JWK Set without the stored keys. Upgrade it first, or force it."
+              },
+              {
+                "key": "oauth-signing-keys-files-not-adopted",
+                "http": "409",
+                "description": "The first key while this core's files hold some (`data.count`): adopt them first (`signing-keys adopt` on the shell of each core whose files hold keys), or force it."
+              },
+              {
+                "key": "platform-config-key-root-change-declared",
+                "http": "409",
+                "description": "A change of the key root is declared (`data.key`): the row is sealed under the key root. Repeat with `force: true` (warned and recorded), or after the change."
+              },
+              {
+                "key": "platform-config-secret-unreadable",
+                "http": "409",
+                "description": "The stored row does not open on this core (`data.reason`): it is never changed partly. Act through a core that opens it."
+              },
+              {
+                "key": "platform-config-rev-moved",
+                "http": "409",
+                "description": "The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat."
+              }
+            ]
+          },
+          {
+            "id": "oauth-signing-keys-promote",
+            "type": "method",
+            "title": "Promote a signing key",
+            "http": "POST /system/admin/oauth/signing-keys/promote",
+            "description": "From open-pryv.io 2.0.0-rc.111. Moves a key first: it signs from then on; the former one stays published.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:write`. Also `config:security` and `oauthClients:write` from a grant at scope `platform` (role `owner`). A session needs a recent second factor for this act ([step-up](#step-up)): without one the call answers `403 forbidden` with `data.stepUp: true`.",
+            "params": {
+              "properties": [
+                {
+                  "key": "kid",
+                  "type": "string",
+                  "description": "The stored key to promote."
+                },
+                {
+                  "key": "force",
+                  "type": "boolean",
+                  "optional": true,
+                  "description": "`true`: lift the waits and the refusals below (recorded)."
+                },
+                {
+                  "key": "ifRev",
+                  "type": "number",
+                  "optional": true,
+                  "description": "Act only while the platform revision is this one, else `409 platform-config-rev-moved`."
+                }
+              ]
+            },
+            "result": {
+              "http": "200 OK",
+              "properties": [
+                {
+                  "key": "kid",
+                  "type": "string",
+                  "description": "The key promoted, with `thumbprint`, and the view of [Get the signing keys](#get-the-signing-keys)."
+                }
+              ]
+            },
+            "errors": [
+              {
+                "key": "invalid-operation",
+                "http": "400",
+                "description": "The key already signs."
+              },
+              {
+                "key": "unknown-resource",
+                "http": "404",
+                "description": "No stored key has this `kid`."
+              },
+              {
+                "key": "oauth-signing-key-not-published",
+                "http": "409",
+                "description": "Less than 300 s plus two polls of the platform store (`platform.configPollSeconds`) since the key was generated, or a core has not loaded the current revision (`data.secondsLeft`, `data.cores`): relying parties may not hold it yet. Promote it then, or force it."
+              },
+              {
+                "key": "oauth-signing-keys-cores-behind",
+                "http": "409",
+                "description": "A core of the platform runs a release that does not read the row (`data.cores`). Upgrade it first, or force it."
+              },
+              {
+                "key": "platform-config-key-root-change-declared",
+                "http": "409",
+                "description": "A change of the key root is declared (`data.key`). Repeat with `force: true` (warned and recorded), or after the change."
+              },
+              {
+                "key": "platform-config-rev-moved",
+                "http": "409",
+                "description": "The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat."
+              }
+            ]
+          },
+          {
+            "id": "oauth-signing-keys-retire",
+            "type": "method",
+            "title": "Retire a signing key",
+            "http": "POST /system/admin/oauth/signing-keys/retire",
+            "description": "From open-pryv.io 2.0.0-rc.111. Removes a key that does not sign; a key that never signed retires at once. The last key only forced: OpenID Connect is then off on the cores that apply the row, the others use their files' keys again.\n\n**Credential:** the admin key (scope `full` only), or an [administrator session](#authentication) holding `config:write`. Also `config:security` and `oauthClients:write` from a grant at scope `platform` (role `owner`). A session needs a recent second factor for this act ([step-up](#step-up)): without one the call answers `403 forbidden` with `data.stepUp: true`.",
+            "params": {
+              "properties": [
+                {
+                  "key": "kid",
+                  "type": "string",
+                  "description": "The stored key to retire."
+                },
+                {
+                  "key": "force",
+                  "type": "boolean",
+                  "optional": true,
+                  "description": "`true`: lift the waits and the refusals below (recorded); for a compromised key, retire it now."
+                },
+                {
+                  "key": "ifRev",
+                  "type": "number",
+                  "optional": true,
+                  "description": "Act only while the platform revision is this one, else `409 platform-config-rev-moved`."
+                }
+              ]
+            },
+            "result": {
+              "http": "200 OK",
+              "properties": [
+                {
+                  "key": "kid",
+                  "type": "string",
+                  "description": "The key retired, with `thumbprint`, and the view of [Get the signing keys](#get-the-signing-keys)."
+                }
+              ]
+            },
+            "errors": [
+              {
+                "key": "invalid-operation",
+                "http": "400",
+                "description": "The key signs while another key is stored: promote another first."
+              },
+              {
+                "key": "unknown-resource",
+                "http": "404",
+                "description": "No stored key has this `kid`."
+              },
+              {
+                "key": "oauth-signing-key-in-use",
+                "http": "409",
+                "description": "Less than `oauth.idTokenTTL` plus two polls plus a minute since the key stopped signing, or a core has not loaded the current revision (it may still sign with it), or the last key (`data.secondsLeft`, `data.last`, `data.cores`). Retire it then, or force it."
+              },
+              {
+                "key": "platform-config-key-root-change-declared",
+                "http": "409",
+                "description": "A change of the key root is declared (`data.key`). Repeat with `force: true` (warned and recorded), or after the change."
+              },
+              {
+                "key": "platform-config-rev-moved",
+                "http": "409",
+                "description": "The platform revision is no longer `ifRev` (`data.rev`): read again, then repeat."
+              }
+            ]
+          }
+        ]
+      },
+      {
         "id": "portal",
         "title": "Portal",
         "description": "What the [platform portal](/customer-resources/portal/) reads. How a core exposes it: [Serving the portal](/customer-resources/portal-serving/).",
@@ -16082,6 +16357,12 @@
                   "key": "headers",
                   "type": "object",
                   "description": "The whole map, 1 to 16 headers: each name an HTTP token of 1 to 100 characters, each value a text of 1 to 4096 characters without control characters. A refusal quotes neither."
+                },
+                {
+                  "key": "force",
+                  "type": "boolean",
+                  "optional": true,
+                  "description": "From open-pryv.io 2.0.0-rc.111. `true`: write the headers although a change of the key root is declared (else `409 platform-config-key-root-change-declared`); recorded in the platform trail. Default `false`."
                 }
               ]
             },
@@ -16120,6 +16401,11 @@
                 "key": "observability-headers-local",
                 "http": "409",
                 "description": "This core's configuration files set OTLP headers, which win over a stored value on this core: change them in those files, or write the headers through another core. Nothing is written."
+              },
+              {
+                "key": "platform-config-key-root-change-declared",
+                "http": "409",
+                "description": "From open-pryv.io 2.0.0-rc.111. A change of the key root is declared: the cores still under the other root could not open the headers until switched. Repeat with `force: true`, or after `bin/keys.js change-root finish`. Nothing is written."
               }
             ]
           },

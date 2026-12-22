@@ -58,6 +58,8 @@ It advertises `authorization_endpoint`, `token_endpoint`, `scopes_supported`, `c
 
 The issuer is the core's own URL unless the operator sets `oauth.issuer` (for instance a vanity host such as `https://auth-eu.<domain>`); the discovery document always names the configured issuer. Operators: see "`issuer` (optional)" in the [OAuth2 operator guide](https://github.com/pryv/open-pryv.io/blob/master/docs/oauth2.md).
 
+With OpenID Connect on (at least one signing key), `/.well-known/openid-configuration` and the JWK Set `/oauth2/jwks` are served too, and registry clients may ask for `openid`; without a key both answer 404. From open-pryv.io 2.0.0-rc.111 the signing keys can be one set for the whole platform, generated and rotated by the core: see [OpenID Connect signing keys](/customer-resources/platform-configuration/#openid-connect-signing-keys-one-set-per-platform).
+
 ## Scopes
 
 There are no coarse wildcard scopes: every grant is an explicit, granular permission set, with the same expressiveness as a native `accesses.create` permissions array, including per-stream levels (`read`, `contribute`, `manage`, `create-only`) and feature permissions such as `{"feature": "selfRevoke", "setting": "forbidden"}` (the feature names are a closed set, listed in the [access data structure](/reference/#data-structure-access)).
