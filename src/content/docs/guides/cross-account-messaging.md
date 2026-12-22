@@ -600,7 +600,8 @@ Set in the configuration files only (YAML, not in the platform store in this rel
 | `cmc.reach.enabled` | `false` | Reach on this core, on both the requesting and the accepting side. |
 | `cmc.reach.sameCoreOnly` | `true` | Reach only counterparties hosted on this core. |
 | `cmc.reach.minTtl`, `defaultTtl`, `maxTtl` | 60, 300, 7200 s | Bounds and default of a reach access's lifetime; `maxTtl` is also what the accepting core admits. |
-| `cmc.reach.ratePerMinute`, `mintBurst`, `askRatePerMinute`, `askBurst` | see `default-config.yml` | Budgets per principal for new accesses and for calls. |
+| `cmc.reach.ratePerMinute`, `mintBurst` | 1000, 5000 | New reach accesses per principal: per minute sustained, and from idle. |
+| `cmc.reach.askRatePerMinute`, `askBurst` | 3000, 10000 | Reach calls of any kind per principal: per minute sustained, and from idle. |
 | `cmc.reach.inFlightWaitMs` | 5000 | How long a second call for the same principal and relationship waits. |
 
 **Rollout.** Every core of a platform must run 2.0.0-rc.111 or later before `cmc.reach.enabled` is set on any of them. A core of an earlier release, or one where it is off, refuses the stamp: the reach access fails closed. Across platforms, both platforms must turn it on. Each outcome is audited (`cmc.reach.minted`, `cmc.reach.reused`; `cmc.reach.refused` on syslog), never with the token, the endpoint or the counterparty's name. A registry OAuth client needs `--allow-feature relationshipReach` (see [Registry clients and relationship reach](/customer-resources/auth-oauth2/#registry-clients-and-relationship-reach)).
