@@ -4,6 +4,13 @@ description: Release notes for the Pryv.io API, tracking breaking changes, new w
 ---
 
 
+## 2.0.0-rc.113
+
+The usage counters of an access count each call of a batch once; the concentration event types refuse a negative value (event types 1.6.3). No migration: pull the new image, or check out the tag and run `npm install`. The account transfer of an account at auto-deletion is not part of this release.
+
+- **Fix: a batched call counted once.** Every call made inside a batch (`callBatch`) was added twice to the calling access's usage counters (`calls` of [`accesses.get`](/reference/#get-accesses)), so clients that batch read about twice their real use. A batch now adds each inner call once; a plain call was counted once and still is. Counters stored before this release keep their values.
+- **Event types 1.6.3: concentrations are never negative.** The seven `concentration/*` formats (`mmol-l`, `iu-l`, `g-dl`, `g-l`, `mg-l`, `ug-l`, `mg-dl`) now carry `minimum: 0`: a negative value is refused at creation and at the next update of an event. Published with the [event types](/event-types/) catalogue, which a core downloads at its next start (no server release needed for that part).
+
 ## 2.0.0-rc.112
 
 **BREAKING for operators: `auth.keyRoot` is mandatory, and a client registered with `--account-binding` is bound to its account by the operator only** (a step before upgrading). Fixes to relationship reach, the shared-access exchange and account-bound clients from an implementer's review, with a cap of live reach accesses per relationship; shared accesses can be limited to their managing access when they are used (`accesses.childClip`, opt-in, `off` by default in this release); the TOTP secrets can be moved to a key of their own without losing an enrolment; the secret views of the platform configuration no longer report a shipped default as a value of the core's files. New page for platform operators: [Recovery and command line](/customer-resources/admin-recovery/) (setup and claim codes, roles, the key root, the platform configuration and the clients bound to one account, from a core's shell). No migration: pull the new image, or check out the tag and run `npm install`. **Operators, before upgrading:** on the release the platform runs, set `auth.keyRoot` to the current value of `auth.adminAccessKey` on every core and restart, then rotate `auth.adminAccessKey`; `bind` every client registered with `--account-binding` that `node bin/oauth-client.js show <clientId>` prints as `not bound yet`; do not change the TOTP key nor the root in the restart that brings this release. The account transfer of an account at auto-deletion is not part of this release.
