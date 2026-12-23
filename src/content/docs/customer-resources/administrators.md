@@ -6,6 +6,8 @@ description: "How a new Pryv.io platform gets its first administrator (setup cod
 
 A Pryv.io platform is administered by **administrators**: accounts of the platform that hold an administrator **role**. This page covers the first boot of a new platform, how an administrator signs in to the administration API, how more administrators get a role, and what the admin key (`auth.adminAccessKey`) still does. Roles, their scopes and each core's local policy are in [Roles, scopes and local policy](/customer-resources/admin-roles/); what administrators do is recorded in the [administration audit trail](/customer-resources/admin-audit/). Every route is in the [Admin API reference](/reference-admin/).
 
+**If you cannot sign in** (no administrator yet, a lost setup or claim code, the portal not reachable): the commands to run on a core's shell are in [Recovery and command line](/customer-resources/admin-recovery/).
+
 The setup step, administrator sessions, the `owner` role, claim codes and the break-glass key scope come with open-pryv.io 2.0.0-rc.91. The other roles, the grant scopes and role management over HTTP come with 2.0.0-rc.92. The refusal of delegate tokens and of accounts that have a delegate comes with 2.0.0-rc.95, the erasure of an account from an administrator session with 2.0.0-rc.96.
 
 ## Setup state

@@ -16,6 +16,8 @@ Administrators are Pryv.io accounts that hold a [role](/customer-resources/admin
 - **Step-up:** when a core asks for a recent second factor (role grants, claim codes, account deletion and erasure, some platform configuration keys, observability and DNS writes), the portal first tries with the current sign-in, then asks for the password and the second-factor code, confirms the step-up on the home core and repeats the refused call once.
 - **Tokens** live in the tab's memory and `sessionStorage`, never in `localStorage`, a cookie or a URL, and only go to the platform's own hosts. Signing out, the idle lock and an ended session close the administrator session. Closing the tab ends nothing on the server: **sign out before closing**.
 
+**When nobody can sign in**, the portal cannot be reached, or a setup or claim code expired, the operator works from a core's shell: [Recovery and command line](/customer-resources/admin-recovery/).
+
 ## Two spaces
 
 | Space | Address | Who |

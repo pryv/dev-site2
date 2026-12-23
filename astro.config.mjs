@@ -208,6 +208,7 @@ export default defineConfig({
 						{ slug: 'customer-resources/administrators' },
 						{ slug: 'customer-resources/admin-roles' },
 						{ slug: 'customer-resources/admin-audit' },
+						{ slug: 'customer-resources/admin-recovery' },
 						{ slug: 'customer-resources/platform-configuration' },
 						{ slug: 'customer-resources/oauth-app-review' },
 						{ slug: 'customer-resources/oauth-review' },
