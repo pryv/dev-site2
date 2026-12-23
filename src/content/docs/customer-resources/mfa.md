@@ -99,10 +99,12 @@ services:
         periodSeconds: 30
         driftSteps: 1       # accept codes +/- N 30s steps around now
         # At-rest key for the stored TOTP secrets (AES-256-GCM). Leave empty to
-        # derive it from auth.keyRoot (from 2.0.0-rc.108), else from
-        # auth.adminAccessKey; set a dedicated base64 32-byte key to take the
-        # secrets off the key root (changing it invalidates enrolments).
+        # derive it from auth.keyRoot; set a dedicated base64 32-byte key to take
+        # the secrets off the key root. From 2.0.0-rc.112, move them to a new key
+        # with `bin/keys.js rekey-envelopes` (see the administrators page): a core
+        # whose TOTP key changed without its former value refuses to start.
         secretsKey: ''
+        secretsKeyPrevious: ''   # from 2.0.0-rc.112: the former key while the secrets move
       sms:
         active: false       # optionally offer SMS as well (see below)
     sessions:
@@ -123,7 +125,7 @@ services:
 
 **Flow.** Call [activate MFA](/reference/#activate-mfa) with a personal token and `{ "method": "totp" }` (no other enrolment parameter is accepted). The response carries the `mfaToken` plus an `otpauthUri` (render it as a QR code) and the Base32 `secret` (for manual entry). The user adds it to their authenticator app and you [confirm activation](/reference/#confirm-mfa-activation) with the first 6-digit code; you receive the `recoveryCodes`. At [login](/reference/#login-with-mfa) the response includes `mfaMethod: "totp"` next to the `mfaToken` so your UI prompts for an app code; [verify](/reference/#verify-mfa-challenge) it. There is no challenge to send for TOTP (the code is on the user's device), so [trigger MFA challenge](/reference/#trigger-mfa-challenge) is a no-op that just echoes the method.
 
-**Security notes.** TOTP secrets are stored encrypted at rest; a used code cannot be replayed, even when the same code is submitted twice at the same moment; enrolment fails closed if no `secretsKey`, `auth.keyRoot` or `auth.adminAccessKey` is available. With `secretsKey` empty, set [`auth.keyRoot`](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) before rotating the admin key: from 2.0.0-rc.108 a core whose key root changed refuses to start (before, the enrolled TOTP codes stopped working silently). Server clocks should be NTP-synchronised (the `driftSteps` window absorbs small skew).
+**Security notes.** TOTP secrets are stored encrypted at rest; a used code cannot be replayed, even when the same code is submitted twice at the same moment; enrolment fails closed if no `secretsKey`, `auth.keyRoot` or `auth.adminAccessKey` is available. With `secretsKey` empty, set [`auth.keyRoot`](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) before rotating the admin key: from 2.0.0-rc.108 a core whose key root changed refuses to start (before, the enrolled TOTP codes stopped working silently). From 2.0.0-rc.112 the stored secrets can be moved to a new key of their own without losing an enrolment, and a core whose TOTP key changed without its former value in `secretsKeyPrevious` refuses to start: see [Moving the TOTP secrets to a key of their own](/customer-resources/administrators/#moving-the-totp-secrets-to-a-key-of-their-own). Server clocks should be NTP-synchronised (the `driftSteps` window absorbs small skew).
 
 Wrong codes are limited twice. `perSession` wrong codes invalidate the pending MFA session, so the user logs in again. Failures also accrue on the account across logins (wrong [step-ups](#step-up) included): past `backoff.freeFailures` of them, each further failure delays the next attempt, doubling from `baseSeconds` up to `maxSeconds`. During a delay the MFA endpoints answer `429 too-many-attempts` with a `Retry-After` header and `error.data.retryAfterSeconds`, and a code sent then is not checked. This is a delay, never a lockout: someone who knows the password cannot lock the real user out, who waits at most `maxSeconds`, and a successful second factor clears the tally. The tally also resets on its own after `perAccountWindowSeconds` (900 s by default) without a failure, so a sender who pauses that long starts again with `backoff.freeFailures` free attempts; raise `perAccountWindowSeconds` to make that pause longer. The `attempts` block is platform-wide policy: set the same values on every core. Settings that cannot work (an unknown `defaultMethod`, a malformed `secretsKey`, out-of-range TOTP parameters, SMS without its endpoints) stop the core at boot with the key named.
 
