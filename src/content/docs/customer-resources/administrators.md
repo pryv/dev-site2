@@ -266,6 +266,39 @@ The same check runs at every delegate token request and, after answering, when a
 
 **After restoring a core.** A core that refuses every relationship credential (its token protection key lost, or restored from a backup older than its relationships) is read by the other cores as "the delegate no longer holds it": they retire the relationships whose delegate lives there at the next token request or list check, and this cannot be undone. After restoring such a core, and before the other cores' accounts reach it again, run `audit-delegates` without `--apply` on the other cores: the `credential-refused` rows show the relationships at stake.
 
+## Limiting shared accesses to their managing access
+
+From open-pryv.io 2.0.0-rc.112. An app access can create shared accesses (and an OAuth session can, under its consent grant). Their stored permissions are checked against the app access when they are created or updated, but up to this release nothing tied them to the app access afterwards: a shared access kept working when the app access was narrowed, and shared accesses made by earlier releases may hold more than their app access hands down today. The per-core setting `accesses.childClip` closes that gap.
+
+| Value | Effect |
+|---|---|
+| `off` | **The default in this release.** Shared accesses are judged on their own stored permissions, as before (the creation and expiry checks still apply). |
+| `enforce` | **Planned to become the default in a later release.** A shared access created by an app access, or through an OAuth session (then by that session's consent grant), is held, at each call, to what that managing access holds at that moment. |
+
+**What `enforce` does**, at each call of the shared access:
+
+- per stream, the narrower of the two levels (`create-only` and `read` together give nothing);
+- the app access's `none` and `create-only` entries and its forced streams;
+- its `webhooks`, `secretSharing` and `accessCreation` restrictions;
+- the shared access stops working ("Access has expired.") once the app access has expired, or was deleted, whatever its own expiry;
+- it also covers shared accesses created before carve-outs, forced streams and restrictions were handed down at creation (their stored permissions were never narrowed), and a stream moved under a shared stream afterwards.
+
+The same limit applies beyond direct API calls. A **webhook** of the shared access tried while the app access forbids `webhooks`, has expired or is gone goes `inactive` and stays so (reactivate it through the API once the app access allows it). A **token exchange** of it ([exchanging a shared access](/customer-resources/auth-oauth2/#exchanging-a-shared-access)) mints a session limited to the app access at the time of the exchange, its forced streams included, expiring no later than the app access. **Relationship reach** ([`cmc.reachRoster` / `cmc.reachAccess`](/guides/cross-account-messaging/#relationship-reach)) answers `cmc-reach-forbidden` once the app access no longer holds `relationshipReach: allowed`, and covers only the relationship scopes the app access itself still anchors (a `*` read anchors none). A shared access created through an OAuth session is exchanged as long as its consent grant is valid, the session row expired or not.
+
+**Not concerned:** `selfRevoke` and `selfAudit` (a shared access may still delete itself and read its own audit trail); a shared access created by the account owner; one whose creator left no trace at all (no row, no deletion record), which keeps working and is listed by the audit below. Stored permissions are unchanged: `accesses.get`, `accesses.getOne` and `access-info` return them as before. The purge of `accesses.deletionRecords.retentionDays` keeps the deletion record of an access that a live shared access still names as its creator: with `enforce` that record is what refuses it.
+
+**Not re-cut when the setting is turned on**, nor when the app access is narrowed outside the API (storage-direct, or a stream moved under a shared stream): sessions already exchanged from a shared access keep the reach they were minted with until they expire or are exchanged again, and a webhook keeps the scopes it was prepared with (it may still signal a change in a stream the app access no longer holds; no data is read with it). The remedy for both: an `accesses.update` of the app access with its own permissions rewrites the stored permissions of the shared accesses that reach further, which re-scopes their webhooks and ends the sessions exchanged from them.
+
+**Relationship reach on unanchored scopes, whatever the setting.** From 2.0.0-rc.112 `accesses.create` refuses (`forbidden`) a shared access holding `relationshipReach: allowed` when one of its relationship scopes (a stream under `:_cmc:apps:` it holds at `read` or above) is not a scope the creating app access anchors itself, or below one. An app access that reads the scopes through `*` only anchors none, so it can no longer hand reach on them. An `accesses.update` of such a shared access, by the app access or by the account owner, that keeps such a scope and the feature is refused too ("new permissions exceed managing access scope"), also for a shared access created before this release; an update of its expiry only passes, and so does one dropping the feature or the scope. No CMC flow changes. Shared accesses created before keep that reach under `off` (the roster lists it) until they are re-created within the app access's scopes; under `enforce` they reach nothing there.
+
+**Operator steps, core by core:**
+
+1. Run `node bin/access-scope-audit.js` on the core (read only; `--user <username>` for one account, `--config <file>` for a core whose configuration file is not the default). Besides what it listed before, it lists the shared accesses lacking a restriction their creator holds, those outliving their creator (no expiry or a later one, or a creator already expired), the accesses no longer managed split into "creator deleted" (refused with `enforce`) and "creator absent" (not limited), the shared accesses **reaching unanchored scopes** (holding `relationshipReach: allowed` on a relationship scope their creator does not anchor), an access created through an OAuth session checked against its consent grant, and closes with whether the setting is on and how many shared accesses it narrows or refuses on this core.
+2. Review what it lists: these are the shared accesses `enforce` narrows or refuses on this core, and the applications using them. An `accesses.update` of a creating app access with its own permissions rewrites the stored permissions of what it created to match; a shared access reaching unanchored scopes keeps its reach only once re-created within the app access's scopes.
+3. Set `accesses.childClip: enforce` in the core's configuration file, or as a per-core row of the platform store ([the per-core keys](/customer-resources/platform-configuration/#the-per-core-keys)). The setting is read at each call: a row can only set `enforce` and is applied by each worker within the store's polling period; to turn it off, remove the row (the files then decide). Cost: one cached read of the managing access per worker per `caching.accessMaxAgeSeconds`.
+
+A value other than `off` or `enforce` counts as `enforce`, and the configuration check warns about it. Upstream: [`CHANGELOG-v2.md`](https://github.com/pryv/open-pryv.io/blob/master/CHANGELOG-v2.md) and `config/default-config.yml` (`accesses.childClip`).
+
 ## Configuration
 
 | Key | Category | Default | Meaning |
@@ -277,6 +310,7 @@ The same check runs at every delegate token request and, after answering, when a
 | `auth.adminAccessKeyScope` | platform-wide (in each core's file, never in the platform store) | `full` | `full` or `break-glass` |
 | `auth.keyRoot` | secret, platform-wide (in each core's file, never in the platform store) | `''` | from 2.0.0-rc.108, the root of the derived keys; empty: `auth.adminAccessKey` (see [the key root](#the-key-root-and-rotating-the-admin-key)); from 2.0.0-rc.109 it also seals the platform's [secrets in the store](/customer-resources/platform-configuration/#secrets-in-the-platform-store) |
 | `core.secretsKey` | secret, per core (in each core's file, never in the platform store nor a bootstrap bundle) | none | from 2.0.0-rc.109, the key that seals this core's own [secrets in the store](/customer-resources/platform-configuration/#coresecretskey-the-key-of-a-cores-own-secrets): at least 32 characters, different on every core; generated by the install wizard and at join |
+| `accesses.childClip` | per core (a per-core row can only set `enforce`) | `off` | from 2.0.0-rc.112, `off` or `enforce`: hold shared accesses, at each call, to what their managing access holds (see [Limiting shared accesses to their managing access](#limiting-shared-accesses-to-their-managing-access)) |
 | `admin.session.ttlMinutes` | platform-wide | `60` | administrator session lifetime |
 | `admin.session.stepUpMinutes` | platform-wide | `5` | how recent the second factor must be for a sensitive act |
 | `admin.session.requireMfa` | platform-wide | `true` | administrators need a second factor whenever `services.mfa` is on |
