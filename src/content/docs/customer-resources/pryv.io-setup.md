@@ -64,6 +64,25 @@ See [INSTALL](https://github.com/pryv/open-pryv.io/blob/master/INSTALL.md). The 
 
 **Install wizard.** Instead of writing the file by hand you can run the wizard (`init` in the image, `bin/init.js` in a native install, see INSTALL). It generates the secrets (administrator key, files token secret, PII and at-rest keys, rqlite password, from open-pryv.io 2.0.0-rc.108 the [key root](/customer-resources/administrators/#the-key-root-and-rotating-the-admin-key) `auth.keyRoot`, from 2.0.0-rc.109 the core's own [`core.secretsKey`](/customer-resources/platform-configuration/#coresecretskey-the-key-of-a-cores-own-secrets), ...): back them up from the configuration file it writes. `core.secretsKey` belongs to this core only: never copy it to another core. From open-pryv.io 2.0.0-rc.103 their values are printed only in a fully interactive run (answers typed, no `--config-from` nor `--profile`, input and output on a terminal); otherwise only their names and the configuration file holding them are printed. Up to 2.0.0-rc.102 a scripted run without `--non-interactive` (`--config-from` or `--profile`, its output piped or under a pseudo-terminal such as `docker run -t` in CI) printed the values into the job log: rotate the secrets of an installation set up that way if its log is kept.
 
+### The PostgreSQL role (least privilege)
+
+The core needs no superuser. Run it as a role that owns its database and the schema its tables go in, and holds nothing else: `NOSUPERUSER` and `NOBYPASSRLS` (the defaults of `CREATE ROLE`), no `CREATEROLE`, no `CREATEDB`. As a superuser, once:
+
+```sql
+CREATE ROLE pryv LOGIN PASSWORD '<db-password>';
+CREATE DATABASE pryv_db OWNER pryv;
+```
+
+Then set `storages.engines.postgresql.user: pryv` (and its password) in the core's configuration, as the minimal production config of INSTALL does.
+
+- **PostgreSQL 15 and later:** the `public` schema of a database belongs to the database's owner: nothing more to do.
+- **PostgreSQL 14:** `public` belongs to the bootstrap superuser (with `CREATE` granted to everyone). The core works, but give the schema to the role once, as a superuser connected to `pryv_db`: `ALTER SCHEMA public OWNER TO pryv;`. Or create a schema owned by the role and put it first in the role's `search_path`: the core creates its tables in the connection's current schema.
+- **What the core runs**, at boot and in its migrations: `CREATE TABLE` and `CREATE INDEX` (also `CONCURRENTLY`), `ALTER TABLE`, PL/pgSQL trigger functions and triggers on its own tables, `TRUNCATE`, `VACUUM` and `ANALYZE` of its own tables, advisory locks, and session settings any role may change. No extension, no `ALTER SYSTEM`, no role change. The open-pryv.io CI runs the PostgreSQL test suites as such a role.
+- **Loading data by hand before its index** (a data-only `pg_restore` into an existing schema): pass the [guard's escape](/customer-resources/backup/#postgresql-no-row-for-an-id-the-users-index-does-not-hold) through the environment, `PGOPTIONS='-c pryv.unindexed_writes=allow' pg_restore ...`, which this role may set; `pg_restore --disable-triggers` needs a superuser in general.
+- `bin/backup.js`, `bin/erasures.js` and the other tools connect with the core's own configuration and role.
+
+Upstream: [INSTALL.md, "The PostgreSQL role (least privilege)"](https://github.com/pryv/open-pryv.io/blob/master/INSTALL.md#the-postgresql-role-least-privilege).
+
 For multi-core, the upgrade path from an existing single-core install is documented in [single-node to cluster](/customer-resources/single-node-to-cluster/) and upstream in [SINGLE-TO-MULTIPLE.md](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md). Adding each new core is one CLI invocation on the existing core (`bin/bootstrap.js new-core ...`) followed by booting the new core in `--bootstrap` mode — the CLI handles cluster CA, mTLS material, platform-secret transfer, DNS publishing and pre-registration in PlatformDB.
 
 **Upgrading from v1?** If you already run Pryv.io 1.x and want to move its user data into a fresh v2 install, use the [`dev-migrate-v1-v2`](https://github.com/pryv/dev-migrate-v1-v2) toolkit — it exports from a v1 MongoDB and writes a v2-compatible backup that `bin/backup.js --restore` can import. See the toolkit's README for the current source/target matrix (MongoDB v1 source → MongoDB v2 target is supported; PostgreSQL v2 target is not yet).

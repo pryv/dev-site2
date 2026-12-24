@@ -39,6 +39,8 @@ docker run -d --name pryv-pg --network pryv-net \
   postgres:16
 ```
 
+The `postgres` image makes `POSTGRES_USER` a superuser: fine for a trial. In production, run the core as a role without superuser that owns its database: see [the PostgreSQL role](/customer-resources/pryv.io-setup/#the-postgresql-role-least-privilege).
+
 ## 3. Write `override-config.yml`
 
 Generate three random secrets and drop them into the template. Replace

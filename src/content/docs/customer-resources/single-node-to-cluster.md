@@ -283,6 +283,18 @@ A registration without `hosting` goes to the available core with the fewest acco
 - **Join tokens are one-shot.** A token verifies exactly once at the ack endpoint and is then burned; replays return 401. Default TTL 24 h.
 - **Bundles are AES-256-GCM encrypted** with a scrypt-derived key. Tampering breaks GCM auth at decrypt time.
 - **The Raft port (default 4002) does not need to be VPN-protected** between cores by default — `verifyClient: true` rejects plain TCP.
+- **Credentials on the rqlite HTTP API.** With `storages.engines.rqlite.auth.password` set (the same on every core), the core sends HTTP basic credentials on every call to its platform database and starts the embedded `rqlited` with an authentication file: a request without them gets `401`, and a node without them cannot join. Without it the HTTP API (port 4001, on loopback) takes calls from whoever reaches its port, another local user or a request a server-side bug aims at it.
+- **Signed core-to-core calls.** The calls one core makes to another authenticate with the admin key by default (`cluster.peerAuth: adminKey`). With `cluster.peerKey` (the same random key on every core) and `cluster.peerAuth: signed`, they carry a signature instead and the admin key no longer travels; `signed-only` also refuses the admin key on those routes.
+
+Installs created by `bin/init.js` have both; a platform created earlier turns them on with rolling restarts as described in [INSTALL.md, "Turning on the cluster credentials"](https://github.com/pryv/open-pryv.io/blob/master/INSTALL.md#turning-on-the-cluster-credentials-existing-platforms).
+
+### Cluster credentials warnings
+
+From open-pryv.io 2.0.0-rc.113 a core says when either is off. Nothing is refused:
+
+- **An rqlite HTTP API without credentials:** a core whose platform database is rqlite (embedded or an external `rqlited`) and whose `storages.engines.rqlite.auth.password` is not set is warned at boot and by `node bin/check-config.js`: `storages.engines.rqlite.auth.password is not set: the HTTP API of the platform database (rqlite) takes calls without credentials ...`. Single cores included.
+- **Core-to-core calls with the admin key:** a node of a multi-core platform still on `cluster.peerAuth: adminKey` (the default) is warned by `node bin/check-config.js` too, as the boot already did: `core-to-core calls authenticate with the admin key (cluster.peerAuth: adminKey, the default): set cluster.peerKey and cluster.peerAuth on every core ...`. A single core makes no core-to-core calls and gets no such warning.
+- **The setup check `cluster-credentials`** ([`GET /system/setup/checks`](/reference-admin/#setup), also read by the [built-in setup page](/customer-resources/administrators/#the-built-in-setup-page)) is `warn` with either gap, `ok` when the rqlite credentials are set and the calls are signed (or the core is a single core), and not listed otherwise (with the PostgreSQL platform engine, for example).
 
 See [INSTALL.md — Cluster security](https://github.com/pryv/open-pryv.io/blob/master/INSTALL.md#cluster-security) for the full operator-level reference.
 

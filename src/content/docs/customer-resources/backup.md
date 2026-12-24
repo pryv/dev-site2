@@ -248,7 +248,7 @@ The database refuses a new row for a user id that the users index does not hold 
 
 - **`bin/backup.js`** writes an account's index entry before its data and is not affected.
 - **A full `pg_restore`** (schema and data) creates the triggers after the data and is not affected.
-- **A data-only `pg_restore`** into an existing schema loads tables in an order that puts rows before their `users_index` entries: run it with `--disable-triggers`, or set `pryv.unindexed_writes = 'allow'` in that session (see [Restore raw dumps](#restore-raw-dumps)).
+- **A data-only `pg_restore`** into an existing schema loads tables in an order that puts rows before their `users_index` entries: set `pryv.unindexed_writes = 'allow'` in that session, which any role may do, for example through the environment: `PGOPTIONS='-c pryv.unindexed_writes=allow' pg_restore ...` (see [Restore raw dumps](#restore-raw-dumps)). `--disable-triggers` works too, but needs a superuser in general (the core itself runs as a [role without superuser](/customer-resources/pryv.io-setup/#the-postgresql-role-least-privilege)).
 
 **Upgrading.** All processes of a core must run this release: a process of an earlier release writes a registration's personal access before the account's index entry, which the database now refuses (registration with a session fails). During the upgrade, do not let a process of the earlier release serve registrations once a process of this release has started on the database.
 
@@ -381,7 +381,7 @@ influxd restore -portable /backups/pryv-influx-20260414
 
 Then restore the `data/users/` tree in place, start the core, and check the [healthchecks](/customer-resources/healthchecks/).
 
-A full `pg_restore` as above is not affected by the [PostgreSQL guard on erased accounts](#postgresql-no-row-for-an-id-the-users-index-does-not-hold). A data-only restore (`--data-only`) into a schema that already exists is: add `--disable-triggers`, or run it in a session that has `SET pryv.unindexed_writes = 'allow'`. The `erased.json` markers in a restored `data/users/` tree are kept as they were dumped: leave them in place.
+A full `pg_restore` as above is not affected by the [PostgreSQL guard on erased accounts](#postgresql-no-row-for-an-id-the-users-index-does-not-hold). A data-only restore (`--data-only`) into a schema that already exists is: run it in a session that has `pryv.unindexed_writes = 'allow'` (`PGOPTIONS='-c pryv.unindexed_writes=allow' pg_restore --data-only ...`), or, as a superuser, add `--disable-triggers`. The `erased.json` markers in a restored `data/users/` tree are kept as they were dumped: leave them in place.
 
 
 ## Important notice on consistency
