@@ -35,6 +35,7 @@
     "esbuild": true
   },
   "overrides": {
+    "parse5": "^8.1.1",
     "@expressive-code/core": {
       "postcss-nested": "^7.0.2"
     },
