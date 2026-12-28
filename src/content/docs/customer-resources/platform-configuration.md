@@ -1027,6 +1027,8 @@ To undo a change:
 - **over HTTP**, write the `before` value back with a `PUT` (or `DELETE` the key when `before` is `null`), with `ifRev` set to the `rev` you read. It is an ordinary write: same permissions, second factor and checks, its own line in the history and in the trail;
 - **from a core's shell**, `node bin/platform-config.js revert <rev>` puts back every key of that change.
 
+From 2.0.0-rc.113 each value is masked by the key's definition at the time of the read (also in the history of one core's rows, `GET /system/admin/core-config/:coreId/history`): an entry kept in clear for a key that is now sensitive or secret is answered as `{ set: true, fingerprint }`, one for a key this release does not know as `{ set: true }`, and such a change is not revertible. The stored entries are unchanged.
+
 A change cannot be reverted when the key was changed again since (revert the later change first, or write the value you want), when its value is sensitive (write the value again: the history does not hold it), or when this release does not know the key. The history says so per key: `revertible: false`, with the reason in `notRevertible`.
 
 Changes made before the upgrade to 2.0.0-rc.99 are not in the history; the [platform trail](/customer-resources/admin-audit/) of the core that served each one holds them.

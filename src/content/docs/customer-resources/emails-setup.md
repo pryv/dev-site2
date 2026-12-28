@@ -486,7 +486,7 @@ Show the verification block conditionally (`if VERIFY_LINK` in Pug), and the cod
 |---|---|
 | `RESET_TOKEN` | opaque one-time token |
 | `RESET_URL` | `https://account.example.com/reset-password`, from `auth.passwordResetPageURL` |
-| `RESET_LINK` | `RESET_URL` with the token appended |
+| `RESET_LINK` | `RESET_URL` with the token appended; from open-pryv.io 2.0.0-rc.113 the account's username follows it: `?resetToken=<token>&username=<username>` (`&` instead of `?` when `RESET_URL` already has a query). A template that rebuilds the link from `RESET_URL` and `RESET_TOKEN` does not get the username: use `RESET_LINK` |
 | `USERNAME` | from open-pryv.io 2.0.0-rc.100: `alice` |
 
 ### `verify-email`

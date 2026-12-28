@@ -21,7 +21,7 @@ Every command below talks to the platform store directly, from a core's shell: i
   docker exec --user node <container> node bin/admin.js roles list
   ```
 
-- **With the core's configuration.** Use the same `NODE_ENV` as the core. A core started with `--config <file>` (a host install, a core joined with a bootstrap bundle) runs `bin/admin.js`, `bin/keys.js` and `bin/platform-config.js` with the same `--config <file>`:
+- **With the core's configuration.** Use the same `NODE_ENV` as the core. A core started with `--config <file>` (a host install, a core joined with a bootstrap bundle) runs `bin/admin.js`, `bin/keys.js`, `bin/platform-config.js` and `bin/oauth-client.js` with the same `--config <file>` (`bin/oauth-client.js` takes it on every command from open-pryv.io 2.0.0-rc.113; on 2.0.0-rc.112 give the file through the environment: `config=<file> node bin/oauth-client.js ...`). From 2.0.0-rc.113 the server and every `bin/` tool refuse a file that does not exist, `--config` without a file and a repeated `--config`, before anything is opened:
 
   ```bash
   NODE_ENV=production node bin/admin.js roles list --config <config-file>
@@ -224,10 +224,12 @@ More: [Platform configuration](/customer-resources/platform-configuration/), [Fr
 A registry client registered with `--account-binding` serves one account, which the operator names. **Before upgrading to open-pryv.io 2.0.0-rc.112** (from 2.0.0-rc.111), check each such client and bind every one that is not bound yet: from 2.0.0-rc.112 the first consent no longer binds the client, so an unbound client's consents are refused (`client-not-bound`) and its refresh tokens and codes answer `invalid_grant`, which ends their chains (binding the account afterwards does not bring them back: the account consents again).
 
 ```bash
-node bin/oauth-client.js show <clientId>
-node bin/oauth-client.js bind <clientId> --username <name>
-node bin/oauth-client.js unbind <clientId> [--force]
+node bin/oauth-client.js show <clientId> [--config <file>]
+node bin/oauth-client.js bind <clientId> --username <name> [--config <file>]
+node bin/oauth-client.js unbind <clientId> [--force] [--config <file>]
 ```
+
+`--config <file>`: the core's configuration file, for a core started with one (see [Where to run the commands](#where-to-run-the-commands)); `bind` and `unbind` take it from open-pryv.io 2.0.0-rc.113 (on 2.0.0-rc.112: `config=<file> node bin/oauth-client.js bind <clientId> --username <name>`).
 
 - **`show <clientId>`** prints the client, with the bound account (user id and core), or `not bound yet`.
 - **`bind <clientId> --username <name>`**, on the account's home core: names the account the client serves. It is the one way to bind it; no account can consent before. Refused when the client is bound to another account; nothing changes when it is bound to this one.
