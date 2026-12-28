@@ -6257,7 +6257,7 @@ module.exports = exports =
     description: """
                  From open-pryv.io 2.0.0-rc.111. Methods of the **requesting** account of [cross-account messaging](/guides/cross-account-messaging/) relationships: an application the account authorized lists the relationships it may reach, by ids that carry no identity, and obtains through the consent grant the **accepting** account gave a short-lived read-only access on that account. See [Relationship reach](/guides/cross-account-messaging/#relationship-reach) for the switches (the relationship's `reach` feature, set on both the offer and the accept of a delegable invite; the caller; the cores), what the accepting account sees and when a reach access ends.
 
-                 Both methods need `cmc.reach.enabled: true` on this core (else `400 invalid-operation`, `data.id: cmc-reach-disabled`) and an access that may reach relationships: the personal access, or an access holding `{ "feature": "relationshipReach", "setting": "allowed" }` (see the [access data structure](##{dataStructure.getDocId("access")})); else `403 forbidden`, `data.id: cmc-reach-forbidden`. Such an access reaches the relationships whose scope stream it **anchors**: one of its permission entries at `read` or above names that stream or a stream above it under `:_cmc:apps:`. For an OAuth session, or an access a session created, the consent grant is judged too, read at each call: it must hold the feature and anchor the scope (it is the **principal**, which pays the budgets and owns the reach accesses). A launch context's reach id restricts both methods to one counterparty. Both are available in [batch calls](#methods-callBatch).
+                 Every method needs `cmc.reach.enabled: true` on this core (else `400 invalid-operation`, `data.id: cmc-reach-disabled`). Listing and reaching relationships need an access that may reach relationships: the personal access, or an access holding `{ "feature": "relationshipReach", "setting": "allowed" }` (see the [access data structure](##{dataStructure.getDocId("access")})); else `403 forbidden`, `data.id: cmc-reach-forbidden`. Such an access reaches the relationships whose scope stream it **anchors**: one of its permission entries at `read` or above names that stream or a stream above it under `:_cmc:apps:`. For an OAuth session, or an access a session created, the consent grant is judged too, read at each call: it must hold the feature and anchor the scope (it is the **principal**, which pays the budgets and owns the reach accesses). [Get a relationship's reach id](##{_getDocId("cmc-reach", "cmc.reachId")}) (from 2.0.0-rc.114) is judged by the read permission on the relationship record instead. A launch context's reach id restricts every method to one counterparty. All are available in [batch calls](#methods-callBatch).
                  """
     sections: [
       id: "cmc.reachRoster"
@@ -6399,6 +6399,98 @@ module.exports = exports =
             since: 1797000000
           ]
           next: null
+      ]
+
+    ,
+
+      id: "cmc.reachId"
+      type: "method"
+      title: "Get a relationship's reach id"
+      v2Tag: true
+      http: "GET /cmc/reach/id"
+      description: """
+                   From open-pryv.io 2.0.0-rc.114. The roster ids of one relationship of this account, named by the id of its record event (`consent/relationship-cmc`, the `relationshipEventId` that `listRelationships` of `@pryv/cmc` returns): the same `id` and `scope` as in [list reachable relationships](##{_getDocId("cmc-reach", "cmc.reachRoster")}). For an application that shows relationships from their records and hands one to a tool that reaches it by its roster id (for example, a practitioner launch for one patient from a dashboard).
+
+                   Any access that reads the record event may call it, by the rule of [get one event](##{_getDocId("events", "events.getOne")}): the personal access, an access with `read` on the relationship's scope stream (or a stream above it), a `shared` access limited by its managing access (`accesses.childClip: enforce`) as long as that one reads the stream too. `relationshipReach: allowed` is **not** needed. An access under an OAuth registry client's consent, and any OAuth session holding `relationshipReach`, does not read relationship records: it is answered `404` and uses the roster. A launch context's reach id restricts the answer to that counterparty.
+
+                   Each call takes one ask token of the principal, as the roster does, before the record is read. It creates no access and never answers an endpoint, a token, a username, a host or a stream id of the counterparty. An ended relationship whose reach is still true, or one whose handshake is not completed, is answered: read `state` on the record.
+                   """
+      params:
+        properties: [
+          key: "relationshipEventId"
+          type: "string"
+          description: """
+                       The id of a relationship record event: `cmcrl_` + 32 hexadecimal digits, with an optional `_1` to `_3` suffix.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "entry"
+          type: "object"
+          description: """
+                       The relationship's values in the roster.
+                       """
+          properties: [
+            key: "id"
+            type: "string"
+            description: """
+                         The counterparty's roster `id` (`p` + 26 characters). Pass it to [reach a relationship](##{_getDocId("cmc-reach", "cmc.reachAccess")}).
+                         """
+          ,
+            key: "scope"
+            type: "string"
+            description: """
+                         The roster `scope` (`g` + 26 characters): the scope stream the relationship lives on.
+                         """
+          ,
+            key: "reach"
+            type: "boolean"
+            description: """
+                         This side's resolved value of the relationship's `reach` feature; always `true` (a relationship without reach is answered `404`).
+                         """
+          ,
+            key: "sameCore"
+            type: "boolean"
+            description: """
+                         The counterparty is hosted on this core (same identity host, and its name resolves on this core).
+                         """
+          ]
+        ]
+      errors: [
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     One answer for every refusal, with the same message for the same id and no `data`: the event does not exist, is not a relationship record (another type, a membership, not on its scope stream), is not readable by the caller, the relationship has no reach, or the caller's launch restriction names another counterparty.
+                     """
+      ,
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     `data.id: cmc-reach-disabled`: `cmc.reach.enabled` is off on this core.
+                     """
+      ,
+        key: "too-many-requests"
+        http: "429"
+        description: """
+                     `data.id: cmc-reach-rate-limited`: the principal's budget of calls is spent (`cmc.reach.askRatePerMinute`, `cmc.reach.askBurst`). Retry after the `Retry-After` header (also `data.retryAfterSeconds`).
+                     """
+      ,
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     `relationshipEventId` is missing or not of the expected form, or an unknown parameter.
+                     """
+      ]
+      examples: [
+        params:
+          relationshipEventId: "cmcrl_3f9a1c7e5b2d4086a1e9c3b7d5f20a64"
+        result:
+          entry:
+            id: "pk3vq7m2xr4tn6ab5cd2ef7gh3i"
+            scope: "gm4zq2r6t3vx5ka7bc2de4fg6hj"
+            reach: true
+            sameCore: true
       ]
 
     ,

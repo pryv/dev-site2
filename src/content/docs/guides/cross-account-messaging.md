@@ -550,6 +550,10 @@ The answer is `{ scopes: [{ id, name }], entries: [...], next }`, ordered by `si
 
 The ids are derived under a key of the account and carry no identity: the roster never holds an endpoint, a token, a username, a host, an access id or a stream id of the counterparty. Each call takes one ask token of the principal (`429`, `cmc-reach-rate-limited`, with `Retry-After`).
 
+### `cmc.reachId`
+
+To name one relationship's roster entry, for example to open a practitioner launch for one patient from a dashboard that shows relationships from their records, call `cmc.reachId` with the relationship's `relationshipEventId` (the id of its `consent/relationship-cmc` record event, as `listRelationships` of `@pryv/cmc` returns it): `GET /{username}/cmc/reach/id?relationshipEventId=`, or in a batch call, from open-pryv.io 2.0.0-rc.114. The answer is `{ entry: { id, scope, reach, sameCore } }`, the same `id` and `scope` as in the roster. Any access that reads the record event may call it; `relationshipReach: allowed` is not needed. Every refusal (no such record, not a relationship record, a membership, not readable by the caller, no reach) is one `404 unknown-resource`; it takes an ask token of the principal as the roster does. API reference: [Get a relationship's reach id](/reference/#methods-cmc-reach-cmc-reachId). In JavaScript, `@pryv/cmc` has a `reachId(conn, relationshipEventId)` helper.
+
 ### `cmc.reachAccess`
 
 `POST /{username}/cmc/reach/access`, or in a batch call, on the requesting account, with `{ id, scope?, permissions?, expireAfter? }` (API reference: [Reach a relationship](/reference/#methods-cmc-reach-cmc-reachAccess)):
