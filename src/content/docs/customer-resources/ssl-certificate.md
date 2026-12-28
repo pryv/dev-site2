@@ -20,7 +20,7 @@ Prerequisite: you have [obtained a domain name](/customer-resources/pryv.io-setu
 
 A wildcard certificate requires the **DNS-01** ACME challenge.
 
-> **Public-facing TLS vs cluster CA.** This page is about the **public-facing** SSL cert that clients (apps, browsers, SDKs) see when they hit `https://{username}.{domain}/`. In multi-core deployments, the `bin/bootstrap.js` CLI also creates a **separate, internal cluster CA** (`/etc/pryv/ca/`) used only for mutually-authenticated TLS on the rqlite Raft channel between cores. The two are independent: you still need a publicly-trusted cert for the API. The cluster CA is self-signed by design — it never sees the public internet — and is managed entirely by the bootstrap CLI. See [single-node to cluster — Cluster security at a glance](/customer-resources/single-node-to-cluster/#cluster-security-at-a-glance).
+> **Public-facing TLS vs cluster CA.** This page is about the **public-facing** SSL cert that clients (apps, browsers, SDKs) see when they hit `https://{username}.{domain}/`. In multi-core deployments, the `bin/bootstrap.js` CLI also creates a **separate, internal cluster CA** (`/etc/pryv/ca/`) used only for mutually-authenticated TLS on the rqlite Raft channel between cores. The two are independent: you still need a publicly-trusted cert for the API. The cluster CA is self-signed by design (it never sees the public internet) and is managed entirely by the bootstrap CLI and, from open-pryv.io 2.0.0-rc.114, by the cores themselves, which renew their 30-day node certificates through the CA holder. See [single-node to cluster, Cluster security at a glance](/customer-resources/single-node-to-cluster/#cluster-security-at-a-glance).
 
 
 ## Choose an issuance strategy
@@ -101,6 +101,35 @@ nginx -t && nginx -s reload
 Env vars passed: `PRYV_CERT_HOSTNAME`, `PRYV_CERT_PATH`, `PRYV_CERT_KEYPATH`. Non-zero exit is logged and moved past — no retry, no rollback.
 
 **Admin visibility** — `GET /system/admin/certs` (admin-key protected) returns hostname / issuedAt / expiresAt / daysUntilExpiry for every cert the cluster is managing.
+
+### Rotating the at-rest key (`letsEncrypt.atRestKeyPrevious`)
+
+`letsEncrypt.atRestKey` seals, in the platform store, the private key of each certificate (rows `tls-cert/<hostname>`) and the ACME account keys (row `tls-acme-account`). Up to open-pryv.io 2.0.0-rc.113 a new key left every core unable to read these rows, and renewals stopped. From 2.0.0-rc.114 the key changes without a gap:
+
+1. Generate the new key as above.
+2. On every core, set `letsEncrypt.atRestKeyPrevious` to the current value of `letsEncrypt.atRestKey`, and `letsEncrypt.atRestKey` to the new key, each copied as is. `atRestKeyPrevious` is a secret like `atRestKey` (base64 of 32 bytes, the same on every core, different from the key in effect): the boot and `node bin/check-config.js` refuse another value. Restart the cores one by one, **the `certRenewer` core last**. A core with both keys reads the rows under either; the `certRenewer` core rewrites every row still under the previous key under the new one at its start (one log line per row, never a value).
+3. On the `certRenewer` core, check its start log for the rewrites, then run:
+
+   ```bash
+   node bin/certificates.js status
+   ```
+
+   It says under which key each row opens (the key in effect, the previous key, neither, unreadable; exit 2 for neither or unreadable) and when `letsEncrypt.atRestKeyPrevious` can be removed.
+4. Remove `letsEncrypt.atRestKeyPrevious` from every core; restart when convenient.
+
+Each core publishes the fingerprint of `atRestKeyPrevious` with the other shared secrets (`secretFingerprints` in [`GET /system/admin/cores`](/reference-admin/#list-cores)). A core joining during a rotation with a bundle of 2.0.0-rc.114 receives `atRestKeyPrevious` with the other platform secrets, when the core that answers its join has it set; a bundle of the earlier form does not carry it: add no core during the rotation, or set it by hand on the new core before its first start.
+
+A row that opens under neither key is logged once, at the start of the core, as an error naming the row and the fix (set `atRestKeyPrevious` to the key it was sealed under, or remove the row), then a short reminder at most once an hour; it is no longer logged every minute as a decryption failure. Such a row still stops its certificate from being written to disk and renewed. Nothing is removed automatically.
+
+**After an exposure of the at-rest key**, or when the former key is lost, never set the exposed key as `atRestKeyPrevious`. Copy the former certificate files aside (`fullchain.pem` and `privkey.pem` under `letsEncrypt.tlsDir`), set a new `atRestKey` alone on every core and restart them, then remove the rows so that the renewer issues afresh, with a new private key and a new ACME account:
+
+```bash
+node bin/certificates.js drop --yes --account
+```
+
+Without `--yes` it lists the rows and removes nothing; without `--account` the ACME account row is kept. The removal is recorded in the platform trail (`admin.cli.certificates.delete`). Then force the issuance with [`POST /system/admin/certs/force-renew`](/reference-admin/#force-certificate-renewal) on the `certRenewer` core. `drop` neither revokes the former certificates nor deactivates the former ACME account at the CA: after an exposure both stay valid (the certificates until they expire), and `--account` removes the only stored copy of the account key. Revoke the former certificates with an ACME client of your own, with the copied files, once every core serves the new one.
+
+The full procedure: [SINGLE-TO-MULTIPLE.md, "Rotating `letsEncrypt.atRestKey`"](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#rotating-letsencryptatrestkey).
 
 
 ## Strategy B — reverse proxy handles ACME

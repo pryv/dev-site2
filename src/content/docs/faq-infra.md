@@ -224,7 +224,7 @@ Yes — single-core **dnsLess** deployments in full PostgreSQL mode can keep eve
 
 ### How do I upgrade the platform DB's rqlite to 10.x?
 
-From open-pryv.io 2.0.0-rc.34, the Docker image and the native setup bundle rqlite 10 (10.5.1, previously 9.4.5) for the platform DB; from 2.0.0-rc.55 they bundle 10.6.0. rqlite 10 is crash-safe where 9.x could, after a node was killed during a snapshot, restore stale data into its copy of the platform DB.
+From open-pryv.io 2.0.0-rc.34, the Docker image and the native setup bundle rqlite 10 (10.5.1, previously 9.4.5) for the platform DB; from 2.0.0-rc.55 they bundle 10.6.0, from 2.0.0-rc.90 10.7.5, from 2.0.0-rc.114 10.11.1. rqlite 10 is crash-safe where 9.x could, after a node was killed during a snapshot, restore stale data into its copy of the platform DB.
 
 The first start on 10.x converts the rqlite data directory **one way**: an older release cannot open it afterwards, so a rollback needs the data directory restored from a backup. Before upgrading:
 
@@ -236,6 +236,8 @@ The first start on 10.x converts the rqlite data directory **one way**: an older
 The step-by-step procedure, including the checks and the rollback, is in [INSTALL — Upgrading the bundled rqlite (9.x to 10.x)](https://github.com/pryv/open-pryv.io/blob/master/INSTALL.md#upgrading-the-bundled-rqlite-9x-to-10x). Single-core deployments that keep their platform data in PostgreSQL (`storages.platform.engine: postgresql`) run no rqlite and are not affected.
 
 **Within 10.x** (10.5.1 to 10.6.0, from 2.0.0-rc.55) no data-directory step is needed: back up as above, then upgrade one core at a time, the followers first and the leader last; 10.5.1 and 10.6.0 nodes work together while the cluster is upgraded. The Docker image carries the new binary. A native install does not: the setup script never replaces an existing `bin-ext/rqlited`, so replace it yourself while the core is stopped (same INSTALL section).
+
+**From 10.7.5 to 10.11.1** (open-pryv.io 2.0.0-rc.114; 10.7.5 from 2.0.0-rc.90 to rc.113): no data-directory step in either direction, and 10.7.5 and 10.11.1 nodes work together while the cores are upgraded. Upgrade one core at a time, the non-voters first, then the voting followers, the leader last, and check each core before the next (`/status` version and role, the leader's `/nodes?nonvoters`, `PRAGMA integrity_check` and the `keyValue` count read with `level=none`); roll back in the same order on the previous release or binary. Join, remove or re-role no core until the last one is done. What an operator notices with 10.11.1: the leader runs SQLite's `ANALYZE` every 24 hours through the Raft log; the data directory gains a `metrics` entry (10.7.5 ignores it); the HTTP API refuses `ATTACH`, `VACUUM INTO`, `PRAGMA optimize` and a change of `query_only` and serves `/debug/pprof` only with `-http-pprof`; and `rqlited` checks its files at start, so a core whose Raft TLS files are missing, or whose node certificate and key are not a pair, stops at once with that message. Native installs replace `bin-ext/rqlited` themselves. The numbered steps, checks and rollback are in [INSTALL, "From 10.7.5 to 10.11.1"](https://github.com/pryv/open-pryv.io/blob/master/INSTALL.md#from-1075-to-10111).
 
 ### What do clients see while the platform DB changes leader?
 

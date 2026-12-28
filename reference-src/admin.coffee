@@ -32,6 +32,7 @@ since108 = "From open-pryv.io 2.0.0-rc.108."
 since109 = "From open-pryv.io 2.0.0-rc.109."
 since110 = "From open-pryv.io 2.0.0-rc.110."
 since111 = "From open-pryv.io 2.0.0-rc.111."
+since114 = "From open-pryv.io 2.0.0-rc.114."
 
 # The generic destination guard of a platform write (secrets in the platform store, 2.0.0-rc.110).
 platformGuard = "#{since110} **A destination of a stored credential** is guarded on the platform rows as on the rows of a core: a write or removal of a destination key that would move where a stored credential bound to it is sent answers `409 platform-config-secret-bound` unless `clearSecrets` is `true`, which removes the platform credential row and this core's own row of it in the same call (`clearedSecrets`). The rows of other cores bound to that destination are never removed: they are answered as `leftSecrets` (`[{ coreId, key }]`; they read `secret-destination` on their core) and recorded. A write that changes or removes the platform row of the destination is guarded even when the answering core keeps its own destination (its own row of it, or a pin). No platform key is bound to a destination in this release: the guard is there for a later one."
@@ -84,7 +85,7 @@ module.exports = exports =
                  - **An administrator session** (from open-pryv.io 2.0.0-rc.91): `Authorization: AdminSession <token>`, opened with [Open an administrator session](#open-an-administrator-session) once setup is finished. On each request the core reads the account's role row and computes the permissions the account holds **on this core** (its grants whose scope covers this core, under this core's local policy: see [Roles, scopes and local policy](/customer-resources/admin-roles/)); the route's permission must be among them.
                  - **A setup session**, `Authorization: SetupSession <token>`, while setup is pending, on the routes that say so. It holds every permission.
 
-                 Some routes take their own credential: a personal token of the account from a sign-in of the account itself (the session, claim and first-administrator routes; from 2.0.0-rc.95 a delegate token is refused there, and an account that has a delegate opens no session: see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated)), a one-time join token (`POST /system/admin/cores/ack`), or none (`GET /system/setup/status`, `GET /system/portal/settings`).
+                 Some routes take their own credential: a personal token of the account from a sign-in of the account itself (the session, claim and first-administrator routes; from 2.0.0-rc.95 a delegate token is refused there, and an account that has a delegate opens no session: see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated)), a one-time join token (`POST /system/admin/cores/ack`, and from 2.0.0-rc.114 `POST /system/admin/cores/join`, where the token keys a MAC on the request and never travels), a core's node certificate and key (`POST /system/admin/cores/cert`, from 2.0.0-rc.114), or none (`GET /system/setup/status`, `GET /system/portal/settings`).
 
                  ```bash
                  curl -i -H 'Authorization: <adminAccessKey>' \\
@@ -3784,9 +3785,11 @@ module.exports = exports =
 
                        #{since106} Also why a core is closed to new accounts, and where it sits in the hierarchy: `closed` (an administrator closed it with [Open or close a core to new accounts](#open-or-close-a-core-to-new-accounts); then `closedAt`, milliseconds since the epoch, and `closedBy`, the administrator's account id, or `admin-key` or `setup`), `closedInFiles` (`core.available: false` in the core's own files), `joined` (the core started and joined the platform; a pre-registered core has not), `place` (`{ region, zone }` of the core's hosting in the `hostings` hierarchy the answering core reads, or `null`) and `hierarchy` (whether there is a hierarchy at all, so that a hosting the hierarchy does not list is told from no hierarchy).
 
-                       `secretFingerprints` maps the platform-wide secrets of the core's own files to 8 hex characters computed from the secret: two cores that show the same fingerprint hold the same value, a core that differs holds another one. No value leaves a core. Keys: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `cluster.peerKey`, `accountErasure.ledger.hmacKey`, `storages.engines.rqlite.auth.password`. A key is absent when the secret is not set on that core, or is too weak to fingerprint (shorter than 16 characters, a placeholder, or a value published for development). Answered to the holders of `config:security` at scope `platform` (the admin key included); `{}` for anyone else, and for a core of an earlier release. See [Comparing the secrets of the cores](/customer-resources/platform-configuration/#comparing-the-secrets-of-the-cores).
+                       `secretFingerprints` maps the platform-wide secrets of the core's own files to 8 hex characters computed from the secret: two cores that show the same fingerprint hold the same value, a core that differs holds another one. No value leaves a core. Keys: `auth.adminAccessKey`, `auth.filesReadTokenSecret`, `platform.piiHmacKey`, `letsEncrypt.atRestKey`, `letsEncrypt.atRestKeyPrevious` (from 2.0.0-rc.114, while set: see [Rotating the at-rest key](/customer-resources/ssl-certificate/#rotating-the-at-rest-key-letsencryptatrestkeyprevious)), `cluster.peerKey`, `accountErasure.ledger.hmacKey`, `storages.engines.rqlite.auth.password`. A key is absent when the secret is not set on that core, or is too weak to fingerprint (shorter than 16 characters, a placeholder, or a value published for development). Answered to the holders of `config:security` at scope `platform` (the admin key included); `{}` for anyone else, and for a core of an earlier release. See [Comparing the secrets of the cores](/customer-resources/platform-configuration/#comparing-the-secrets-of-the-cores).
 
                        #{since109} `secretsKey` (boolean, to everyone): whether the core has a usable `core.secretsKey`, so that its own [secrets](/customer-resources/platform-configuration/#secrets-in-the-platform-store) can be written; `false` for a core of an earlier release. `secretsKeySharedWith` (array of core ids): the other cores that publish the same check of their `core.secretsKey` (a configuration file copied between cores: each would open the other's secrets); always empty on a sound platform. Answered to the holders of `config:security` at scope `platform`, `[]` for anyone else. The check itself (8 hex characters, never the key) is not answered.
+
+                       #{since114} `nodeCertNotAfter` (the end of the validity of the core's [node certificate](/customer-resources/single-node-to-cluster/#node-certificates-lifetime-renewal-and-reissue), milliseconds since the epoch; `null` when the core does not publish it, a core of an earlier release for one) and `caHolder` (boolean: the core holds the cluster CA, where the other cores renew their node certificates). Each core writes both in its platform row at its start, and `nodeCertNotAfter` again after each renewal.
                        """
         ]
     ,
@@ -3975,12 +3978,222 @@ module.exports = exports =
       http: "POST /system/admin/cores/ack"
       description: """
                    Called by a freshly bootstrapped core to acknowledge joining the cluster. Flips the core to `available: true` and returns a cluster snapshot. #{since106} The core is opened unless its own files say `core.available: false` or an administrator closed it ([Open or close a core to new accounts](#open-or-close-a-core-to-new-accounts)). **Authenticated by a one-time join token in the request body**, not the admin key. Operators normally trigger this indirectly via `bin/bootstrap.js`.
+
+                   #{since114} Used only by a core that joins with a bundle of the earlier form (version 7 or below, issued by a CA holder of an earlier release); a bundle of version 8 joins through [Join a core (certificate request)](#join-a-core-certificate-request). The route stays until the next major release.
                    """
       result:
         http: "200 OK"
         description: """
                      Cluster snapshot from the bootstrap handler.
                      """
+    ,
+      id: "join-core"
+      type: "method"
+      title: "Join a core (certificate request)"
+      http: "POST /system/admin/cores/join"
+      description: """
+                   #{since114} Served by the core that holds the cluster CA (the CA holder). A core joining with a bundle of version 8 (`bin/master.js --bootstrap <bundle>`) sends a certificate request for a node key it generated itself, and receives its node certificate and the platform secrets. Operators never call it directly: `bin/bootstrap.js new-core` writes the bundle that names it, and `bin/bootstrap.js request-cert` uses it with a reissue token. See [How adding a core works](/customer-resources/single-node-to-cluster/#how-adding-a-core-works).
+
+                   **Credential:** none of the `/system` credentials. The request is authenticated by an HMAC-SHA256 under a key derived from the one-time join token the bundle (or the reissue file of `bin/bootstrap.js reissue-cert`) carries; the token itself never travels. An admin key sent with it changes nothing.
+
+                   **One token, one request.** The same request is answered again for 10 minutes, 4 answers in all, so a joining core can retry a lost answer; any other request with a used token is refused. The request time must be within 5 minutes of the CA holder's clock. The certificate's names are those fixed when the token was issued, never taken from the request; its lifetime is `cluster.ca.nodeCertDays` (30 days by default).
+
+                   An accepted join is recorded in the platform trail as `system.cores.join`, with the core id and the issued certificate's fingerprint and serial (`replay: true` when the same request was answered again, `reissue: true` for a reissue, `liftedRemovalAt` for a new join of a core removed with `bin/bootstrap.js remove-core`). A refusal is a log line of the CA holder (none for a 429), never a stored record.
+                   """
+      params:
+        properties: [
+          key: "v"
+          type: "number"
+          description: """
+                       `1`.
+                       """
+        ,
+          key: "tokenId"
+          type: "string"
+          description: """
+                       The public id of the join token.
+                       """
+        ,
+          key: "coreId"
+          type: "string"
+          description: """
+                       The id of the joining core, the one the token was issued for.
+                       """
+        ,
+          key: "csrPem"
+          type: "string"
+          description: """
+                       The certificate request (PKCS#10, PEM) for the joining core's node key: an EC P-256 key, subject `CN=<coreId>`, self-signed.
+                       """
+        ,
+          key: "ephPub"
+          type: "string"
+          description: """
+                       The joining core's ephemeral X25519 public key, to which the answer is encrypted.
+                       """
+        ,
+          key: "ts"
+          type: "number"
+          description: """
+                       The request time, milliseconds since the epoch.
+                       """
+        ,
+          key: "nonce"
+          type: "string"
+          description: """
+                       A random value of this request.
+                       """
+        ,
+          key: "mac"
+          type: "string"
+          description: """
+                       HMAC-SHA256, under a key derived from the token, over the token id, the core id, the SHA-256 of the request, the ephemeral key, the time and the nonce.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "v"
+          type: "number"
+          description: """
+                       `1`.
+                       """
+        ,
+          key: "issEphPub"
+          type: "string"
+          description: """
+                       The CA holder's ephemeral X25519 public key.
+                       """
+        ,
+          key: "iv"
+          type: "string"
+        ,
+          key: "ciphertext"
+          type: "string"
+          description: """
+                       The grant, encrypted with AES-256-GCM to the joining core's ephemeral key and the token, and bound to this request: the joining core's node certificate, the CA certificate, the platform secrets the CA holder runs with at that moment, the platform's cores and the CA holder's URL (for a reissue token: the node certificate and the CA certificate only, no secret). Whatever ends TLS in front of the CA holder sees no token and no secret, and cannot swap the request.
+                       """
+        ,
+          key: "tag"
+          type: "string"
+        ]
+      errors: [
+        key: "invalid-body"
+        http: "400"
+        description: """
+                     The body is not of the shape above.
+                     """
+      ,
+        key: "join-refused"
+        http: "401"
+        description: """
+                     Every other refusal, with one answer (the reason is in the CA holder's log): an unknown, expired, revoked or used token, a request that does not verify, a token issued for another core id, a core not pre-registered or removed, a request time outside 5 minutes. A refused request does not use up the token.
+                     """
+      ,
+        key: "too-many-attempts"
+        http: "429"
+        description: """
+                     The address sent 20 refused requests within 10 minutes (with `Retry-After`), until that window ends. The budget is shared with [Renew a node certificate](#renew-a-node-certificate).
+                     """
+      ,
+        key: "ca-unavailable"
+        http: "503"
+        description: """
+                     This core cannot sign now: no readable cluster CA (its CA directory must be readable by the server's user), or not the CA its rqlited trusts, or no usable platform secrets. The token is left unused.
+                     """
+      ]
+    ,
+      id: "renew-node-cert"
+      type: "method"
+      title: "Renew a node certificate"
+      http: "POST /system/admin/cores/cert"
+      description: """
+                   #{since114} Served by the CA holder. Each core's master renews its own node certificate with it (at boot and every 12 hours, once a third of the certificate's lifetime has passed), for a new key generated on the core; the CA holder signs its own renewal locally. Operators never call it directly. See [Node certificates: lifetime, renewal and reissue](/customer-resources/single-node-to-cluster/#node-certificates-lifetime-renewal-and-reissue).
+
+                   **Credential:** proof of possession. `sig` is an ECDSA-SHA256 signature by the core's current node key over the request's fields and the host it is sent to. No admin key, no token. The current certificate must be issued by this cluster CA, for that core id, valid now (no grace for an expired one: use `bin/bootstrap.js reissue-cert` and `request-cert`), the core registered and not removed, the request time within 5 minutes.
+
+                   **One new key per certificate.** A certificate already renewed for another key is refused and logged as `node-cert-fork` (two holders of one node key); the same key asking again gets the certificate already issued (a lost answer: nothing signed again). **One live line of certificates per core id:** after a join or a reissue, a certificate issued to that core id before it is refused and logged as `node-cert-superseded`; a certificate issued by an earlier release is accepted once per core id.
+
+                   An accepted renewal is recorded in the platform trail as `system.cores.cert`, with the core id, the new certificate's fingerprint and serial and the renewed one's fingerprint (`repeated: true` when answered again); a refusal is a log line.
+                   """
+      params:
+        properties: [
+          key: "v"
+          type: "number"
+          description: """
+                       `1`.
+                       """
+        ,
+          key: "coreId"
+          type: "string"
+        ,
+          key: "certPem"
+          type: "string"
+          description: """
+                       The core's current node certificate (PEM).
+                       """
+        ,
+          key: "csrPem"
+          type: "string"
+          description: """
+                       The certificate request for the new key (PKCS#10, PEM).
+                       """
+        ,
+          key: "ts"
+          type: "number"
+          description: """
+                       The request time, milliseconds since the epoch.
+                       """
+        ,
+          key: "nonce"
+          type: "string"
+        ,
+          key: "sig"
+          type: "string"
+          description: """
+                       The signature by the current node key (proof of possession).
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "certPem"
+          type: "string"
+          description: """
+                       The new node certificate (public material): the names copied from the current certificate, lifetime `cluster.ca.nodeCertDays`. The core checks it against the CA it trusts before installing it.
+                       """
+        ,
+          key: "caCertPem"
+          type: "string"
+          description: """
+                       The cluster CA certificate.
+                       """
+        ]
+      errors: [
+        key: "invalid-body"
+        http: "400"
+        description: """
+                     The body is not of the shape above.
+                     """
+      ,
+        key: "renewal-refused"
+        http: "401"
+        description: """
+                     Every refusal, with one answer (the reason is in the CA holder's log). A certificate of no cluster CA this core trusts (on a core without Raft TLS, every certificate) is refused this way before anything else.
+                     """
+      ,
+        key: "too-many-attempts"
+        http: "429"
+        description: """
+                     The refusal budget shared with [Join a core (certificate request)](#join-a-core-certificate-request).
+                     """
+      ,
+        key: "ca-unavailable"
+        http: "503"
+        description: """
+                     This core cannot sign now (its CA directory unreadable by the server's user, for example). Answered only to a member of the cluster.
+                     """
+      ]
     ]
   ,
     id: "certificates"
@@ -5332,7 +5545,8 @@ module.exports = exports =
                  - **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).
                  - **admin.js cmc audit-peers**, from 2.0.0-rc.100: the consent relationships whose counterparty does not verify against its host, or is outside `cmc.allowedPeerHosts` (read-only, run it on every core, recorded in the platform trail). See [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers).
                  - **admin.js delegation audit-delegates**, from 2.0.0-rc.107: the active delegation relationships of a core's accounts with a verdict on each delegate account (`ok`, `gone`, `unknown`); report only by default, `--apply` retires the relationships whose delegate is gone and tells the running core (run it on every core once every core runs 2.0.0-rc.107, recorded in the platform trail). See [Delegation relationships](/customer-resources/administrators/#delegation-relationships-delegation-audit-delegates).
-                 - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`. From 2.0.0-rc.101 `revoke-token <core> --ip <ip>` (and the rollback of a failed `new-core`) also removes the core's pre-registration, so `new-core` can issue again for that id without `--replace`; `new-core --replace` with another `--ip` removes the previous IP from `lsc.<domain>` unless another core has it. From 2.0.0-rc.106 `revoke-token` (and the rollback of `new-core`) undoes only a pre-registered core that never started: the entry and the DNS records of a core that joined are left alone, also when it is closed to new accounts. See [Single node to cluster](/customer-resources/single-node-to-cluster/).
+                 - **bootstrap.js**: cluster bootstrap: `new-core`, `init-ca-holder`, `list-tokens`, `revoke-token`, `promote-core`. From 2.0.0-rc.101 `revoke-token <core> --ip <ip>` (and the rollback of a failed `new-core`) also removes the core's pre-registration, so `new-core` can issue again for that id without `--replace`; `new-core --replace` with another `--ip` removes the previous IP from `lsc.<domain>` unless another core has it. From 2.0.0-rc.106 `revoke-token` (and the rollback of `new-core`) undoes only a pre-registered core that never started: the entry and the DNS records of a core that joined are left alone, also when it is closed to new accounts. #{since114} `new-core` writes bundles of version 8 (a request ticket: no platform secret, no node key; the joining core gets both from [Join a core (certificate request)](#join-a-core-certificate-request)), prints the join URL instead of the ack URL, refuses a name the platform's DNS answers itself (`lsc`, `reg`, `access`, `mfa`) and, unless `--keep-accounts`, a core id with no core-info row to which accounts are still assigned; `revoke-token` says which case applies (the back-out of an unused version 8 bundle, a token already used, the token of a bundle of the earlier form). New: `reissue-cert <coreId> [--out <file>]` (on the CA holder: a one-hour reissue token, file mode 0600) and `request-cert --token-file <file> [--trust-system-ca]` (on the core: a new key and a node certificate, no secret), the way back for an expired certificate or a refused renewal; `remove-core <coreId> [--ip <ip>] [--force]` (on the CA holder: stops the core's renewals, closes its tokens, removes its Raft node, its row, its DNS name and its IP in `lsc`; recorded as `admin.cli.cores.removed`; exit 2 when a step is left, 3 when the record could not be written). Run as root, `new-core`, `init-ca-holder` and `reissue-cert` hand the CA directory to the server's user. See [Single node to cluster](/customer-resources/single-node-to-cluster/), [Node certificates](/customer-resources/single-node-to-cluster/#node-certificates-lifetime-renewal-and-reissue) and [Removing a core](/customer-resources/single-node-to-cluster/#removing-a-core-remove-core).
+                 - **certificates.js**, #{since114}: the Let's Encrypt rows of the platform store. `status [--json]` says under which at-rest key each row opens (`letsEncrypt.atRestKey`, `letsEncrypt.atRestKeyPrevious`, neither, unreadable; exit 2 for neither or unreadable); `drop --yes [--account]` removes every certificate row (and with `--account` the ACME account row) so that the renewer issues afresh, after an exposure of the at-rest key or when the former key is lost (refused without `--yes`; recorded as `admin.cli.certificates.delete`; it revokes nothing at the CA). See [Rotating the at-rest key](/customer-resources/ssl-certificate/#rotating-the-at-rest-key-letsencryptatrestkeyprevious).
                  - **cmc-scrub-credentials.js**: removes, in place, the access tokens older records kept: the CMC records, and with `--legacy-collector` (from 2.0.0-rc.100; every field of a record and the copies in accesses' `clientData` from 2.0.0-rc.101) the records of a legacy collector app. `--dry-run` first, `--report <file>`. After a rewrite: restart the workers of each core, run the dry run again until it finds nothing, start a new full backup. See [Tokens left in stored records](/guides/cross-account-messaging/#for-platform-operators-tokens-left-in-stored-records).
                  - **dns-records.js**: manage persistent DNS records: `list`, `load`, `delete`, `export`. The only way, with `/reg/records`, to the records the [DNS record routes](#dns-records) refuse. From 2.0.0-rc.98: the bare domain is `@` (`delete @` gives it back to the files), `load --replace` keeps `@` when the file has none (`--replace-apex` removes it too), `load --force` writes `@`, MX or CAA although a core without a `release` is listed. See [DNS configuration](/customer-resources/dns-config/#bindns-recordsjs-cli).
                  - **observability.js**: OpenTelemetry posture: `show`, `enable`, `disable`, `set-endpoint`, `set-header`, `clear-headers`, `set-interval`, `set-app-name`. Up to 2.0.0-rc.109 `set-header` is the only way to the OTLP headers. #{since110} [Set the OTLP headers](#set-the-otlp-headers) writes them too; `set-header` binds the headers to the stored endpoint (unbound, with a warning, when none is stored) and keeps the stored ones only when they were entered for that endpoint, dropping the others (printed as a count); `set-endpoint` warns when stored headers were entered for another endpoint, or are unbound; `show` prints a count and a fingerprint, never a header name.

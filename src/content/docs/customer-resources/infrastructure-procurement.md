@@ -168,6 +168,8 @@ Inter-core (multi-core only):
 
 Cores added via `bin/bootstrap.js new-core` ship with `storages.engines.rqlite.tls.{caFile, certFile, keyFile, verifyClient: true}` enabled — both ends of every Raft connection verify the peer's cert against the cluster CA. Plain TCP attempts on port 4002 are rejected. If you opt out of mTLS (set `tls: null`, the default for fresh installs that have never run the bootstrap CLI), opening port 4002 still requires a private network or VPN between cores.
 
+From open-pryv.io 2.0.0-rc.114 node certificates live 30 days and each core renews its own through the core that holds the cluster CA: every core must reach that core's HTTPS API (its `core.url`, `dnsLess.publicUrl` or `<core.id>.<dns.domain>`), and a joining core must reach it during its join. See [Node certificates](/customer-resources/single-node-to-cluster/#node-certificates-lifetime-renewal-and-reissue).
+
 Outbound — from the core:
 
 - tcp/443 for fetching event-type/assets definitions (configurable or pinnable), OAuth callbacks, and SMTP (TLS) if you enable email sending. Legacy deployments running the standalone `pryv/service-mail` process also need outbound `:443` to reach it.
