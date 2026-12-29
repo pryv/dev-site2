@@ -237,7 +237,7 @@ After the handshake, both sides have:
 
 ### Reserved access names
 
-The plugin names a relationship's accesses from the app code and the counterparty: the data grant `cmc:<app-code>:<username>@<host>` (`cmc-member:<app-code>:<username>@<host>` for a [membership](/guides/group-accounts/)) and the back-channel `cmc-back-channel-…`. Since anyone can compute these names, no client gives them. From the open-pryv.io release after 2.0.0-rc.113 (**breaking for clients that name accesses in these shapes**), a name starting with `cmc-back-channel-`, or of the form `cmc:<x>:<y>@<z>` or `cmc-member:<x>:<y>@<z>`, is refused with `400 invalid-operation` and `error.data.id: 'cmc-reserved-access-name'`:
+The plugin names a relationship's accesses from the app code and the counterparty: the data grant `cmc:<app-code>:<username>@<host>` (`cmc-member:<app-code>:<username>@<host>` for a [membership](/guides/group-accounts/)) and the back-channel `cmc-back-channel-…`. Since anyone can compute these names, no client gives them. From the open-pryv.io release after 2.0.0-rc.114 (**breaking for clients that name accesses in these shapes**), a name starting with `cmc-back-channel-`, or of the form `cmc:<x>:<y>@<z>` or `cmc-member:<x>:<y>@<z>`, is refused with `400 invalid-operation` and `error.data.id: 'cmc-reserved-access-name'`:
 
 - by [`accesses.create`](/reference/#methods-accesses-accesses-create), and by [`accesses.update`](/reference/#methods-accesses-accesses-update) when it changes the name (an update that keeps the stored name passes; accesses already stored under such names are untouched);
 - on an accept trigger's `content.accessName` (`consent/accept-cmc`), and nothing is stored;
@@ -515,7 +515,7 @@ const { relationships, truncated } = await cmc.listRelationships(conn, {
 
 ### What an access that cannot read sees
 
-A relationship record's id (`cmcrl_` + a digest of the scope stream and the counterparty) and the ids of a relationship's channel streams (`<scope>:chats:<counterparty-slug>`, `<scope>:collectors:<counterparty-slug>` and their `chats` / `collectors` parents) can be computed by anyone who knows the scope and the counterparty. From the open-pryv.io release after 2.0.0-rc.113 (**behaviour change**), an access that cannot read them gets exactly the answer of an absent one, so the answer no longer tells whether the account has a relationship with a given person on a given scope:
+A relationship record's id (`cmcrl_` + a digest of the scope stream and the counterparty) and the ids of a relationship's channel streams (`<scope>:chats:<counterparty-slug>`, `<scope>:collectors:<counterparty-slug>` and their `chats` / `collectors` parents) can be computed by anyone who knows the scope and the counterparty. From the open-pryv.io release after 2.0.0-rc.114 (**behaviour change**), an access that cannot read them gets exactly the answer of an absent one, so the answer no longer tells whether the account has a relationship with a given person on a given scope:
 
 | Call | Answer to an access that cannot read | Before |
 |---|---|---|
