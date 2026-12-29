@@ -1103,6 +1103,8 @@ module.exports = exports =
                        Whether to include event deletions since `modifiedSince` for sync purposes (only applies when `modifiedSince` is set). Defaults to `false`.
 
                        From the open-pryv.io release after 2.0.0-rc.114 (**behaviour change**), the deletion of a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) relationship record (`cmcrl_…`) is listed to the personal access only: an app or shared token that syncs deletions keeps its copy of a deleted record until it reads the records again. Other deletions are unchanged.
+
+                       From the open-pryv.io release after 2.0.0-rc.114, a platform may set a retention for event deletion records ([`versioning.deletionRecords.retentionDays`](/customer-resources/platform-configuration/#the-event-deletion-records-retention-only-lengthens), off by default): records deleted longer ago than it are removed. A client syncing with a `modifiedSince` older than the retention then misses those deletions and must read its data again in full. The id of a removed record is free again: an `events.create` with that id creates a new event (while the record is kept, it is refused with `409`).
                        """
         ]
       result:

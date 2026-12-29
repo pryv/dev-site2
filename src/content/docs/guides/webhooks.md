@@ -385,6 +385,8 @@ In order to make sure that the events data you fetch following a webhook notific
 
 Following a notification, you can [retrieve the events](/reference/#get-events) using the `modifiedSince` parameter set to the `serverTime` of your last request.
 
+From the open-pryv.io release after 2.0.0-rc.114, a platform may set a [retention for event deletion records](/customer-resources/platform-configuration/#the-event-deletion-records-retention-only-lengthens) (off by default): a `modifiedSince` older than it misses the deletions past it, so a client that was away longer reads its data again in full.
+
 ## Conclusion
 
 If you wish to set up a Pryv.io webhook or get more information on the data structure, please refer to [its data structure reference](/reference/#webhook), while the methods relative to webhooks can be found in the [API methods section](/reference/#webhooks).

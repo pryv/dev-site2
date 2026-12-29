@@ -111,6 +111,7 @@ From 2.0.0-rc.101 these settings can be held once for the whole platform, from t
 |---|---|---|---|
 | `versioning.forceKeepHistory` | `true` or `false` | at once, at the next update or deletion | owner |
 | `versioning.deletionMode` | `keep-nothing`, `keep-authors` or `keep-everything` | at once, at the next deletion | owner |
+| `versioning.deletionRecords.retentionDays` (from the open-pryv.io release after 2.0.0-rc.114) | 0 (forever) to 36 500 days; [only lengthens](#the-event-deletion-records-retention-only-lengthens) | at once, at the next pass of its purge | owner |
 | `uploads.maxSizeMb` | 1 to 1024 | `restart` | `config:write` |
 | `uploads.maxFiles` | 1 to 100 | `restart` | `config:write` |
 | `webhooks.minIntervalMs` | 1000 to 86 400 000 | at once, for the webhooks created after the change | `config:write` |
@@ -174,6 +175,16 @@ Every core purges the shared [erasure ledger](/customer-resources/administrators
   The flag goes with `set` or `unset` of this key only (anything else is refused). Each such write is recorded in the [platform trail](/customer-resources/admin-audit/) of that core as `admin.cli.platformConfig.ledgerRetentionShortened`, with the key, the values before and after, `shortening: true` and the operating-system user; when the tool cannot write that record, nothing is done. The next pass of the sweep then purges the erasure records past the shorter retention. A core whose own files keep the records longer still applies its own value (the load rule above).
 - **To shorten it in the files** instead, set the new value in each core's files; while a longer row is in the store, also pin the key on each core (`platform.configStore.localOnly: [accountErasure.ledger.retentionDays]`), since the row outranks the files.
 - Keep the records at least as long as your longest backup retention: a restore of an older backup is checked against them.
+
+#### The event deletion records' retention only lengthens
+
+From the open-pryv.io release after 2.0.0-rc.114. With `versioning.deletionRecords.retentionDays` above 0, the event deletion records (what [events.get](/reference/#get-events) with `modifiedSince` and `includeDeletions` returns in `eventDeletions`) deleted more than that many days ago are removed, with the event's earlier versions and the files a record still has attached (`versioning.deletionMode: keep-everything` keeps them). A pass runs once a day on each core, in the worker that runs the account auto-deletion sweep, after a sweep pass, and logs `[event-deletions-purge] removed N event deletion record(s) older than D day(s) ...` when it removed something. The default 0 keeps the records until the account is deleted, as before.
+
+- **Turning it on or shortening it is a line of each core's files.** A value there that is not a whole number of days from 0 to 36 500 refuses the boot.
+- **A row of the store only keeps the records at least as long as the core's own value**, 0 being forever: it may lengthen the retention or turn the purge off. It is read at each pass. A write that would shorten it on the core it goes through is refused, `409 platform-config-lengthen-only`; `bin/platform-config.js set` refuses it too unless `--force`. A core whose files keep the records longer does not load such a row.
+- **Only the local store is purged**: the [managed store](/customer-resources/managed-storage/) keeps its own deletion records. Accounts under erasure are left to the erasure.
+- **Sync clients.** A client syncing with a `modifiedSince` older than the retention no longer learns of the deletions past it, and must read its data again in full. The id of a removed record is free again: an offline client that retries an old `events.create` with its own id re-creates the event (while the record is kept, `409`).
+- **Backups and audit.** A backup restored after a pass brings the records it holds back, and the next pass removes them again. The audit trail of the deletions is untouched: it records the `events.delete` call, not the record.
 
 #### What stays in the files, and why
 
