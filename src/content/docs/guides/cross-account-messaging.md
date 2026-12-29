@@ -201,6 +201,8 @@ await bobConn.api([{ method: 'events.create', params: {
 }}]);
 ```
 
+`accessName` is optional (the default is `cmc:<app-code>:<username>@<host>`); a name of the shapes the plugin reserves is refused, see [Reserved access names](#reserved-access-names).
+
 The plugin on Bob's side:
 - reads the offer via the capability,
 - mints a **data-grant access** on Bob's account (with `fertility:read` + the chat / system anchor permissions),
@@ -232,6 +234,16 @@ After the handshake, both sides have:
 - a chat stream `:_cmc:apps:my-study:cohort-2026:chats:<peer-slug>`,
 - a system channel `:_cmc:apps:my-study:cohort-2026:collectors:<peer-slug>`,
 - the access pair pre-wired for bi-directional delivery.
+
+### Reserved access names
+
+The plugin names a relationship's accesses from the app code and the counterparty: the data grant `cmc:<app-code>:<username>@<host>` (`cmc-member:<app-code>:<username>@<host>` for a [membership](/guides/group-accounts/)) and the back-channel `cmc-back-channel-…`. Since anyone can compute these names, no client gives them. From the open-pryv.io release after 2.0.0-rc.113 (**breaking for clients that name accesses in these shapes**), a name starting with `cmc-back-channel-`, or of the form `cmc:<x>:<y>@<z>` or `cmc-member:<x>:<y>@<z>`, is refused with `400 invalid-operation` and `error.data.id: 'cmc-reserved-access-name'`:
+
+- by [`accesses.create`](/reference/#methods-accesses-accesses-create), and by [`accesses.update`](/reference/#methods-accesses-accesses-update) when it changes the name (an update that keeps the stored name passes; accesses already stored under such names are untouched);
+- on an accept trigger's `content.accessName` (`consent/accept-cmc`), and nothing is stored;
+- on an access request's `cmcInvites[].accessName` ([`POST /reg/access`](#consent-invites-in-the-authorisation-request)), and no request is created.
+
+This holds for every token, the personal one included, whether such an access exists or not. Choose your own name in another shape (`cmc-cohort-2026` or `my-app-grant` are fine). Before, `409 item-already-exists` told any access allowed to create accesses whether the account had that relationship, and an access created first under a back-channel name made that relationship's accept fail on the requester's side. With lib-js, `cmc.isReservedAccessName(name)` applies the same rule, and `acceptInvite`, `acceptMembership` and `requestAcceptUrl` throw `CmcError` `cmc-reserved-access-name` before anything is written.
 
 ### Scoped listeners on the inbox
 
@@ -501,6 +513,21 @@ const { relationships, truncated } = await cmc.listRelationships(conn, {
 // truncated: the read reached `limit` (1000 by default); page back with toTime.
 ```
 
+### What an access that cannot read sees
+
+A relationship record's id (`cmcrl_` + a digest of the scope stream and the counterparty) and the ids of a relationship's channel streams (`<scope>:chats:<counterparty-slug>`, `<scope>:collectors:<counterparty-slug>` and their `chats` / `collectors` parents) can be computed by anyone who knows the scope and the counterparty. From the open-pryv.io release after 2.0.0-rc.113 (**behaviour change**), an access that cannot read them gets exactly the answer of an absent one, so the answer no longer tells whether the account has a relationship with a given person on a given scope:
+
+| Call | Answer to an access that cannot read | Before |
+|---|---|---|
+| A relationship record named by id: `events.getOne`, `events.update`, `events.delete`, the attachment calls, the preview, the HF series reads and writes | `404 unknown-resource` (`Unknown event "<id>"`) | `403 forbidden` (or, for a series write, the trashed refusal) |
+| A channel stream in `events.get` `streams`, for an access that does not list it | `400 unknown-referenced-resource` | `403 forbidden` |
+| A channel stream in `streamIds` of `events.create` / `events.update`, for an access that can neither list it nor create events in it | `400 unknown-referenced-resource` | `403 forbidden`, or the trashed refusal |
+| `streams.update` of a channel stream, for an access that does not list it | `404 unknown-resource` | `403 forbidden` |
+
+- **Read a 403 there as nothing more:** a client that took `403` as "exists, not mine" now reads "unknown". An access that reads the record or the stream gets the same answers as before, and events with random ids keep `403 forbidden` for an event the access cannot read. An access listing a channel stream at `create-only` keeps `403` on `events.get`.
+- **The permission on a channel stream is judged from the parent its id names**, whether the stream exists or not: an access holding `*` with a `none` entry on the scope is refused an absent channel id as an existing one by `streams.get` (`parentId`, `403`), `streams.delete` and the trash of `streams.update` (`400`, `cmc-reserved-stream-undeletable` / `cmc-reserved-stream`) and `accesses.create` (`403`).
+- **Deletions of relationship records go to the personal token only.** `events.getOne` answers a deletion record at such an id `404 unknown-resource` to every other access, and `events.get` with `modifiedSince` and `includeDeletions` leaves it out for them. An app or shared token that syncs deletions (the lib-js Monitor, an incremental backup) is no longer told that a relationship record was deleted: its copy stays until it reads the records again (`cmc.listRelationships`). Deletion records at random ids are unchanged.
+
 ## Relationship reach
 
 From open-pryv.io 2.0.0-rc.111, **off by default on every core**. An application the **requesting** account authorized (a practice's tool, an [OAuth registry client](/customer-resources/auth-oauth2/#registry-clients-and-relationship-reach)) lists the relationships it may reach, without learning who the counterparties are, and obtains through the consent grant the **accepting** account gave a short-lived read-only access on that account.
@@ -736,6 +763,7 @@ cmc.errorIds.CAPABILITY_NO_EXPIRY_NOT_ALLOWED; // 'cmc-capability-no-expiry-not-
 cmc.errorIds.CHAT_DISABLED;                   // 'cmc-chat-disabled'
 cmc.errorIds.SYSTEM_MESSAGING_DISABLED;       // 'cmc-system-messaging-disabled'
 cmc.errorIds.CLIENTDATA_CMC_FORBIDDEN;        // 'cmc-clientdata-cmc-forbidden'
+cmc.errorIds.RESERVED_ACCESS_NAME;            // 'cmc-reserved-access-name' (see Reserved access names)
 cmc.errorIds.RESERVED_STREAM_UNDELETABLE;     // 'cmc-reserved-stream-undeletable'
 cmc.errorIds.COUNTERPARTY_IDENTITY_MISSING;   // 'cmc-counterparty-identity-missing'
 cmc.errorIds.PEER_HOST_NOT_ALLOWED;           // 'cmc-peer-host-not-allowed' (3.28.0 and later)
@@ -837,7 +865,7 @@ The auth request carries an optional `cmcInvites` list beside `requestedPermissi
 | `capabilityUrl` | The invite's capability URL, as the requester shared it: an absolute `http` or `https` URL of at most 2048 characters. |
 | `mandatory` | Optional boolean, default `false`. `true` when your app cannot work without this consent: declining it ends the whole request (see below). |
 | `for` | Optional, `'self'` (default) or `'target'`. `'self'`: the signed-in account accepts. `'target'`: the account the access is granted for accepts, when the user grants it for an account they manage through [account delegation](/guides/account-delegation/#granting-an-app-access-for-a-controlled-account). |
-| `accessName` | Optional, 1 to 256 characters: the name of the data grant the person mints by accepting this invite, stored as sent. The core does not use it; the authentication page passes it to the accept. Without it, the grant takes the platform's default name. Requires open-pryv.io 2.0.0-rc.36 or later: an older core refuses an entry carrying it with `400 invalid-parameters`, and no request is created. |
+| `accessName` | Optional, 1 to 256 characters: the name of the data grant the person mints by accepting this invite, stored as sent. The core does not use it; the authentication page passes it to the accept. Without it, the grant takes the platform's default name. Requires open-pryv.io 2.0.0-rc.36 or later: an older core refuses an entry carrying it with `400 invalid-parameters`, and no request is created. A [reserved name](#reserved-access-names) is refused with `400 invalid-operation` (`data.id: 'cmc-reserved-access-name'`), and no request is created. |
 
 The list holds 1 to 8 entries, and an entry carries no other key. A malformed list is refused with `400 invalid-parameters` and no request is created. The request's overall size ceiling (`access:maxRequestBytes`) still applies. With lib-js, set `cmcInvites` in `authRequest`: it is sent as is.
 
