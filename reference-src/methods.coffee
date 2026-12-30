@@ -1013,7 +1013,7 @@ module.exports = exports =
 
                        **[Streams query](##{dataStructure.getDocId("streams-query")})**: Object used for filtering events by complex streamIds relations.
 
-                       A stream that does not exist, or (from the open-pryv.io release after 2.0.0-rc.114) a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship the access does not list, answers `400 unknown-referenced-resource` (before, `403 forbidden` for such a channel stream).
+                       A stream that does not exist, or (from open-pryv.io 2.0.0-rc.115) a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship the access does not list, answers `400 unknown-referenced-resource` (before, `403 forbidden` for such a channel stream).
 
                        By default, all accessible events are returned regardless of their stream, except those of the [managed store](/customer-resources/managed-storage/) (`:_managed:` streams, where the platform runs one), which are returned only when `streams` names them (or the store root `:_managed:`).
 
@@ -1102,9 +1102,9 @@ module.exports = exports =
           description: """
                        Whether to include event deletions since `modifiedSince` for sync purposes (only applies when `modifiedSince` is set). Defaults to `false`.
 
-                       From the open-pryv.io release after 2.0.0-rc.114 (**behaviour change**), the deletion of a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) relationship record (`cmcrl_…`) is listed to the personal access only: an app or shared token that syncs deletions keeps its copy of a deleted record until it reads the records again. Other deletions are unchanged.
+                       From open-pryv.io 2.0.0-rc.115 (**behaviour change**), the deletion of a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) relationship record (`cmcrl_…`) is listed to the personal access only: an app or shared token that syncs deletions keeps its copy of a deleted record until it reads the records again. Other deletions are unchanged.
 
-                       From the open-pryv.io release after 2.0.0-rc.114, a platform may set a retention for event deletion records ([`versioning.deletionRecords.retentionDays`](/customer-resources/platform-configuration/#the-event-deletion-records-retention-only-lengthens), off by default): records deleted longer ago than it are removed. A client syncing with a `modifiedSince` older than the retention then misses those deletions and must read its data again in full. The id of a removed record is free again: an `events.create` with that id creates a new event (while the record is kept, it is refused with `409`).
+                       From open-pryv.io 2.0.0-rc.115, a platform may set a retention for event deletion records ([`versioning.deletionRecords.retentionDays`](/customer-resources/platform-configuration/#the-event-deletion-records-retention-only-lengthens), off by default): records deleted longer ago than it are removed. A client syncing with a `modifiedSince` older than the retention then misses those deletions and must read its data again in full. The id of a removed record is free again: an `events.create` with that id creates a new event (while the record is kept, it is refused with `409`).
                        """
         ]
       result:
@@ -1169,7 +1169,7 @@ module.exports = exports =
 
                    **A deleted event** (a deletion record, no streams kept) is answered `{ id, deleted }` (with `includeHistory`, `{ id, modified }` and its history) to an access that reads the whole store: the personal access, or an access reading `*`. From open-pryv.io 2.0.0-rc.100 (**behaviour change**) any other access gets `404 unknown-resource` for it, as [get events](#get-events) leaves deletion records out of `includeDeletions` for such an access; before, any token of the account got the record. An event the access cannot read is still answered `403 forbidden` (event ids are random, so this tells nothing).
 
-                   **Ids a caller can compute** (from the open-pryv.io release after 2.0.0-rc.114, **behaviour change**): a relationship record of [cross-account messaging](/guides/cross-account-messaging/#who-accepted-the-relationship-record) (`consent/relationship-cmc`, id `cmcrl_` + a digest of the scope stream and the counterparty) is answered `404 unknown-resource`, exactly as an id that holds nothing, to an access that cannot read it, here and on every call that names an event by id ([update](##{_getDocId("events", "events.update")}), [delete](##{_getDocId("events", "events.delete")}), the attachment calls, the HF series calls); before, `403 forbidden` told whether the account had that relationship. Its deletion record goes only to the personal access. An access that reads the record gets the same answers as before.
+                   **Ids a caller can compute** (from open-pryv.io 2.0.0-rc.115, **behaviour change**): a relationship record of [cross-account messaging](/guides/cross-account-messaging/#who-accepted-the-relationship-record) (`consent/relationship-cmc`, id `cmcrl_` + a digest of the scope stream and the counterparty) is answered `404 unknown-resource`, exactly as an id that holds nothing, to an access that cannot read it, here and on every call that names an event by id ([update](##{_getDocId("events", "events.update")}), [delete](##{_getDocId("events", "events.delete")}), the attachment calls, the HF series calls); before, `403 forbidden` told whether the account had that relationship. Its deletion record goes only to the personal access. An access that reads the record gets the same answers as before.
                    """
       params:
         properties: [
@@ -1210,7 +1210,7 @@ module.exports = exports =
         key: "unknown-resource"
         http: "404"
         description: """
-                     No event with this id, or (from open-pryv.io 2.0.0-rc.100) a deleted event and an access that does not read the whole store. From the open-pryv.io release after 2.0.0-rc.114, also a CMC relationship record (`cmcrl_…`) the access cannot read, and its deletion record to any access but the personal one.
+                     No event with this id, or (from open-pryv.io 2.0.0-rc.100) a deleted event and an access that does not read the whole store. From open-pryv.io 2.0.0-rc.115, also a CMC relationship record (`cmcrl_…`) the access cannot read, and its deletion record to any access but the personal one.
                      """
       ,
         key: "forbidden"
@@ -1246,13 +1246,13 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default). Also for an event in a stream of [account delegation](/guides/account-delegation/) (`:_delegation:…`, the `:local:` form included) or of a `delegation/…` type, whatever the token (`data.id: 'delegation-reserved-stream'`), and for a `consent/request-cmc` or `consent/scope-update-cmc` event written with a token obtained through account delegation (`data.id: 'delegation-grant-requires-owner'`). From the open-pryv.io release after 2.0.0-rc.114, also for a `consent/accept-cmc` whose `content.accessName` has one of the shapes [cross-account messaging](/guides/cross-account-messaging/#reserved-access-names) reserves (`data.id: 'cmc-reserved-access-name'`), whatever the token; nothing is stored.
+                     The referenced stream is in the trash, and we prevent the recording of new events into trashed streams. Also answered for an event in an [account stream](/customer-resources/system-streams/) that breaks its rules: the event names more than one account stream, or another stream next to it; the account field is not editable; the account field is the email (change it with [update account information](##{_getDocId("account", "account.update")})). From 2.0.0-rc.100, also for more files than one event may carry (`data.maxAttachments`, 100 by default). Also for an event in a stream of [account delegation](/guides/account-delegation/) (`:_delegation:…`, the `:local:` form included) or of a `delegation/…` type, whatever the token (`data.id: 'delegation-reserved-stream'`), and for a `consent/request-cmc` or `consent/scope-update-cmc` event written with a token obtained through account delegation (`data.id: 'delegation-grant-requires-owner'`). From open-pryv.io 2.0.0-rc.115, also for a `consent/accept-cmc` whose `content.accessName` has one of the shapes [cross-account messaging](/guides/cross-account-messaging/#reserved-access-names) reserves (`data.id: 'cmc-reserved-access-name'`), whatever the token; nothing is stored.
                      """
       ,
         key: "unknown-referenced-resource"
         http: "400"
         description: """
-                     A stream of `streamIds` does not exist. From the open-pryv.io release after 2.0.0-rc.114 (**behaviour change**), also a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship (`<scope>:chats:<counterparty-slug>`, `<scope>:collectors:<counterparty-slug>` and their `chats` / `collectors` parents) the access can neither list nor create events in, as an absent one; before, `403 forbidden`.
+                     A stream of `streamIds` does not exist. From open-pryv.io 2.0.0-rc.115 (**behaviour change**), also a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship (`<scope>:chats:<counterparty-slug>`, `<scope>:collectors:<counterparty-slug>` and their `chats` / `collectors` parents) the access can neither list nor create events in, as an absent one; before, `403 forbidden`.
                      """
       ,
         key: "invalid-event-type"
@@ -1337,13 +1337,13 @@ module.exports = exports =
         key: "unknown-referenced-resource"
         http: "400"
         description: """
-                     A stream of the new `streamIds` does not exist. From the open-pryv.io release after 2.0.0-rc.114, also a cross-account messaging channel stream the access can neither list nor create events in, as for [create event](##{_getDocId("events", "events.create")}); before, `403 forbidden`.
+                     A stream of the new `streamIds` does not exist. From open-pryv.io 2.0.0-rc.115, also a cross-account messaging channel stream the access can neither list nor create events in, as for [create event](##{_getDocId("events", "events.create")}); before, `403 forbidden`.
                      """
       ,
         key: "unknown-resource"
         http: "404"
         description: """
-                     No event with this id. From the open-pryv.io release after 2.0.0-rc.114, also a CMC relationship record (`cmcrl_…`) the access cannot read, as for [get one event](##{_getDocId("events", "events.getOne")}) (before, `403 forbidden`).
+                     No event with this id. From open-pryv.io 2.0.0-rc.115, also a CMC relationship record (`cmcrl_…`) the access cannot read, as for [get one event](##{_getDocId("events", "events.getOne")}) (before, `403 forbidden`).
                      """
       ,
         key: "invalid-event-type"
@@ -1590,7 +1590,7 @@ module.exports = exports =
         key: "unknown-resource"
         http: "404"
         description: """
-                     No event with this id. From the open-pryv.io release after 2.0.0-rc.114, also a CMC relationship record (`cmcrl_…`) the access cannot read, as for [get one event](##{_getDocId("events", "events.getOne")}) (before, `403 forbidden`).
+                     No event with this id. From open-pryv.io 2.0.0-rc.115, also a CMC relationship record (`cmcrl_…`) the access cannot read, as for [get one event](##{_getDocId("events", "events.getOne")}) (before, `403 forbidden`).
                      """
       ]
       examples: [
@@ -2014,7 +2014,7 @@ module.exports = exports =
         key: "unknown-resource"
         http: "404"
         description: """
-                     No stream with this id. From the open-pryv.io release after 2.0.0-rc.114 (**behaviour change**), also a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship (`<scope>:chats:<counterparty-slug>`, `<scope>:collectors:<counterparty-slug>` and their parents) the access does not list, as an absent one; before, `403 forbidden`.
+                     No stream with this id. From open-pryv.io 2.0.0-rc.115 (**behaviour change**), also a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship (`<scope>:chats:<counterparty-slug>`, `<scope>:collectors:<counterparty-slug>` and their parents) the access does not list, as an absent one; before, `403 forbidden`.
                      """
       ]
       examples: [
@@ -2313,7 +2313,7 @@ module.exports = exports =
 
                      Also answered, to a personal access, for a permission whose `streamId` is the name of an account field without its prefix (e.g. `email`, or `:local:email`), with a `defaultName`, when no stream with that id exists (`account-field-name-collision` message, since 2.0.0-rc.90): it would create an ordinary, empty stream instead of giving access to the field. `data.param` is the id sent and `data.accountStreamId` the field's id (e.g. `:system:email`). Nothing is created. Use the prefixed id, or create the stream first with [create stream](##{_getDocId("streams", "streams.create")}).
 
-                     From the open-pryv.io release after 2.0.0-rc.114, also answered with `data.id: 'cmc-reserved-access-name'` for a `name` of the shapes [cross-account messaging](/guides/cross-account-messaging/#reserved-access-names) gives a relationship's accesses (any name starting with `cmc-back-channel-`, any `cmc:<x>:<y>@<z>` or `cmc-member:<x>:<y>@<z>`), for every access, the personal one included, whether such an access exists or not. Choose another name. Before, such a name was taken, or answered `409 item-already-exists` when an access held it.
+                     From open-pryv.io 2.0.0-rc.115, also answered with `data.id: 'cmc-reserved-access-name'` for a `name` of the shapes [cross-account messaging](/guides/cross-account-messaging/#reserved-access-names) gives a relationship's accesses (any name starting with `cmc-back-channel-`, any `cmc:<x>:<y>@<z>` or `cmc-member:<x>:<y>@<z>`), for every access, the personal one included, whether such an access exists or not. Choose another name. Before, such a name was taken, or answered `409 item-already-exists` when an access held it.
                      """
       ,
         key: "quota-exceeded"
@@ -2411,7 +2411,7 @@ module.exports = exports =
         description: """
                      Chain rule violation. `data.offendingChildren` lists shared accesses that would be orphaned by a narrowing; `data.parentExpires` / `data.requestedExpires` are set for expiry-chain rejections. Also answered for a permission on an [account stream](/customer-resources/system-streams/) that the access cannot hold, and for a permission named like an account field without its prefix (`account-field-name-collision`), as for [create access](##{_getDocId("accesses", "accesses.create")}).
 
-                     From the open-pryv.io release after 2.0.0-rc.114, also answered with `data.id: 'cmc-reserved-access-name'` for an update that changes the `name` to one of the shapes cross-account messaging reserves, as for create access. An update that keeps the access's stored name passes, and accesses already stored under such names are untouched.
+                     From open-pryv.io 2.0.0-rc.115, also answered with `data.id: 'cmc-reserved-access-name'` for an update that changes the `name` to one of the shapes cross-account messaging reserves, as for create access. An update that keeps the access's stored name passes, and accesses already stored under such names are untouched.
                      """
       ,
         key: "forbidden"
@@ -6456,7 +6456,7 @@ module.exports = exports =
 
                    Any access that reads the record event may call it, by the rule of [get one event](##{_getDocId("events", "events.getOne")}): the personal access, an access with `read` on the relationship's scope stream (or a stream above it), a `shared` access limited by its managing access (`accesses.childClip: enforce`) as long as that one reads the stream too. `relationshipReach: allowed` is **not** needed. An access under an OAuth registry client's consent, and any OAuth session holding `relationshipReach`, does not read relationship records: it is answered `404` and uses the roster. A launch context's reach id restricts the answer to that counterparty.
 
-                   Each call takes one ask token of the principal, as the roster does, before the record is read. It creates no access and never answers an endpoint, a token, a username, a host or a stream id of the counterparty. An ended relationship whose reach is still true, or one whose handshake is not completed, is answered: read `state` on the record.
+                   Each call takes one ask token of the principal, as the roster does, before the record is read. It creates no access and never answers an endpoint, a token, a username, a host or a stream id of the counterparty. An ended relationship whose reach is still true, or one whose handshake is not completed, is answered with `state: "ended"` (from open-pryv.io 2.0.0-rc.115; before, read `state` on the record).
                    """
       params:
         properties: [
@@ -6487,10 +6487,22 @@ module.exports = exports =
                          The roster `scope` (`g` + 26 characters): the scope stream the relationship lives on.
                          """
           ,
+            key: "state"
+            type: "string"
+            description: """
+                         From open-pryv.io 2.0.0-rc.115. `active` or `ended`, as in the roster: `active` when the relationship record is live and the relationship's handshake is completed, else `ended` (an ended relationship whose reach is still true is answered, not refused).
+                         """
+          ,
+            key: "delegable"
+            type: "boolean"
+            description: """
+                         From open-pryv.io 2.0.0-rc.115. As in the roster: whether the invite asked a delegable grant.
+                         """
+          ,
             key: "reach"
             type: "boolean"
             description: """
-                         This side's resolved value of the relationship's `reach` feature; always `true` (a relationship without reach is answered `404`).
+                         This side's resolved value of the relationship's `reach` feature, read on the live relationship access; always `true` (a relationship without reach is answered `404`).
                          """
           ,
             key: "sameCore"

@@ -111,7 +111,7 @@ From 2.0.0-rc.101 these settings can be held once for the whole platform, from t
 |---|---|---|---|
 | `versioning.forceKeepHistory` | `true` or `false` | at once, at the next update or deletion | owner |
 | `versioning.deletionMode` | `keep-nothing`, `keep-authors` or `keep-everything` | at once, at the next deletion | owner |
-| `versioning.deletionRecords.retentionDays` (from the open-pryv.io release after 2.0.0-rc.114) | 0 (forever) to 36 500 days; [only lengthens](#the-event-deletion-records-retention-only-lengthens) | at once, at the next pass of its purge | owner |
+| `versioning.deletionRecords.retentionDays` (from open-pryv.io 2.0.0-rc.115) | 0 (forever) to 36 500 days; [only lengthens](#the-event-deletion-records-retention-only-lengthens) | at once, at the next pass of its purge | owner |
 | `uploads.maxSizeMb` | 1 to 1024 | `restart` | `config:write` |
 | `uploads.maxFiles` | 1 to 100 | `restart` | `config:write` |
 | `webhooks.minIntervalMs` | 1000 to 86 400 000 | at once, for the webhooks created after the change | `config:write` |
@@ -178,7 +178,7 @@ Every core purges the shared [erasure ledger](/customer-resources/administrators
 
 #### The event deletion records' retention only lengthens
 
-From the open-pryv.io release after 2.0.0-rc.114. With `versioning.deletionRecords.retentionDays` above 0, the event deletion records (what [events.get](/reference/#get-events) with `modifiedSince` and `includeDeletions` returns in `eventDeletions`) deleted more than that many days ago are removed, with the event's earlier versions and the files a record still has attached (`versioning.deletionMode: keep-everything` keeps them). A pass runs once a day on each core, in the worker that runs the account auto-deletion sweep, after a sweep pass, and logs `[event-deletions-purge] removed N event deletion record(s) older than D day(s) ...` when it removed something. The default 0 keeps the records until the account is deleted, as before.
+From open-pryv.io 2.0.0-rc.115. With `versioning.deletionRecords.retentionDays` above 0, the event deletion records (what [events.get](/reference/#get-events) with `modifiedSince` and `includeDeletions` returns in `eventDeletions`) deleted more than that many days ago are removed, with the event's earlier versions and the files a record still has attached (`versioning.deletionMode: keep-everything` keeps them). A pass runs once a day on each core, in the worker that runs the account auto-deletion sweep, after a sweep pass, and logs `[event-deletions-purge] removed N event deletion record(s) older than D day(s) ...` when it removed something. The default 0 keeps the records until the account is deleted, as before.
 
 - **Turning it on or shortening it is a line of each core's files.** A value there that is not a whole number of days from 0 to 36 500 refuses the boot.
 - **A row of the store only keeps the records at least as long as the core's own value**, 0 being forever: it may lengthen the retention or turn the purge off. It is read at each pass. A write that would shorten it on the core it goes through is refused, `409 platform-config-lengthen-only`; `bin/platform-config.js set` refuses it too unless `--force`. A core whose files keep the records longer does not load such a row.

@@ -842,7 +842,7 @@ module.exports = exports =
             description: """
                          The name of the data grant the user mints by accepting this invite: 1 to 256 characters, stored as sent and echoed with the invite. The core does not use it; the authentication page passes it to the accept. Without it, the grant takes the platform's default name. An older core refuses an entry carrying it with `invalid-parameters` (HTTP 400). Requires open-pryv.io 2.0.0-rc.36 or later.
 
-                         From the open-pryv.io release after 2.0.0-rc.114, a name of the shapes the core gives a relationship's accesses ([reserved access names](/guides/cross-account-messaging/#reserved-access-names): any `cmc-back-channel-…`, any `cmc:<x>:<y>@<z>` or `cmc-member:<x>:<y>@<z>`) refuses the whole request with `invalid-operation` (HTTP 400, `data.id: 'cmc-reserved-access-name'`), and no request is created.
+                         From open-pryv.io 2.0.0-rc.115, a name of the shapes the core gives a relationship's accesses ([reserved access names](/guides/cross-account-messaging/#reserved-access-names): any `cmc-back-channel-…`, any `cmc:<x>:<y>@<z>` or `cmc-member:<x>:<y>@<z>`) refuses the whole request with `invalid-operation` (HTTP 400, `data.id: 'cmc-reserved-access-name'`), and no request is created.
                          """
           ]
         ,
@@ -1343,7 +1343,7 @@ module.exports = exports =
         key: "unknown-referenced-resource"
         http: "400"
         description: """
-                     One or more referenced resource(s) can't be found. The error's `data.{method-parameter-key}` (e.g. `data.streamId`) contains the unknown reference(s). From the open-pryv.io release after 2.0.0-rc.114, a stream whose id a caller can compute, a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship, is answered so to an access that cannot list it, exactly as an absent one (before, `403 forbidden`).
+                     One or more referenced resource(s) can't be found. The error's `data.{method-parameter-key}` (e.g. `data.streamId`) contains the unknown reference(s). From open-pryv.io 2.0.0-rc.115, a stream whose id a caller can compute, a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) channel stream of a relationship, is answered so to an access that cannot list it, exactly as an absent one (before, `403 forbidden`).
                      """
       ,
         key: "invalid-access-token"
@@ -1373,7 +1373,7 @@ module.exports = exports =
         key: "unknown-resource"
         http: "404"
         description: """
-                     The resource can't be found. From the open-pryv.io release after 2.0.0-rc.114, a resource whose id a caller can compute (a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) relationship record, `cmcrl_…`, and the channel streams of a relationship on `streams.update`) is answered so to an access that cannot read it, exactly as an absent one, so the answer does not tell whether the account has that relationship (before, `403 forbidden`). Other resources keep `403 forbidden`.
+                     The resource can't be found. From open-pryv.io 2.0.0-rc.115, a resource whose id a caller can compute (a [cross-account messaging](/guides/cross-account-messaging/#what-an-access-that-cannot-read-sees) relationship record, `cmcrl_…`, and the channel streams of a relationship on `streams.update`) is answered so to an access that cannot read it, exactly as an absent one, so the answer does not tell whether the account has that relationship (before, `403 forbidden`). Other resources keep `403 forbidden`.
                      """
       ,
         key: "removed-method"

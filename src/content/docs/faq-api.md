@@ -101,7 +101,7 @@ The JavaScript library's [Monitor add-on](https://github.com/pryv/lib-js/tree/ma
 Note that if you have an [access](/reference/#access) with permissions on a certain set of streams (we'll call this a "scope"), you will not be able to detect events that are leaving this scope.
 For example, let's say you have permissions on the streamId `diary`. If some client changes its streamIds by removing `diary`, you will not be able to detect this change.
 
-From the open-pryv.io release after 2.0.0-rc.114, a platform may also set a [retention for event deletion records](/customer-resources/platform-configuration/#the-event-deletion-records-retention-only-lengthens) (off by default). With one set, a sync with an `anchor` older than the retention misses the deletions past it: read your data again in full instead.
+From open-pryv.io 2.0.0-rc.115, a platform may also set a [retention for event deletion records](/customer-resources/platform-configuration/#the-event-deletion-records-retention-only-lengthens) (off by default). With one set, a sync with an `anchor` older than the retention misses the deletions past it: read your data again in full instead.
 
 ### How can I setup an "Automatic" synchronization of my Events and Streams cache
 
