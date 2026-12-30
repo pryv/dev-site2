@@ -124,13 +124,14 @@ A row that opens under neither key is logged once, at the start of the core, as 
 **After an exposure of the at-rest key**, or when the former key is lost, never set the exposed key as `atRestKeyPrevious`. Removing the rows is not the whole response to an exposure: the former certificates stay valid until revoked (their private keys were readable with the key) and the former ACME account stays active at the CA. From the open-pryv.io release after 2.0.0-rc.114, `bin/certificates.js retire` deactivates the account and revokes the certificates. The order:
 
 1. Copy the former certificate files aside (`fullchain.pem` and `privkey.pem` under `letsEncrypt.tlsDir`, one subfolder per hostname) into a folder only you read, for example `former-certs/`.
-2. Deactivate the former ACME account, while the at-rest key in effect still opens its row (each run without `--yes` prints what it would do and does nothing):
+2. Deactivate the former ACME account, while the at-rest key in effect still opens its row. The first command lists the stored accounts (URL and ACME directory) and does nothing; the second deactivates the one named (repeat `--account <URL>` for each):
 
    ```bash
-   node bin/certificates.js retire --account --yes
+   node bin/certificates.js retire --account
+   node bin/certificates.js retire --account <account URL> --yes
    ```
 
-   The CA then refuses every request signed with the account's key (RFC 8555, section 7.3.6). The cores keep serving their certificates; the renewer cannot issue with that account any more, which the next steps replace.
+   A bare `--account` with `--yes` is refused, and so is a URL that is not stored, so that a later run cannot deactivate the account registered afterwards. The deactivation is for good: the CA then refuses every request signed with the account's key (RFC 8555, section 7.3.6). **Do not go on to step 3 until it reports `Deactivated` or `Already deactivated` for every account (exit code 0):** removing the rows deletes the only copy of the key, and a failed run (a CA timeout, exit code 1) can no longer be repeated after that. The cores keep serving their certificates; the renewer cannot issue with that account any more, which the next steps replace.
 3. Set a new `atRestKey` alone on every core and restart them, then remove the rows so that the renewer issues afresh, with a new private key and a new ACME account:
 
    ```bash
@@ -145,7 +146,7 @@ A row that opens under neither key is logged once, at the start of the core, as 
    node bin/certificates.js retire --certificates former-certs --yes
    ```
 
-   Reason `keyCompromise`, each request signed with the certificate's own key, at the ACME directory in use. It refuses, and does nothing, when a certificate of the folder is the one now stored for its hostname, one this core serves from its disk, or one whose hostname has no new certificate yet: revoking those would make clients that check revocation refuse the platform, with no way back if the new issuance fails. Run again, it reports what is already revoked. Both acts are recorded in the platform trail (`admin.cli.certificates.deactivate`, `admin.cli.certificates.revoke`).
+   Reason `keyCompromise`, each request signed with the certificate's own key, at the ACME directory in use. Run it on a core that serves the certificate. It refuses, and does nothing, when a certificate of the folder is the one now stored for its hostname, one this core serves (under `letsEncrypt.tlsDir` or from `http.ssl.certFile`), one for which this core has no served file, or one whose hostname has no new certificate yet: revoking those would make clients that check revocation refuse the platform, with no way back if the new issuance fails. Run again, it reports what is already revoked. Both acts are recorded in the platform trail (`admin.cli.certificates.deactivate`, `admin.cli.certificates.revoke`).
 
 `node bin/certificates.js status` prints the URL of each stored ACME account and the fingerprint of each at-rest key. From the same release the fingerprint of `atRestKey` and `atRestKeyPrevious` (here and in `secretFingerprints`) is computed on the decoded key, so two spellings of one key (base64, base64url) show the same value; during the upgrade, a core of an earlier release shows another value for the same key.
 
