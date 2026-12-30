@@ -121,13 +121,35 @@ Each core publishes the fingerprint of `atRestKeyPrevious` with the other shared
 
 A row that opens under neither key is logged once, at the start of the core, as an error naming the row and the fix (set `atRestKeyPrevious` to the key it was sealed under, or remove the row), then a short reminder at most once an hour; it is no longer logged every minute as a decryption failure. Such a row still stops its certificate from being written to disk and renewed. Nothing is removed automatically.
 
-**After an exposure of the at-rest key**, or when the former key is lost, never set the exposed key as `atRestKeyPrevious`. Copy the former certificate files aside (`fullchain.pem` and `privkey.pem` under `letsEncrypt.tlsDir`), set a new `atRestKey` alone on every core and restart them, then remove the rows so that the renewer issues afresh, with a new private key and a new ACME account:
+**After an exposure of the at-rest key**, or when the former key is lost, never set the exposed key as `atRestKeyPrevious`. Removing the rows is not the whole response to an exposure: the former certificates stay valid until revoked (their private keys were readable with the key) and the former ACME account stays active at the CA. From the open-pryv.io release after 2.0.0-rc.114, `bin/certificates.js retire` deactivates the account and revokes the certificates. The order:
 
-```bash
-node bin/certificates.js drop --yes --account
-```
+1. Copy the former certificate files aside (`fullchain.pem` and `privkey.pem` under `letsEncrypt.tlsDir`, one subfolder per hostname) into a folder only you read, for example `former-certs/`.
+2. Deactivate the former ACME account, while the at-rest key in effect still opens its row (each run without `--yes` prints what it would do and does nothing):
 
-Without `--yes` it lists the rows and removes nothing; without `--account` the ACME account row is kept. The removal is recorded in the platform trail (`admin.cli.certificates.delete`). Then force the issuance with [`POST /system/admin/certs/force-renew`](/reference-admin/#force-certificate-renewal) on the `certRenewer` core. `drop` neither revokes the former certificates nor deactivates the former ACME account at the CA: after an exposure both stay valid (the certificates until they expire), and `--account` removes the only stored copy of the account key. Revoke the former certificates with an ACME client of your own, with the copied files, once every core serves the new one.
+   ```bash
+   node bin/certificates.js retire --account --yes
+   ```
+
+   The CA then refuses every request signed with the account's key (RFC 8555, section 7.3.6). The cores keep serving their certificates; the renewer cannot issue with that account any more, which the next steps replace.
+3. Set a new `atRestKey` alone on every core and restart them, then remove the rows so that the renewer issues afresh, with a new private key and a new ACME account:
+
+   ```bash
+   node bin/certificates.js drop --yes --account
+   ```
+
+   Without `--yes` it lists the rows and removes nothing; without `--account` the ACME account row is kept; `--hostname '<name>'` removes one certificate row, `--account-only` the account row alone (the certificate rows are kept and served). The removal is recorded in the platform trail (`admin.cli.certificates.delete`).
+4. Force the issuance with [`POST /system/admin/certs/force-renew`](/reference-admin/#force-certificate-renewal) on the `certRenewer` core.
+5. Once **every core serves the new certificate**, revoke the former ones:
+
+   ```bash
+   node bin/certificates.js retire --certificates former-certs --yes
+   ```
+
+   Reason `keyCompromise`, each request signed with the certificate's own key, at the ACME directory in use. It refuses, and does nothing, when a certificate of the folder is the one now stored for its hostname, one this core serves from its disk, or one whose hostname has no new certificate yet: revoking those would make clients that check revocation refuse the platform, with no way back if the new issuance fails. Run again, it reports what is already revoked. Both acts are recorded in the platform trail (`admin.cli.certificates.deactivate`, `admin.cli.certificates.revoke`).
+
+`node bin/certificates.js status` prints the URL of each stored ACME account and the fingerprint of each at-rest key. From the same release the fingerprint of `atRestKey` and `atRestKeyPrevious` (here and in `secretFingerprints`) is computed on the decoded key, so two spellings of one key (base64, base64url) show the same value; during the upgrade, a core of an earlier release shows another value for the same key.
+
+**Pinning issuance to the platform's account.** A CAA record with the `accounturi` parameter (RFC 8657), for example `issue` and `issuewild` set to `letsencrypt.org; accounturi=<the account URL status prints>` at the bare domain, lets only that ACME account obtain certificates for the platform's names. When the account changes (after an exposure, or `drop --account`), the first issuance with the new account fails on the pin, but registers the account: read its URL with `status`, add records for it beside the former ones, force the issuance again, then remove the former account's records.
 
 The full procedure: [SINGLE-TO-MULTIPLE.md, "Rotating `letsEncrypt.atRestKey`"](https://github.com/pryv/open-pryv.io/blob/master/SINGLE-TO-MULTIPLE.md#rotating-letsencryptatrestkey).
 
