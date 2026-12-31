@@ -136,7 +136,7 @@ module.exports = exports =
       title: "Get the setup checks"
       http: "GET /system/setup/checks"
       description: """
-                   The checks the setup page shows: configuration, public address, DNS delegation, certificates and how they are issued, migrations, second factor, registration, portal, admin key scope. Not audited.
+                   The checks the setup page shows: configuration, public address, DNS delegation, certificates and how they are issued, migrations, second factor, registration, portal, sign-in pages, admin key scope, cluster credentials, key root. Not audited.
 
                    #{credential("setup:read", true)} A setup session too.
                    """
@@ -146,7 +146,7 @@ module.exports = exports =
           key: "checks"
           type: "array of objects"
           description: """
-                       One object per check: `id` (`config`, `topology`, `dns`, `dns-port`, `certificates`, `certificates-key`, `migrations`, `mfa`, `registration`, `portal`, `admin-key`), `status` (`ok`, `info`, `warn` or `blocking`), `title`, `detail`.
+                       One object per check: `id` (`config`, `topology`, `dns`, `dns-port`, `certificates`, `certificates-key`, `migrations`, `mfa`, `registration`, `portal`, `sign-in-pages`, `admin-key`, `cluster-credentials`, `key-root`), `status` (`ok`, `info`, `warn` or `blocking`), `title`, `detail`. From open-pryv.io 2.0.0-rc.115, `sign-in-pages`: `warn` when `access.defaultAuthUrl` or `oauth.consentUrl` is not set, `info` when only `service.account` is not, `ok` when all three are (a platform store row counts); see [Configuration without files](/customer-resources/configuration-without-files/#the-setup-check-sign-in-pages).
                        """
         ]
     ,
