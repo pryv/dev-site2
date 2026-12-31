@@ -100,7 +100,7 @@ nginx -t && nginx -s reload
 
 Env vars passed: `PRYV_CERT_HOSTNAME`, `PRYV_CERT_PATH`, `PRYV_CERT_KEYPATH`. Non-zero exit is logged and moved past — no retry, no rollback.
 
-**Admin visibility** — `GET /system/admin/certs` (admin-key protected) returns hostname / issuedAt / expiresAt / daysUntilExpiry for every cert the cluster is managing.
+**Admin visibility:** [`GET /system/admin/certs`](/reference-admin/#list-certificates) (admin-key protected) returns hostname / issuedAt / expiresAt / daysUntilExpiry for every cert the cluster is managing. From the open-pryv.io release after 2.0.0-rc.115 it also returns `renewal`, the state of the last or current [forced renewal](/reference-admin/#force-certificate-renewal), the same on every core: `null` when none ever ran, else running, done (`ok: true`), failed (`error` holds a short reason, to show as text), interrupted by a shutdown of the core (`error: "interrupted"`: request it again), or stale (`error: "stale"`: no end was written within 20 minutes; the outcome is unknown, not failed, and may still come, so trust the certificate dates and the `certRenewer` core's log). A core of an earlier release has no `renewal` key.
 
 ### Rotating the at-rest key (`letsEncrypt.atRestKeyPrevious`)
 
@@ -141,7 +141,7 @@ A row that opens under neither key is logged once, at the start of the core, as 
    ```
 
    Without `--yes` it lists the rows and removes nothing; without `--account` the ACME account row is kept; `--hostname '<name>'` removes one certificate row, `--account-only` the account row alone (the certificate rows are kept and served). The removal is recorded in the platform trail (`admin.cli.certificates.delete`).
-4. Force the issuance with [`POST /system/admin/certs/force-renew`](/reference-admin/#force-certificate-renewal) on the `certRenewer` core.
+4. Force the issuance with [`POST /system/admin/certs/force-renew`](/reference-admin/#force-certificate-renewal) on the `certRenewer` core. From the open-pryv.io release after 2.0.0-rc.115 the call answers `202` at once, with the `startedAt` of the renewal, and the issuance goes on in the background (with DNS-01 it takes minutes). Follow it with [`GET /system/admin/certs`](/reference-admin/#list-certificates): wait until `renewal.startedAt` is that `startedAt` and `renewal.running` is `false`, then read `renewal.ok`; `certs` shows the new dates once the certificate is stored, and the `certRenewer` core logs `[acme] force-renew of <name> done: ...` or `... failed: ...`. Go on to step 5 only once the issuance is done. Up to 2.0.0-rc.115 the call answers once the certificate is issued.
 5. Once **every core serves the new certificate**, revoke the former ones:
 
    ```bash

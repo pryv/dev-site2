@@ -4204,19 +4204,50 @@ module.exports = exports =
       title: "List certificates"
       http: "GET /system/admin/certs"
       description: """
-                   Lists TLS certificate metadata. Never returns certificate or key material.
+                   Lists TLS certificate metadata and, from the open-pryv.io release after 2.0.0-rc.115, the state of the last or current [forced renewal](#force-certificate-renewal). Never returns certificate or key material.
 
                    #{credential("certs:read", false)}
                    """
       result:
         http: "200 OK"
         properties: [
+          key: "renewal"
+          type: "object or null"
+          optional: true
+          description: """
+                       From the open-pryv.io release after 2.0.0-rc.115; a core of an earlier release has no `renewal` key. The state of the last or current forced renewal, the same on every core (one row of the platform store): `{ running, startedAt, endedAt, ok, error, core }`, times in milliseconds, `core` the id of the `certRenewer` core (1 to 64 printable ASCII characters, else `null`). `null` when no forced renewal ever ran. The scheduled renewals do not write it. Its states:
+
+                       - **Running:** `running: true`; `endedAt`, `ok` and `error` are `null`.
+                       - **Done:** `running: false`, `ok: true`, `error: null`.
+                       - **Failed:** `running: false`, `ok: false`, `error` a short message: one line, at most 200 printable characters, URLs reduced to their host, absolute paths to their last part, no e-mail address or long token. Show it as text, never as HTML: it may hold `<`, `>` and `"`. The full reason is in the `certRenewer` core's log.
+                       - **Interrupted:** `running: false`, `ok: false`, `error: "interrupted"`, `endedAt` the time the core shut down. The renewal is not resumed after the restart: request it again.
+                       - **Stale:** `running: false`, `ok: false`, `endedAt: null`, `error: "stale"`. No end was written within 20 minutes of `startedAt`: the core went away without its shutdown, the issuance is stuck, or it is only slow. This is not a failure but an unknown outcome, and not a final state: the row still turns into the outcome if the issuance ends later. Show it as unknown (see the `certRenewer` core's log), trust the dates in `certs`, and keep polling if needed.
+                       """
+        ,
           key: "certs"
           type: "array of objects"
           description: """
                        One entry per certificate: `hostname`, `issuedAt`, `expiresAt`, `daysUntilExpiry` (integer or null).
                        """
         ]
+      examples: [
+        title: "A forced renewal that succeeded"
+        params: {}
+        result:
+          renewal:
+            running: false
+            startedAt: 1798700000000
+            endedAt: 1798700150000
+            ok: true
+            error: null
+            core: "core-1"
+          certs: [
+            hostname: "*.example.com"
+            issuedAt: 1798700140000
+            expiresAt: 1806476140000
+            daysUntilExpiry: 90
+          ]
+      ]
     ,
       id: "force-renew"
       type: "method"
@@ -4224,6 +4255,8 @@ module.exports = exports =
       http: "POST /system/admin/certs/force-renew"
       description: """
                    Triggers an operator-initiated ACME certificate rollover on the renewer core.
+
+                   From the open-pryv.io release after 2.0.0-rc.115, the call answers `202` as soon as the renewal is started (at most 3 seconds later), without waiting for its outcome: an issuance with DNS-01 takes minutes, longer than a client or proxy keeps a request open. To follow it, poll [List certificates](#list-certificates) until `renewal.startedAt` is the `startedAt` of this answer and `renewal.running` is `false`, then read `renewal.ok` (`error: "stale"` is not an outcome); `certs` shows the new `issuedAt` and `expiresAt` once the certificate is stored. The `certRenewer` core also logs the outcome (`[acme] force-renew of <name> done: ...` or `... failed: ...`). A call while a forced renewal runs joins it (`alreadyRunning: true`, the same `startedAt`) and orders nothing more. A call while a scheduled issuance runs starts a forced renewal that waits for it, then orders. The platform trail records the request (a start or a join), not the outcome of the issuance. Up to 2.0.0-rc.115 the call answered `200 { ok, hostname, issuedAt, expiresAt }` once the certificate was issued.
 
                    #{credential("certs:write", false)}
                    """
@@ -4237,19 +4270,37 @@ module.exports = exports =
                        """
         ]
       result:
-        http: "200 OK"
+        http: "202 Accepted"
         properties: [
           key: "ok"
           type: "boolean"
+          description: """
+                       Always `true` (a refusal is an error, below).
+                       """
         ,
           key: "hostname"
+          type: "string or null"
+          description: """
+                       The certificate name being renewed.
+                       """
+        ,
+          key: "startedAt"
+          type: "number"
+          description: """
+                       When the forced renewal started, in milliseconds; the `renewal.startedAt` of [List certificates](#list-certificates) to wait for. On a join, the start of the renewal already running.
+                       """
+        ,
+          key: "alreadyRunning"
+          type: "boolean"
+          description: """
+                       `true` when this call joined a forced renewal already running.
+                       """
+        ,
+          key: "message"
           type: "string"
-        ,
-          key: "issuedAt"
-          type: "timestamp"
-        ,
-          key: "expiresAt"
-          type: "timestamp"
+          description: """
+                       A sentence for the operator: started or joined, and where to follow the outcome.
+                       """
         ]
       errors: [
         key: "invalid-parameters-format"
@@ -4261,8 +4312,18 @@ module.exports = exports =
         key: "invalid-operation"
         http: "400"
         description: """
-                     This core is not the renewer, Let's Encrypt is not enabled, `hostname` is not the platform's certificate name (from open-pryv.io 2.0.0-rc.101), or the ACME exchange failed; the reason is in `message`. From open-pryv.io 2.0.0-rc.101 the call waits for an issuance already running (a renewal of the core, another forced renewal) before ordering its own: behind a slow DNS-01 issuance it can answer "timed out" while the certificate is still issued afterwards, so check the certificates before forcing again. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name.
+                     Nothing was started: this core is not the renewer, Let's Encrypt is not enabled, `hostname` is not the platform's certificate name (from open-pryv.io 2.0.0-rc.101), the renewal could not be started, or (from the release after 2.0.0-rc.115) a forced renewal started more than 20 minutes ago has still not ended (see the `certRenewer` core's log, and restart that core if it is stuck); the reason is in `message`. From the release after 2.0.0-rc.115 an ACME failure (validation, rate limit) is no longer an answer of this call: it is in `renewal.error` of [List certificates](#list-certificates) and, in full, in the `certRenewer` core's log. Up to 2.0.0-rc.115 an ACME failure was this error, and from 2.0.0-rc.101 the call itself waited for an issuance already running before ordering its own: behind a slow DNS-01 issuance it could answer "timed out" while the certificate was still issued afterwards. Up to 2.0.0-rc.95 (changed while 2.0 is a release candidate): `{ ok: false, error: '<text>' }`. The platform trail keeps one record per refusal, with its subject and host name.
                      """
+      ]
+      examples: [
+        title: "Starting a forced renewal"
+        params: {}
+        result:
+          ok: true
+          hostname: "*.example.com"
+          startedAt: 1798700000000
+          alreadyRunning: false
+          message: "The renewal of the certificate started in the background. Its outcome is logged by the certRenewer core (\"[acme] force-renew of ... done\" or \"... failed\"); GET /system/admin/certs shows its state (`renewal`: running, then ok or error) and the new issuedAt and expiresAt once the certificate is stored."
       ]
     ]
   ,
