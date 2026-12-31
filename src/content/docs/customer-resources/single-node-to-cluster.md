@@ -24,6 +24,7 @@ This guide describes how to upgrade a running single-core Pryv.io deployment to 
 - The wildcard (or per-core) SSL certificate covering the new domain.
 - `openssl` available on the existing core (`init-ca-holder` mints the cluster CA with it, and the core signs node certificates with it) and, from open-pryv.io 2.0.0-rc.114, on every core: each core creates its own node keys and certificate requests with it, at its join and at each renewal. The Docker image ships it.
 - A synchronized clock on every host (chronyd / ntpd): the join is refused when the new core's clock differs from the existing core's by more than 30 s.
+- The values the boot requires (service fields, the password-reset and email-verification pages, `auth.trustedApps`) in the platform store: the bundle does not carry them, so the new core reads them there. Run **Take over from the files** in the portal (or `node bin/platform-config.js seed`) on the existing core first, see [Before a second core joins](/customer-resources/configuration-without-files/#before-a-second-core-joins).
 
 
 ## Outcome at a glance
