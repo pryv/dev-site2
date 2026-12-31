@@ -117,6 +117,8 @@ Env vars passed: `PRYV_CERT_HOSTNAME`, `PRYV_CERT_PATH`, `PRYV_CERT_KEYPATH`. No
    It says under which key each row opens (the key in effect, the previous key, neither, unreadable; exit 2 for neither or unreadable) and when `letsEncrypt.atRestKeyPrevious` can be removed.
 4. Remove `letsEncrypt.atRestKeyPrevious` from every core; restart when convenient.
 
+Run `bin/certificates.js` on a core's shell as the server's OS user: `drop` and `retire` (below) are recorded in the platform trail and refused when the tool cannot write it, as when run as root. In the Docker image: `docker exec --user node <container> node bin/certificates.js <command>` ([Where to run the commands](/customer-resources/admin-recovery/#where-to-run-the-commands)).
+
 Each core publishes the fingerprint of `atRestKeyPrevious` with the other shared secrets (`secretFingerprints` in [`GET /system/admin/cores`](/reference-admin/#list-cores)). A core joining during a rotation with a bundle of 2.0.0-rc.114 receives `atRestKeyPrevious` with the other platform secrets, when the core that answers its join has it set; a bundle of the earlier form does not carry it: add no core during the rotation, or set it by hand on the new core before its first start.
 
 A row that opens under neither key is logged once, at the start of the core, as an error naming the row and the fix (set `atRestKeyPrevious` to the key it was sealed under, or remove the row), then a short reminder at most once an hour; it is no longer logged every minute as a decryption failure. Such a row still stops its certificate from being written to disk and renewed. Nothing is removed automatically.

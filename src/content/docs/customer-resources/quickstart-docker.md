@@ -145,7 +145,8 @@ marked block of its log (`docker logs pryv-quickstart`). With the configuration 
 `setup-code.txt` into that folder, which the log says in an info line (from open-pryv.io
 2.0.0-rc.108). Enter the code on the built-in setup page, `http://YOUR_HOST:3000/system/setup/`,
 or, for a trial without an administrator, finish setup with
-`docker exec pryv-quickstart node bin/admin.js setup finish`. See
+`docker exec --user node pryv-quickstart node bin/admin.js setup finish` (as the server's user `node`: run as
+root, the tool refuses an act it records in the platform trail). See
 [Administrators](/customer-resources/administrators/#the-setup-code).
 
 ## 5. Verify

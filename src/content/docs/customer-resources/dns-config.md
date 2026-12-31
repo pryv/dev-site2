@@ -313,7 +313,7 @@ Records hold `a`, `aaaa`, `cname`, `txt`, `mx` and `caa`; `@` holds `a`, `aaaa`,
 
 ### `bin/dns-records.js` CLI
 
-Run from the core's repository root. The CLI talks to PlatformDB directly and works whether `master` is running or not: the DNS servers pick up changes on their next periodic refresh (30 s by default).
+Run from the core's repository root. The CLI talks to PlatformDB directly and works whether `master` is running or not: the DNS servers pick up changes on their next periodic refresh (30 s by default). Run it as the server's OS user: a write is recorded in the platform trail, and refused when the tool cannot write it, as when run as root. In the Docker image: `docker exec --user node <container> node bin/dns-records.js load records.yaml` ([Where to run the commands](/customer-resources/admin-recovery/#where-to-run-the-commands)).
 
 ```bash
 node bin/dns-records.js list
