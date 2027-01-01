@@ -924,7 +924,7 @@ module.exports = exports =
 
                  **Availability and performance:**
 
-                 Content queries work on every supporting deployment without any setup (engines scan). Operators can declare frequently-queried paths in the platform-wide `storages.contentIndexes` configuration to create acceleration indexes — declaration changes are reconciled at startup and never affect results, only speed.
+                 Content queries work on every supporting deployment without any setup (engines scan). Operators can declare frequently-queried paths in `storages.contentIndexes` to create acceleration indexes, for example `storages.contentIndexes: [{ field: clientData, path: sourceKey }]` for an import that de-duplicates on `clientData.sourceKey`. The setting stays in each core's configuration file (not the platform store), so declare the same paths on every core. Declaration changes are reconciled at startup and never affect results, only speed. On PostgreSQL the indexes are led by the account (from 2.0.0-rc.115): declare paths whose values are selective within an account.
 
                  Support is advertised by `features.contentQueries: true` in [service info](#service-info); older servers reject the parameters with a `400` error. Custom data stores declare their (possibly partial) support per field and operator; the declaration is visible to clients in the `clientData` of the store's root stream under `pryv-datastore:supports`, and unsupported conditions are rejected with an `invalid-operation` error rather than returning unfiltered results.
 
