@@ -95,7 +95,7 @@ The `oauth.consentUrl` line is left out when an answer wrote it.
 
 ## What the portal checklist walks
 
-Once setup is finished, the portal's **After setup** page lists what to review next. With the portal release that follows app-web-platform-portal 0.17.1, its first entries walk what the floor left to the portal, in this order. Each entry opens the page that sets it and shows **Done**, **To do**, **To review** or **Optional**, read from the core when the page is shown. An entry whose check or report the core does not answer is listed without a state: on 2.0.0-rc.114 and earlier, Sign-in pages; Portal then shows To review, as those releases answer `info` for it either way.
+Once setup is finished, the portal's **After setup** page lists what to review next. From platform portal 0.18.0 (the default from open-pryv.io 2.0.0-rc.115), its first entries walk what the floor left to the portal, in this order. Each entry opens the page that sets it and shows **Done**, **To do**, **To review** or **Optional**, read from the core when the page is shown. An entry whose check or report the core does not answer is listed without a state: on 2.0.0-rc.114 and earlier, Sign-in pages; Portal then shows To review, as those releases answer `info` for it either way.
 
 | Entry | Opens | Sets | State from |
 |---|---|---|---|
