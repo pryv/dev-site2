@@ -33,6 +33,7 @@ since109 = "From open-pryv.io 2.0.0-rc.109."
 since110 = "From open-pryv.io 2.0.0-rc.110."
 since111 = "From open-pryv.io 2.0.0-rc.111."
 since114 = "From open-pryv.io 2.0.0-rc.114."
+since117 = "From open-pryv.io 2.0.0-rc.117."
 
 # The generic destination guard of a platform write (secrets in the platform store, 2.0.0-rc.110).
 platformGuard = "#{since110} **A destination of a stored credential** is guarded on the platform rows as on the rows of a core: a write or removal of a destination key that would move where a stored credential bound to it is sent answers `409 platform-config-secret-bound` unless `clearSecrets` is `true`, which removes the platform credential row and this core's own row of it in the same call (`clearedSecrets`). The rows of other cores bound to that destination are never removed: they are answered as `leftSecrets` (`[{ coreId, key }]`; they read `secret-destination` on their core) and recorded. A write that changes or removes the platform row of the destination is guarded even when the answering core keeps its own destination (its own row of it, or a pin). No platform key is bound to a destination in this release: the guard is there for a later one."
@@ -84,6 +85,7 @@ module.exports = exports =
                  - **The admin key**, verbatim (the `auth.adminAccessKey` value, not a `Bearer` token). It holds every permission. With `auth.adminAccessKeyScope: break-glass` it reaches only the routes marked "also under `break-glass`" below; a `/system` path no route serves is refused too. The key is required at boot and must be identical on every core of a platform.
                  - **An administrator session** (from open-pryv.io 2.0.0-rc.91): `Authorization: AdminSession <token>`, opened with [Open an administrator session](#open-an-administrator-session) once setup is finished. On each request the core reads the account's role row and computes the permissions the account holds **on this core** (its grants whose scope covers this core, under this core's local policy: see [Roles, scopes and local policy](/customer-resources/admin-roles/)); the route's permission must be among them.
                  - **A setup session**, `Authorization: SetupSession <token>`, while setup is pending, on the routes that say so. It holds every permission.
+                 - **A script token** (from open-pryv.io 2.0.0-rc.117): `Authorization: AdminToken pryv-adm-<43 characters>` (the scheme is case-insensitive), minted by a platform owner with [Mint a script token](#mint-a-script-token). Read-only, and off until a core's own configuration file sets `admin.scriptTokens.accept: true`. It reaches two routes only, [List users](#list-users) and [Get managed storage status](/reference-system/#get-managed-storage-status), with the permissions listed on it (`users:read`, `managedStorage:read`) that its holder's grants give on this core, now. It is refused (404) on every other route, with an `Origin` header (no CORS header is sent) and while setup is pending. See [Script tokens](#script-tokens).
 
                  Some routes take their own credential: a personal token of the account from a sign-in of the account itself (the session, claim and first-administrator routes; from 2.0.0-rc.95 a delegate token is refused there, and an account that has a delegate opens no session: see [No administration while delegated](/customer-resources/administrators/#no-administration-while-delegated)), a one-time join token (`POST /system/admin/cores/ack`, and from 2.0.0-rc.114 `POST /system/admin/cores/join`, where the token keys a MAC on the request and never travels), a core's node certificate and key (`POST /system/admin/cores/cert`, from 2.0.0-rc.114), or none (`GET /system/setup/status`, `GET /system/portal/settings`).
 
@@ -793,6 +795,160 @@ module.exports = exports =
         http: "400"
         description: """
                      `data.id: last-owner`.
+                     """
+      ]
+    ]
+  ,
+    id: "script-tokens"
+    title: "Script tokens"
+    description: """
+                 #{since117} Read-only administrator credentials for scripts that run where no one signs in (a mailer, a reporting job, a disaster-recovery box), used as `Authorization: AdminToken pryv-adm-<43 characters>` (see [Authentication](#authentication)). **Off by default:** a core takes a token, and mints one, only when its own configuration file sets `admin.scriptTokens.accept: true` (files only, never the platform store); `admin.scriptTokens.maxTtlDays` (default 90, 1 to 366) caps the lifetime of the tokens it takes, whatever core minted them. A token reaches [List users](#list-users) and [Get managed storage status](/reference-system/#get-managed-storage-status) only, with the permissions listed on it (`users:read`, `managedStorage:read`) that its holder's grants give on the core that answers, under that core's local policy. It ends when it expires, is revoked, when its holder's role ends or with `node bin/admin.js sessions revoke <holder>`. Every refusal at use answers `404`; a known token refused is recorded as `admin.token.refused`, at most once a minute per token and reason in each API process. See [Script tokens](/customer-resources/administrators/#script-tokens).
+
+                 A token, as the routes below answer it: `id` (the first 16 hex characters of the secret's SHA-256), `name`, `holder` (the holder's account id), `permissions`, `createdAt`, `expiresAt`, `createdBy`, `createdOn` (the minting core), `revokedAt`, `revokedBy` (`cli`, `admin-key` or an account id). Never the secret nor its hash.
+                 """
+    sections: [
+      id: "admin-tokens-create"
+      type: "method"
+      title: "Mint a script token"
+      http: "POST /system/admin/tokens"
+      description: """
+                   Mints a script token, answered once (`Cache-Control: no-store`): only its SHA-256 is stored, in the platform store, never in a log or an audit record. At most 100 live tokens on the platform; the mint also deletes the rows expired or revoked for more than 30 days. Recorded in the platform trail (`system.adminTokens.create`: the token id, the holder, `tokenName`, the permissions, `expiresAt`) and in the holder's own trail (`admin.token.created`).
+
+                   **Credential:** an [administrator session](#authentication) holding `adminTokens:write` (role `owner`, from a grant at scope `platform`); never the admin key, under either scope, nor a setup session. #{stepUp}
+                   """
+      params:
+        properties: [
+          key: "name"
+          type: "string"
+          description: """
+                       1 to 64 of `A-Z a-z 0-9 . _ -` and space. Two live tokens may share a name.
+                       """
+        ,
+          key: "permissions"
+          type: "array of strings"
+          description: """
+                       Among `users:read` and `managedStorage:read`.
+                       """
+        ,
+          key: "expiresInDays"
+          type: "number"
+          optional: true
+          description: """
+                       1 to this core's `admin.scriptTokens.maxTtlDays`. Defaults to the smaller of 90 and that cap.
+                       """
+        ,
+          key: "holderUserId"
+          type: "string"
+          optional: true
+          description: """
+                       The account id of the token's holder, which must hold an active administrator grant now (a service identity, say an account granted `auditor` at `core:<id>`). Defaults to the caller.
+                       """
+        ]
+      result:
+        http: "201 Created"
+        properties: [
+          key: "token"
+          type: "object"
+          description: """
+                       The token (see above).
+                       """
+        ,
+          key: "secret"
+          type: "string"
+          description: """
+                       `pryv-adm-` and 43 base64url characters, answered only here. Keep it in the script host's secret store.
+                       """
+        ]
+      errors: [
+        key: "invalid-parameters-format"
+        http: "400"
+        description: """
+                     `name` or `expiresInDays` out of range (`data.maxTtlDays`), an unknown parameter, or a permission outside the list (`data.allowed` lists the permitted names).
+                     """
+      ,
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     `data.id`: `script-tokens-off` (this core does not set `admin.scriptTokens.accept: true`), `holder-without-role`, `holder-recently-revoked` (the holder's sessions were revoked under a minute ago: such a token would be refused, mint it a minute later) or `token-limit-reached`.
+                     """
+      ,
+        key: "forbidden"
+        http: "403"
+        description: """
+                     `data.stepUp: true`: the session's second factor is not recent enough. Recorded.
+                     """
+      ,
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     The credential does not hold `adminTokens:write` here.
+                     """
+      ]
+    ,
+      id: "admin-tokens-list"
+      type: "method"
+      title: "List script tokens"
+      http: "GET /system/admin/tokens"
+      description: """
+                   Every token of the platform, with its state. A read: not recorded, it deletes nothing. `node bin/admin.js tokens list [--json]` does the same on a core's shell.
+
+                   #{credential("adminTokens:read", true)} Roles `owner`, `operator` and `auditor` hold it.
+                   """
+      result:
+        http: "200 OK"
+        properties: [
+          key: "tokens"
+          type: "array of objects"
+          description: """
+                       Each token (see above) with `state`, the row's, the same on every core: `active`, `expired`, `revoked` or `holder-without-role` (no active grant, or the holder's sessions were revoked with `sessions revoke` after the mint while it keeps its role); and `here: { usable, reason, permissions }`: whether the core that answers takes it now, as its gate judges it, and with which permissions; `reason` is `core-policy` (this core takes no token), `revoked`, `expired`, `holder`, `ttl-cap` (its lifetime exceeds this core's cap) or `no-permission` (its holder's grants give none of its permissions here). To know where a token works, read the list on each core.
+                       """
+        ,
+          key: "maxLiveTokens"
+          type: "number"
+          description: """
+                       The platform's ceiling of live tokens (100).
+                       """
+        ]
+    ,
+      id: "admin-tokens-delete"
+      type: "method"
+      title: "Revoke a script token"
+      http: "DELETE /system/admin/tokens/{tokenId}"
+      description: """
+                   Revokes a token on every core at its next use. Idempotent: a revoked token answers `200` as it is. The row is kept (the list shows it `revoked`); the revocation deletes the rows expired or revoked for more than 30 days. Recorded in the platform trail (`system.adminTokens.delete`) and in the holder's own trail (`admin.token.revoked`). `node bin/admin.js tokens revoke <tokenId>` does the same on a core's shell (recorded as `admin.cli.token.revoked`).
+
+                   #{credential("adminTokens:write", true)} #{stepUp} Under `break-glass` the admin key keeps this route: the incident path never needs a sign-in.
+                   """
+      params:
+        properties: [
+          key: "tokenId"
+          type: "string"
+          http:
+            text: "set in request path"
+          description: """
+                       The token id the list answers.
+                       """
+        ]
+      result:
+        http: "200 OK"
+        properties: [
+          key: "token"
+          type: "object"
+          description: """
+                       The token (see above), with `revokedAt` and `revokedBy`.
+                       """
+        ]
+      errors: [
+        key: "unknown-resource"
+        http: "404"
+        description: """
+                     No token under that id, or the credential does not hold `adminTokens:write` here.
+                     """
+      ,
+        key: "invalid-operation"
+        http: "400"
+        description: """
+                     `data.id: ambiguous-token-id`: the id names more than one token.
                      """
       ]
     ]
@@ -4978,7 +5134,7 @@ module.exports = exports =
       description: """
                    Lists the users. Without `limit`, `skip` and `search`, every user, in the index's order.
 
-                   #{credential("users:read", false)}
+                   #{credential("users:read", false)} #{since117} Also a [script token](#script-tokens) holding `users:read` on this core: it lists the accounts of the core that answers (on a multi-core platform, call each core).
                    """
       params:
         properties: [
@@ -5601,7 +5757,7 @@ module.exports = exports =
     description: """
                  The `bin/*.js` scripts complement the HTTP surface (they open the storages / platform database directly, so they work while the API is down). Key ones:
 
-                 - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99), `audit prune-users` (from 2.0.0-rc.109: the [retention of the accounts' trails](/customer-resources/audit-setup/#retention-of-the-accounts-trails) run by hand). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
+                 - **admin.js**: setup and administrators: `setup-code`, `setup finish`, `claim-code`, `roles list|grant|revoke`, `sessions revoke`, `audit tail` (`--account <userId>` and `--username -` from 2.0.0-rc.93), `audit export`, `audit prune` (from 2.0.0-rc.99), `audit prune-users` (from 2.0.0-rc.109: the [retention of the accounts' trails](/customer-resources/audit-setup/#retention-of-the-accounts-trails) run by hand), `tokens list [--json]` and `tokens revoke <tokenId>` (from 2.0.0-rc.117: the shell side of [script tokens](#script-tokens); `sessions revoke` then also ends the account's script tokens minted until then), `managed-storage status|root create <username> --json` (from 2.0.0-rc.117: one JSON object on stdout, for scripts). See [First boot and administrators](/customer-resources/administrators/#binadminjs).
                  - **platform-config.js**: the platform configuration held in the platform store: `list`, `get`, `set`, `unset`, `seed`, `export`, `import`, and from 2.0.0-rc.99 `history`, `revert`, `files-report`. From 2.0.0-rc.101, `set accountErasure.ledger.retentionDays <days> --shorten-ledger-retention` and `unset accountErasure.ledger.retentionDays --shorten-ledger-retention` lower or remove the stored row of the erasure ledger's retention, which the store otherwise only lengthens (the API, the portal and `--force` refuse it): the flag goes with these two commands of this key only, the write is recorded in the core's platform trail (`admin.cli.platformConfig.ledgerRetentionShortened`), and nothing is done when that record cannot be written. From 2.0.0-rc.106, `set`, `unset`, `seed`, `import` and `revert` refuse a `hostings` hierarchy that leaves a core's hosting or an active administrator grant's scope out, as the API does, unless `--allow-orphans` (`--force` does not lift it): such a write is recorded in the core's platform trail (`admin.cli.platformConfig.orphansAllowed`, with the cores and grants left out), and nothing is done when that record cannot be written. #{since107} `core list`, `core get <key>`, `core set <key> <value>`, `core unset <key>` and `core history` act on the per-core rows of the core whose shell runs the tool (`core set` refuses what the API refuses unless `--force`; recorded in the core's platform trail as `admin.cli.coreConfig.set` / `.unset`, exit code 3 when the record cannot be written, the row being written anyway); `core prune <coreId>` removes the rows of a core that left the platform (`admin.cli.coreConfig.prune`); `export` adds the rows of every core (`cores`), `import --with-core-rows` writes those of the core it runs on. #{since108} `cache show` and `cache clear` read or remove this core's [boot cache](/customer-resources/platform-configuration/#the-boot-cache) (they work while the platform store is down); `unset` and `core unset` also remove the key from this core's boot cache; `unset`, `core unset` and a `revert` that removes the row of a value the boot requires are refused (exit code 1) unless `--force` (`core unset --force` puts `force: true` in its platform-trail record, `unset` and `revert` name `--force` in the tool's log line); `set` and `import` refuse a `hostedSites` value naming a site whose name the platform already uses, as the API does (`hosted-site-name-in-use`), unless `--force`. #{since109} `set --secret <key>` and `core set --secret <key>` write a [secret](/customer-resources/platform-configuration/#secrets-from-a-cores-shell), read from stdin (a prompt without echo, or a pipe) or `--value-file <file>` (refused when other users may read it), never from an argument; `secrets status` lists every secret row (opens here, destination, file line by fingerprint, a `core.secretsKey` shared with another core); `seed --with-secrets` seals this core's file secrets where no row exists; `export` writes secrets sealed, `--no-secrets` leaves them out; `import` writes a sealed value as it is, refuses a clear one, needs `--force` for one this core cannot open; `get`, `list` and `cache show` print fingerprints; each secret write is recorded in the platform trail (`admin.cli.platformConfig.set` / `.unset`, `admin.cli.coreConfig.set` / `.unset`). #{since110} `secrets rekey --old-root-file <file> [--dry-run]` seals the platform secret rows and the stored OTLP headers again under the current `auth.keyRoot`, from a former root; `core secrets rekey --old-key-file <file> [--dry-run]` seals this core's rows again under its current `core.secretsKey`, from a former one. The former key is read from a file only its owner may read, never an argument, never printed. Exit code 0 when done, 2 when rows are left (they open under neither key, or are damaged), 1 when a store error stopped the run (what was sealed before is recorded; run it again to go on). Recorded in the platform trail (`admin.cli.platformConfig.rekey`, `admin.cli.coreConfig.rekey`, fingerprints only); no restart. See [Sealing the secrets again after a change of key](/customer-resources/platform-configuration/#sealing-the-secrets-again-after-a-change-of-key). See [Platform configuration](/customer-resources/platform-configuration/#editing-from-a-cores-shell-binplatform-configjs) and [Per-core rows](/customer-resources/platform-configuration/#from-a-cores-shell).
                  - **admin.js limits report**, from 2.0.0-rc.100: what the accounts of a core hold against the size limits and quotas (read-only, run it on every core). See [Stored sizes and account quotas](/customer-resources/rate-limiting/#before-you-upgrade-the-report).
                  - **admin.js cmc audit-peers**, from 2.0.0-rc.100: the consent relationships whose counterparty does not verify against its host, or is outside `cmc.allowedPeerHosts` (read-only, run it on every core, recorded in the platform trail). See [Auditing the counterparties](/guides/cross-account-messaging/#auditing-the-counterparties-cmc-audit-peers).

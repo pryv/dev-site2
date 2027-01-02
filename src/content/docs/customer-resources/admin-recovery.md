@@ -101,13 +101,16 @@ node bin/admin.js roles list
 node bin/admin.js roles grant <userId|username> --role <role> --scope <scope> [--expires <when>] [--force]
 node bin/admin.js roles revoke <userId|username> [--role <role>] [--scope <scope>] [--force]
 node bin/admin.js sessions revoke <userId|username>
+node bin/admin.js tokens list [--json]
+node bin/admin.js tokens revoke <tokenId>
 node bin/admin.js audit tail [--method <id>] [--account <userId> | --username <name|->] [--since <when>] [--limit <n>]
 ```
 
 - `roles list` prints every administrator and its grants (`<role> @ <scope> via <how> by <who> at <time>`, `[inactive]` for an expired grant, `[orphan scope]` for a scope the platform does not know), or `No administrator role on this platform.`
 - `roles grant` gives a role at a scope, or replaces that grant, to an account of the core the tool runs on (grant an account of another core on its home core). `--expires`: `90m`, `12h`, `30d` from now, a date (read as 00:00 UTC) or an ISO 8601 date-time with its zone. It prints `Granted: <role> @ <scope> to <userId>.`
 - `roles revoke` removes the account's grants (or only those of `--role` / `--scope`); its administrator sessions stop at their next request. **The last lasting owner grant** is removed, or replaced by an expiring one, only with `--force`: the platform is then administered with the admin key and a claim code.
-- `sessions revoke` refuses every administrator session of the account opened until now (a lost laptop, a session that should end at once).
+- `sessions revoke` refuses every administrator session of the account opened until now (a lost laptop, a session that should end at once); from open-pryv.io 2.0.0-rc.117 also the [script tokens](/customer-resources/administrators/#script-tokens) the account holds, minted until then.
+- `tokens list` and `tokens revoke` (from 2.0.0-rc.117) list and revoke the [script tokens](/customer-resources/administrators/#script-tokens) of the platform without a sign-in nor the admin key: a leaked token is revoked from any core's shell (recorded as `admin.cli.token.revoked`).
 - `audit tail` prints the last records of this core's platform trail: who did what, from the API or the shell. A name given on the command line lands in the shell history: prefer `--account <userId>`, or `--username -` to read the name from the standard input.
 
 A username is looked up on the core the tool runs on. `roles revoke` and `sessions revoke` also take the user id of an account of another core.

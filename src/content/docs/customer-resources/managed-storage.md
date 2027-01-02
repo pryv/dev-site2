@@ -97,17 +97,19 @@ POST /system/admin/managed-storage/accounts/alice/root
 - It creates the account's root access, or answers the existing one (same id and token): the call is idempotent, and the account is "enabled" once it holds a root. The root is an `app` access named `platform:root`, without expiry, holding `manage` on `:_managed:`.
 - Keep `userId` from the answer: the retained data of an erased account is addressed by it.
 - The answer carries a token: it is never cached (`Cache-Control: no-store`); hand it to the platform service directly.
-- [Get managed storage status](/reference-system/#get-managed-storage-status) (`GET /system/admin/managed-storage/accounts/alice`, `managedStorage:read`) answers `{ enabled, userId, streams, events }` (counts of the account's managed data).
+- [Get managed storage status](/reference-system/#get-managed-storage-status) (`GET /system/admin/managed-storage/accounts/alice`, `managedStorage:read`) answers `{ enabled, userId, streams, events }` (counts of the account's managed data). From open-pryv.io 2.0.0-rc.117 a script reads it with a [script token](/customer-resources/administrators/#script-tokens) too (`Authorization: AdminToken ...`, held by an account with an `owner` grant covering this core, on a core whose file sets `admin.scriptTokens.accept: true`). The root is never a token's: over HTTP it stays an administrator session with a recent second factor; a script runs `node bin/admin.js managed-storage root create <username> --json` on the account's core.
 - [Delete the root platform access](/reference-system/#delete-the-root-platform-access) (`DELETE /system/admin/managed-storage/accounts/alice/root`) deletes the root and every access it created; the data stays. It answers `{ userId, accessDeletion: { id }, relatedDeletions: [{ id }] }`, or `404` when the account holds no root.
 - The same from a core's shell, for accounts of the core it runs on:
 
   ```bash
-  node bin/admin.js managed-storage status <username>
-  node bin/admin.js managed-storage root create <username>
+  node bin/admin.js managed-storage status <username> [--json]
+  node bin/admin.js managed-storage root create <username> [--json]
   node bin/admin.js managed-storage root delete <username>
   ```
 
-  `root create` prints the token: keep its output out of shared logs.
+  `root create` prints the token, an existing root's too: keep its output out of shared logs.
+
+  From open-pryv.io 2.0.0-rc.117, `--json` (on `status` and `root create`) prints one JSON object and a newline on stdout and nothing else, for scripts; logs and errors stay on stderr, and the exit codes and the platform-trail record are those of the text form. Without `--json` the output is unchanged; `--json` is refused on `root delete`. `status --json` prints `{ username, accountId, enabled, streams, events, reserved: [{ id, name, blocksRoot }] }`; `root create --json` prints `{ username, accountId, accessId, apiEndpoint, existing }` (`existing: true` when the root already existed; `apiEndpoint` carries the root's token), with `recorded: false` added when the platform-trail record failed after the mint (the text form warns about it on stderr).
 
 There is no token rotation: a leaked root is revoked by deleting it and minting a new one, which also revokes its children (re-issue them). A running core may still accept a deleted token until its access cache expires (`caching.accessMaxAgeSeconds`, 60 seconds by default).
 
@@ -298,6 +300,7 @@ node bin/integrity-check.js --retained
 | `managedStorage:delete` | purge of retained data | yes |
 
 - The `owner` role holds them. None is platform-only: a grant at core scope is meaningful (the data is per core). The routes are not `break-glass`.
+- From 2.0.0-rc.117 the account status route (`managedStorage:read`) is the only one that also takes a [script token](/customer-resources/administrators/#script-tokens): the root mint and deletion and the retained-data routes never do.
 - A step-up permission needs a second factor younger than `admin.session.stepUpMinutes`: without it the call answers `403` with `data.stepUp: true`; renew it with `POST /system/admin/session/step-up` and repeat the call. Administrator sessions are described in the server's [setup and administrators](https://github.com/pryv/open-pryv.io/blob/master/docs/setup-and-administrators.md) guide.
 - Platform-trail method ids: `system.managedStorage.getAccount`, `.createRoot`, `.deleteRoot`, `.listRetained`, `.lookupRetained`, `.getRetainedStreams`, `.getRetainedEvents`, `.deleteRetained`; `admin.cli.managedStorage.rootCreated` and `.rootDeleted` for `bin/admin.js`; `admin.managedStorage.retentionExpired` for the retention pass, `admin.managedStorage.orphanAdopted` for each adoption of orphan data.
 

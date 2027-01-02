@@ -82,7 +82,7 @@ module.exports = exports =
         httpOnly: true
         server: "core"
         description: """
-                    Get the list of all users registered on the platform. An administrator session needs `users:read`. From 2.0.0-rc.92 the list can be read in pages, and the call is recorded in the core's [platform trail](/customer-resources/admin-audit/) (a `search` as its keyed hash).
+                    Get the list of all users registered on the platform. An administrator session needs `users:read`. From open-pryv.io 2.0.0-rc.117 a [script token](/reference-admin/#script-tokens) holding `users:read` on this core reaches it too (`Authorization: AdminToken ...`, on a core whose file sets `admin.scriptTokens.accept: true`): it lists the accounts of the core that answers. From 2.0.0-rc.92 the list can be read in pages, and the call is recorded in the core's [platform trail](/customer-resources/admin-audit/) (a `search` as its keyed hash).
                     """
         params:
           properties: [
@@ -891,7 +891,7 @@ module.exports = exports =
           httpOnly: true
           server: "core"
           description: """
-                      Whether the account is enabled (it holds a root platform access) and how much managed data it holds. Permission `managedStorage:read`.
+                      Whether the account is enabled (it holds a root platform access) and how much managed data it holds. Permission `managedStorage:read`. From open-pryv.io 2.0.0-rc.117 also a [script token](/reference-admin/#script-tokens) (`Authorization: AdminToken ...`, on a core whose file sets `admin.scriptTokens.accept: true`) holding `managedStorage:read` on this core: the only managed-storage route a token reaches. From a script, the root comes from `node bin/admin.js managed-storage root create <username> --json` on the account's core.
                       """
           params:
             properties: [
